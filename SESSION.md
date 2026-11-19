@@ -30,7 +30,7 @@ meter when decision 2 landed — say so if it should be a phase of its own):
 - **P1 — the data path.** C++ + worklet + audio-manager, no UI. **DONE
   2026-11-19** — what it left behind is below.
 - **P2 — Mixer meters:** per-strip level + clip, and the master meter in the
-  transport bar.
+  transport bar. **DONE 2026-11-19** — see below.
 - **P3 — the record indicator.**
 - **P4 — the oscilloscope** (bottom-pane item beside Edit).
 - **P5 — phones** for all of the above (a strip is a row there).
@@ -80,6 +80,58 @@ meter when decision 2 landed — say so if it should be a phase of its own):
   all it needs, which is worth knowing for any future worklet test),
   `audio-manager-meters` (6, subscription bookkeeping); e2e `audio` +1, the
   only place the real worklet, engine and MessagePort meet.
+
+**P2, as built:**
+
+- **`components/meters.js`** owns everything about showing a level, so the
+  strips and the transport bar cannot drift apart: `meterFraction(peak)` (the
+  scale), `createMeterBar({horizontal, label, onClipClear})` (the DOM, the
+  ballistics and the light), `watchMeters(el, {onFrame,onIdle}, {subscribe})`
+  (when to listen at all).
+- **The scale is dB, not amplitude** — `-60 dBFS` at the floor, `0 dBFS`
+  full. A linear bar leaves everything you actually mix in its bottom tenth.
+  Over-full reads as full; saying "louder than full" is the clip light's job.
+- **Ballistics:** instant attack, fall 1.7 bar-lengths/s, peak marker holds
+  1.1 s then falls at 0.7/s. Driven off the frame's own timestamp, so a
+  dropped frame costs accuracy, not speed. `reset()` on idle — a frozen bar
+  reads as sound that is not playing.
+- **The clip latch belongs to the owner, not the bar.** The Mixer rebuilds
+  every strip for any edit (`list.innerHTML = ''`), so the light would go out
+  on a volume drag. voicebank.js keeps `clipped[16]` across renders and
+  clears it on a click, on a new voice in the slot, and when the slot empties;
+  transport-bar.js keeps one for the master.
+- **Structural change:** the fader and its meter share a new
+  `.voicebank-fader-row`. **On a phone that row is the grid item** (`grid-area:
+  fader`), not `.voicebank-fader` — anything positioning the mobile strip must
+  know that. The fader keeps `flex: 0 0 26px` inside the row.
+- **Visibility.** `watchMeters` uses an IntersectionObserver so a folded-away
+  Mixer costs nothing (e2e pins it: the hidden strip stays at 0 while the
+  master climbs). **But the master meter is in the always-visible transport
+  bar, so on a desktop something is always subscribed** and the worklet never
+  actually stops. The gating still saves the Mixer's own work — and **P4's
+  scope must gate its own subscription** rather than assume metering is off.
+- **The master meter is hidden under 600 px** (`display: none`). It made the
+  phone's transport bar a row taller, which came out of the Section grid's
+  height and broke its swipe-scroll (e2e caught it). Giving it a home on a
+  phone is P5's.
+- **A seam for tests:** `createVoiceBank({subscribeMeters})` and
+  `createTransportBar({subscribeMeters})` default to the real engine when
+  absent, so a test can script frames without any audio.
+- **test/harness.js now models events properly** — they carry
+  `stopPropagation`/`preventDefault` and bubble up the parent chain, and a
+  caller-supplied no-op is wrapped rather than deferred to (the suite passes
+  its own stubs everywhere; deferring meant the stub silently did not model
+  the one thing handlers rely on). All 1544 unit tests pass with it. Without
+  this, "a click on the clip light does not also select the strip" could not
+  be tested at all.
+- **Visual baselines** `mixer-tab` and `pianoroll-tab` were regenerated with
+  `--update-snapshots=all`: the look did change, but by less than the spec's
+  2 % tolerance, so Playwright would not have rewritten them on its own.
+- **Tests:** `meters` (18: the scale, the ballistics, the latch, the
+  watcher), `voicebank-meters` (9: slot IS channel even with gaps, the latch
+  across re-renders, the click not reaching the strip), `transport-bar` +4;
+  e2e `meters` (4, with real audio: a strip follows its own channel, the
+  master follows, both clip lights latch and clear, a folded Mixer stops).
 
 **Engine facts the phases rest on** (traced 2026-11-19; none of this is
 guesswork — line numbers are from the read, not from memory):

@@ -33,6 +33,7 @@ import {
     openTrackFxPopover, openGlobalFxPopover, closeFxPopover,
 } from './fx-panel.js';
 import { presenceOn, markPresence, onPresence } from './presence.js';
+import { createMeterBar, watchMeters } from './meters.js';
 
 const MAX_SLOTS = 8;
 const DEFAULT_VOLUME = 100;
@@ -49,9 +50,17 @@ function copyVoice(voiceData) {
 }
 
 export function createVoiceBank(opts) {
-    const { onSelect, onVolumeChange, onPreview, onSnapshot, session, onFxLive, onFxGlobalLive } = opts;
+    const { onSelect, onVolumeChange, onPreview, onSnapshot, session, onFxLive, onFxGlobalLive,
+        subscribeMeters } = opts;
     let entries = new Array(MAX_SLOTS).fill(null);
     let activeId = null;
+
+    // Meters. `meterBars` is rebuilt with the strips on every render, so the
+    // frame handler reads it fresh rather than holding elements; `clipped`
+    // is NOT — a clip light must outlive the re-render that a volume drag or
+    // a rename causes, and only a click (or the slot emptying) clears it.
+    let meterBars = new Array(MAX_SLOTS).fill(null);
+    const clipped = new Array(MAX_SLOTS).fill(false);
 
     function notifySnapshot() {
         if (onSnapshot) onSnapshot(entries);
@@ -94,6 +103,48 @@ export function createVoiceBank(opts) {
     list.className = 'voicebank-list';
     wireDropZone(list);      // a patch row dragged by its star onto a slot
     container.appendChild(list);
+
+    // --- Meters ---
+    //
+    // One subscription for the whole Mixer, alive only while the Mixer is on
+    // screen (watchMeters handles that), and the strips it feeds are looked
+    // up per frame because render() replaces them. A frame is ~30 a second;
+    // writing two custom properties per strip is cheaper than it sounds and
+    // keeps the drawing in CSS.
+    function meterHorizontal() {
+        return typeof window !== 'undefined' && window.matchMedia
+            ? window.matchMedia('(max-width: 600px)').matches
+            : false;
+    }
+
+    function onMeterFrame(frame) {
+        if (!frame || !frame.peaks) return;
+        const now = (typeof performance !== 'undefined' && performance.now)
+            ? performance.now() : Date.now();
+        for (let i = 0; i < MAX_SLOTS; i++) {
+            const bar = meterBars[i];
+            if (!bar) continue;
+            bar.push(frame.peaks[i] || 0, now);
+            // Clipping latches here, not in the bar: the strip is rebuilt
+            // for any edit and the light has to survive it.
+            if ((frame.clips[i] || 0) > 0 && !clipped[i]) {
+                clipped[i] = true;
+                bar.setClipped(true);
+            }
+        }
+    }
+
+    function onMetersIdle() {
+        // The frames stopped (the Mixer went away). Leaving the bars where
+        // they froze would read as sound that is not playing.
+        for (const bar of meterBars) if (bar) bar.reset();
+    }
+
+    // `subscribeMeters` is a seam for the tests: production leaves it out
+    // and watchMeters subscribes to the audio engine itself.
+    const stopMeters = watchMeters(container,
+        { onFrame: onMeterFrame, onIdle: onMetersIdle }, { subscribe: subscribeMeters });
+    container._stopMeters = stopMeters;
 
     function fireSelect() {
         const active = entries.find(e => e && e.id === activeId);
@@ -170,6 +221,7 @@ export function createVoiceBank(opts) {
         // corner over nothing until the next mouseleave that never comes.
         hideFxTooltip();
         list.innerHTML = '';
+        meterBars = new Array(MAX_SLOTS).fill(null);
         for (let i = 0; i < MAX_SLOTS; i++) {
             const entry = entries[i];
             const item = document.createElement('div');
@@ -205,7 +257,26 @@ export function createVoiceBank(opts) {
                 overlay.style.background = entry.color;
                 overlay.style.setProperty('--vol', (entry.volume ?? DEFAULT_VOLUME) / 127);
                 fader.appendChild(overlay);
-                item.appendChild(fader);
+
+                // The fader sets the level; the meter beside it shows what
+                // came out. They share a row so the meter is the fader's own
+                // height — on a phone the row lies down with them (the grid
+                // area the fader used to hold is the row's now).
+                const faderRow = document.createElement('div');
+                faderRow.className = 'voicebank-fader-row';
+                faderRow.appendChild(fader);
+
+                // Slot index IS the engine channel (AGENTS.md), so strip i
+                // reads frame.peaks[i] with nothing in between to get wrong.
+                const meter = createMeterBar({
+                    horizontal: meterHorizontal(),
+                    label: (i + 1) + ' ' + entry.name,
+                    onClipClear: () => { clipped[i] = false; },
+                });
+                meter.setClipped(clipped[i]);
+                meterBars[i] = meter;
+                faderRow.appendChild(meter.element);
+                item.appendChild(faderRow);
 
                 // The readout line: the volume number alone under the fader.
                 const meta = document.createElement('div');
@@ -416,6 +487,7 @@ export function createVoiceBank(opts) {
         }
         const newEntry = makeEntry(idx, name, voiceCopy, patchId, key, null);
         entries[idx] = newEntry;
+        clipped[idx] = false;   // a new voice in the slot starts clean
         activeId = newEntry.id;
         applyMix();
         render();
@@ -441,6 +513,7 @@ export function createVoiceBank(opts) {
         // A hole, not a splice: the slot is the channel, entries below must
         // keep their index, color and volume.
         entries[idx] = null;
+        clipped[idx] = false;
         if (activeId === id) {
             const first = entries.find(e => e) || null;
             activeId = first ? first.id : null;

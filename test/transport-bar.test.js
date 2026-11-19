@@ -21,6 +21,13 @@ beforeEach(() => localStorage.clear());
 
 const ev = () => ({ stopPropagation() {}, preventDefault() {} });
 
+let emitMeters = null;   // set by build(); pushes a meter frame into the bar
+
+/** A frame as the worklet posts it, with only the master filled in. */
+const masterFrame = (master, masterClips = 0) => ({
+    peaks: new Array(16).fill(0), clips: new Array(16).fill(0), master, masterClips,
+});
+
 function build({ onPlay, onStop } = {}) {
     const session = makeProjectSession();
     const pattern = session.createPattern({ name: 'A', measures: 1, notes: [{ midi: 60, start: 0, dur: 1 }] });
@@ -35,7 +42,10 @@ function build({ onPlay, onStop } = {}) {
         playNote: () => {}, getSlotData: () => null, getPattern: (id) => session.getPattern(id),
         getEditTarget: () => ({ trackId: session.get().tracks[0].id, clipId, pattern: session.getPattern(pattern.id), slot: 0 }),
     });
-    const bar = createTransportBar({ transport, session, onPlay, onStop });
+    const bar = createTransportBar({
+        transport, session, onPlay, onStop,
+        subscribeMeters: (cb) => { emitMeters = cb; return () => { emitMeters = null; }; },
+    });
     const q = (cls) => bar.element.querySelector('.' + cls);
     return { bar, transport, session, q, play: () => q('transport-play'), stop: () => q('transport-stop') };
 }
@@ -186,5 +196,44 @@ describe('Play fused with its scope', () => {
         assert.equal(h.q('transport-scope').disabled, true);
         h.stop().dispatch('click', ev());
         assert.equal(h.q('transport-scope').disabled, false);
+    });
+});
+
+// The mix has no strip in the Mixer, so the master meter lives here (the
+// user's call). Unlike a channel's, it is measured on what actually leaves
+// the worklet, so its clip light means the output really did hit the rails.
+describe('the master meter', () => {
+    test('sits in the bar and starts empty', () => {
+        const h = build();
+        const m = h.q('transport-meter');
+        assert.ok(m, 'the bar carries a meter');
+        assert.ok(m.classList.contains('meter-h'), 'lying down, beside the tempo');
+        assert.equal(parseFloat(m.style.getPropertyValue('--lvl')), 0);
+    });
+
+    test('follows the master level', () => {
+        const h = build();
+        emitMeters(masterFrame(1));
+        assert.equal(parseFloat(h.q('transport-meter').style.getPropertyValue('--lvl')), 1);
+    });
+
+    test('the clip light latches and clears on a click', () => {
+        const h = build();
+        const m = () => h.q('transport-meter');
+        emitMeters(masterFrame(1, 4));
+        assert.ok(m().classList.contains('clipped'));
+
+        emitMeters(masterFrame(0.1));
+        assert.ok(m().classList.contains('clipped'), 'it stays until acknowledged');
+
+        m().querySelector('.meter-clip').click();
+        assert.equal(m().classList.contains('clipped'), false);
+    });
+
+    test('destroy stops watching', () => {
+        const h = build();
+        assert.ok(emitMeters, 'subscribed while it is up');
+        h.bar.destroy();
+        assert.equal(emitMeters, null, 'and let go on the way out');
     });
 });

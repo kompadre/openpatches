@@ -1985,6 +1985,124 @@ h1 {
     touch-action: none;
 }
 
+/* --- Meters (Mixer strips and the transport bar's master) ---
+   The level is a `--lvl` fraction and the hold marker a `--peak` one, both
+   set by meters.js; everything else is here. The fill is a full-length
+   colour ramp with the unused part clipped away rather than a bar that is
+   scaled, so green stays where green belongs at any level. */
+.meter-wrap {
+    display: flex;
+    flex-direction: column;   /* the clip light caps the meter, as on a desk */
+    align-items: stretch;
+    gap: 2px;
+    flex: 0 0 auto;
+    width: 10px;
+}
+
+.meter {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    background: #07070f;
+    border: 1px solid #2a2a3e;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.meter-fill {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top,
+        #2bbf6a 0%, #2bbf6a 52%, #b9c62f 74%, #e2902f 90%, #ff3b3b 100%);
+    clip-path: inset(calc((1 - var(--lvl, 0)) * 100%) 0 0 0);
+}
+
+.meter-peak {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    bottom: calc(var(--peak, 0) * 100%);
+    margin-bottom: -1px;
+    background: #e9f4ff;
+    opacity: 0;
+    pointer-events: none;
+}
+.meter-wrap.lit .meter-peak { opacity: 0.85; }
+
+/* The clip light. Dark and flush until it latches, so a Mixer at rest is
+   not a row of warning lamps. */
+.meter-clip {
+    flex: 0 0 auto;
+    height: 7px;
+    padding: 0;
+    border: 1px solid #2a2a3e;
+    border-radius: 2px;
+    background: #15151f;
+    cursor: default;
+}
+.meter-wrap.clipped .meter-clip {
+    background: #ff3b3b;
+    border-color: #ff6b6b;
+    box-shadow: 0 0 5px rgba(255, 59, 59, 0.8);
+    cursor: pointer;
+}
+
+/* Lying down: the transport bar's master, and a phone's Mixer rows. */
+.meter-wrap.meter-h {
+    flex-direction: row;
+    align-items: stretch;
+    width: auto;
+    height: 9px;
+}
+.meter-h .meter-fill {
+    background: linear-gradient(to right,
+        #2bbf6a 0%, #2bbf6a 52%, #b9c62f 74%, #e2902f 90%, #ff3b3b 100%);
+    clip-path: inset(0 calc((1 - var(--lvl, 0)) * 100%) 0 0);
+}
+.meter-h .meter-peak {
+    top: 0;
+    bottom: 0;
+    left: calc(var(--peak, 0) * 100%);
+    right: auto;
+    width: 2px;
+    height: auto;
+    margin: 0 0 0 -1px;
+}
+.meter-h .meter-clip {
+    height: auto;
+    width: 7px;
+}
+
+/* The master, in the transport bar beside the tempo. The class pair beats
+   the `width: auto` that lying down otherwise sets. */
+.meter-wrap.transport-meter {
+    width: 58px;
+    flex: 0 0 58px;
+    margin-left: 0.35rem;
+    align-self: center;
+}
+/* Lying down, the track has no content to give it a width — it must not
+   collapse to nothing next to the clip light. */
+.meter-h .meter { min-width: 20px; }
+
+/* The fader and its meter share a row, so the meter stands the fader's own
+   height. The fader keeps its width; the row is what stretches. */
+.voicebank-fader-row {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: center;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-height: 60px;
+    width: 100%;
+}
+.voicebank-fader-row .voicebank-fader {
+    flex: 0 0 26px;
+    min-height: 0;
+}
+
 .voicebank-volume-overlay {
     position: absolute;
     bottom: 0;
@@ -4989,6 +5107,12 @@ footer {
         background: #16213e;
         border-bottom: 1px solid #333;
     }
+    /* No master meter on a phone yet: the transport bar is already two rows
+       here and a third would come out of the editor's height (the Section
+       grid's swipe-scroll is measured against it in e2e). Giving it a home
+       on a phone belongs with the rest of the mobile metering work. */
+    .meter-wrap.transport-meter { display: none; }
+
     .transport-btn { padding: 0.3rem 0.45rem; font-size: 0.72rem; }
     .transport-field { font-size: 0.65rem; }
     .transport-bpm { width: 2.8rem; }
@@ -5134,12 +5258,26 @@ footer {
         height: 28px;
         font-size: 0.8rem;
     }
-    .dock-panel-mixer .voicebank-fader {
+    /* The row is the grid item now; the fader lies down inside it with the
+       meter beside it. (The meter is built horizontal here too —
+       voicebank.js asks for that off the same media query.) */
+    .dock-panel-mixer .voicebank-fader-row {
         grid-area: fader;
-        width: 100%;
+        align-items: center;
+        gap: 6px;
+        min-height: 24px;
+        width: auto;
+    }
+    .dock-panel-mixer .voicebank-fader-row .voicebank-fader {
+        flex: 1 1 auto;
+        width: auto;
         height: 100%;
         min-height: 24px;
         cursor: ew-resize;
+    }
+    .dock-panel-mixer .meter-wrap {
+        flex: 0 0 72px;
+        width: 72px;
     }
     .dock-panel-mixer .voicebank-volume-overlay {
         top: 0;

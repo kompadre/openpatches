@@ -17,6 +17,7 @@
 // the session drives the BPM box.
 import { MIN_BPM, MAX_BPM, DEFAULT_BPM } from './project-model.js';
 import { MODES } from '../synth/transport.js';
+import { createMeterBar, watchMeters } from './meters.js';
 
 export const MODE_LABELS = {
     piece: { label: 'Piece', title: 'Play runs every section in order; Record records the section on screen' },
@@ -122,6 +123,37 @@ export function createTransportBar(opts) {
     bpmLabel.appendChild(bpm);
     el.appendChild(bpmLabel);
 
+    // --- The master meter ---
+    //
+    // The mix has no strip of its own in the Mixer (the user's call), so the
+    // one place the whole output is shown is here, beside the tempo. It is
+    // measured on what actually leaves the worklet — after the effects, the
+    // filter and any preview — so unlike a channel's meter it has no
+    // caveats: this is what you hear, and its light means the output really
+    // did hit the rails.
+    let masterClipped = false;
+    const master = createMeterBar({
+        horizontal: true,
+        label: 'Master',
+        onClipClear: () => { masterClipped = false; },
+    });
+    master.element.classList.add('transport-meter');
+    el.appendChild(master.element);
+
+    const stopMeters = watchMeters(el, {
+        onFrame: (frame) => {
+            if (!frame) return;
+            const now = (typeof performance !== 'undefined' && performance.now)
+                ? performance.now() : Date.now();
+            master.push(frame.master || 0, now);
+            if ((frame.masterClips || 0) > 0 && !masterClipped) {
+                masterClipped = true;
+                master.setClipped(true);
+            }
+        },
+        onIdle: () => master.reset(),
+    }, { subscribe: opts.subscribeMeters });   // a seam for the tests; see voicebank.js
+
     function syncBpm() {
         const project = session.get();
         const v = project && project.bpm != null ? project.bpm : DEFAULT_BPM;
@@ -166,6 +198,7 @@ export function createTransportBar(opts) {
             closeMenu();
             if (unsubTransport) unsubTransport();
             if (unsubSession) unsubSession();
+            if (stopMeters) stopMeters();
         },
     };
 }

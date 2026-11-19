@@ -133,8 +133,35 @@ class StubElement {
     }
 
     // Test helper: synchronously invoke handlers registered for `type`.
+    //
+    // Events carry stopPropagation/preventDefault and travel up the parent
+    // chain, because components rely on both: a control inside a clickable
+    // row stops the click so the row does not also act on it, and without
+    // bubbling here a test could not tell whether it did. The walk stops at
+    // the top of whatever tree the node is in — `document` is not a parent
+    // in this stub, so document-level listeners are still only reached by
+    // dispatching on the document itself.
     dispatch(type, event = {}) {
-        for (const fn of this.listeners[type] || []) fn({ type, target: this, ...event });
+        const ev = { type, target: this, ...event };
+        // Tests hand in their own no-op stopPropagation/preventDefault all
+        // over the suite. Wrap rather than defer to them: a handler calling
+        // stopPropagation must stop the walk here even when what it calls
+        // is the test's stub, or the stub would quietly not model the one
+        // thing the handler is relying on.
+        const givenStop = typeof ev.stopPropagation === 'function' ? ev.stopPropagation : null;
+        const givenPrevent = typeof ev.preventDefault === 'function' ? ev.preventDefault : null;
+        ev._stopped = false;
+        ev.stopPropagation = () => { ev._stopped = true; if (givenStop) givenStop.call(ev); };
+        ev.preventDefault = () => { ev.defaultPrevented = true; if (givenPrevent) givenPrevent.call(ev); };
+        let node = this;
+        while (node) {
+            ev.currentTarget = node;
+            // A copy: a handler may add or remove listeners as it runs.
+            for (const fn of (node.listeners && node.listeners[type] || []).slice()) fn(ev);
+            if (ev._stopped) break;
+            node = node.parentNode;
+        }
+        return ev;
     }
 
     get nextSibling() {
