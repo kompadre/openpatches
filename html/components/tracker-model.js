@@ -182,13 +182,16 @@ export function mergeDuplicates(pattern) {
  * Can `patternId` grow to `measures` without any clip playing it running
  * into the next clip on its track, in any section? A clip spelled in
  * repeats grows with its pattern; one cut to a column count does not.
+ * A **rest** is not in the way: it gives way (`giveWay`), shrinking from
+ * its top, as it does to a clip lengthened into it in the Section pane.
  * @returns {string|null} why not, or null when it can
  */
 export function growBlocker(project, patternId, measures) {
     const pattern = getPattern(project, patternId);
     if (!pattern) return 'the pattern is gone';
     const shadow = { ...project, patterns: { ...project.patterns, [patternId]: { ...pattern, measures } } };
-    for (const section of project.sections || []) {
+    for (const s of project.sections || []) {
+        const section = { ...s, clips: s.clips.filter(c => !c.rest) };
         for (const clip of section.clips) {
             if (clip.patternId !== patternId) continue;
             if (findClipOverlap(shadow, section, clip, clip.id)) {
@@ -197,6 +200,34 @@ export function growBlocker(project, patternId, measures) {
         }
     }
     return null;
+}
+
+/**
+ * Make room for `patternId` growing to `measures` (checked first with
+ * `growBlocker`): every rest a growing placement now runs into shrinks from
+ * its top — its end, where the track loops, stays — and goes once passed.
+ * Mutates the project (call inside a session update) unless `dryRun`.
+ * @returns {number} how many rests change
+ */
+export function giveWay(project, patternId, measures, { dryRun = false } = {}) {
+    const pattern = getPattern(project, patternId);
+    if (!pattern) return 0;
+    const grown = { ...pattern, measures };
+    let n = 0;
+    for (const section of project.sections || []) {
+        for (const clip of section.clips.filter(c => c.patternId === patternId && c.repeats != null)) {
+            const end = clipCols(clip, grown).endCol;
+            for (const rest of section.clips.filter(c => c.rest && c.trackId === clip.trackId
+                && c.startCol >= clip.startCol && c.startCol < end)) {
+                n++;
+                if (dryRun) continue;
+                const restEnd = rest.startCol + rest.lengthCols;
+                if (restEnd > end) { rest.lengthCols = restEnd - end; rest.startCol = end; }
+                else section.clips.splice(section.clips.indexOf(rest), 1);
+            }
+        }
+    }
+    return n;
 }
 
 /** Measures a pattern needs so that column `col` is inside it. */
@@ -251,7 +282,20 @@ export function trackLaneCount(project, section, track) {
 export function expandTrack(project, section, track) {
     const blocks = [];
     const events = [];
+    const rests = [];
     const derivedCache = new Map();
+    let lastEnd = -1;
+    let last = null;
+    for (const clip of trackClips(section, track)) {
+        if (clip.rest) {
+            const span = clipCols(clip, null);
+            rests.push({ clip, startCol: span.startCol, endCol: span.endCol, final: false });
+        }
+        const span0 = clipCols(clip, getPattern(project, clip.patternId));
+        if (span0 && span0.endCol > lastEnd) { lastEnd = span0.endCol; last = clip; }
+    }
+    // The **final** rest: the track's last clip, so its end is where the track loops.
+    for (const r of rests) if (r.clip === last) r.final = true;
     for (const clip of trackClips(section, track)) {
         const pattern = getPattern(project, clip.patternId);
         const span = clipCols(clip, pattern);
@@ -282,7 +326,7 @@ export function expandTrack(project, section, track) {
         }
     }
     events.sort((a, b) => a.col - b.col || a.lane - b.lane);
-    return { lanes: trackLaneCount(project, section, track), blocks, events };
+    return { lanes: trackLaneCount(project, section, track), blocks, events, rests };
 }
 
 /**

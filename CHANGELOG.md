@@ -2,6 +2,18 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-11-19: Tracker — the final rest, shown and edited; the lone knob
+
+**Shown.** `expandTrack` returns `rests: [{clip, startCol, endCol, final}]` (final = the track's last clip, where it loops). Each rest is a dashed outline over its track and margin; the final one carries the loop handle — Font Awesome's arrows-rotate drawn on the canvas (`\uf021`, the font loaded once via `document.fonts.load`, `↻` until then) — on its last row, with a tooltip.
+
+**Edited.** Dragging the handle resizes the rest a row at a time, written on release (the grid grows a bar past a lengthening rest); up to its first row or past removes it.
+
+**The lone knob** (user). With no final rest, while the cursor is inside the track's last pattern, the knob shows in the margin on the row just under it (under the +), belonging to that pattern; pressing it inserts a one-row rest there and starts dragging it. A click leaves the one-row rest, a drag back up removes it.
+
+**Growing into a rest.** A final rest abuts the last clip, so the + (and a note dragged past its pattern's end) had become "No room". Now, as in the Section pane, the pattern grows into the rest: `growBlocker` ignores rests, `giveWay(project, patternId, measures, {dryRun})` shrinks each rest in the way from its top (its end, the loop point, kept) or removes it once passed. A pattern clip past the rest still blocks.
+
+Files: `html/components/tracker.js`, `tracker-model.js`. Tests: `tracker-view` +8 (the rest drawn, the handle, no handle on a middle rest, + and a note drag into a rest, the lone knob ×3), `tracker-model` +3; e2e `tracker` +2. 1492 unit, 163 e2e — the whole suite, after acceptance, green.
+
 ## 2026-11-19: Section — the loop knob, rest clips, pushing clips; Font Awesome
 
 **The loop knob.** Under the last clip of a lane, a round knob with Font Awesome's `fa-arrows-rotate` (the loop point). Shown on the hovered lane on a desktop (`@media (hover: hover)`), on the selected lane on touch (`hover: none`); hidden mid-push. Dragging it down adds a **rest** from the lane's end to the knob, at the snap resolution; under a rest it resizes that rest, and dragged up to or past the rest's start removes it.

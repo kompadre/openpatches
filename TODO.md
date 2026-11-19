@@ -23,6 +23,16 @@ each peer.
 - [ ] **Listen in** — hear what a collaborator hears, as streamed audio.
   Transport stays local to each peer; nothing plays in sync.
 
+### Mixer: level and clipping indicators (user, 2026-11-19) — next, big
+
+A level meter and a clip indicator per Mixer strip (and likely the master).
+The user's lead: msfa probably has to send metadata — levels, clip flags —
+in parallel with the sample stream. Nothing decided; phases to be agreed
+with the user before coding.
+- [ ] Find how per-slot and master levels can leave the WASM engine and the
+  AudioWorklet alongside the samples, and how often the UI needs them.
+- [ ] Agree the phases.
+
 ### Piece panel follow-ups (parked 2026-11-15)
 
 The Piece panel shipped 2026-11-15 (CHANGELOG). Not started; nothing is decided beyond the one-liners.

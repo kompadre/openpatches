@@ -6,8 +6,6 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Tracker: show and edit the final rest (user, 2026-11-19) — in progress
-
 ### Collaborative editing — M1–M4 DONE 2026-11-12; only M3-3 (the Go relay) remains, parked
 
 **M4-3 — soft locks and takes** (collab.js, project-session.js; tests

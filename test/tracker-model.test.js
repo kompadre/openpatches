@@ -505,3 +505,41 @@ describe('mergeDuplicates (doubled notes, at commit)', () => {
         assert.equal(p.notes.length, 4);
     });
 });
+
+describe('rests in the tracker model', async () => {
+    const PM = await import('../html/components/project-model.js');
+    const TM = await import('../html/components/tracker-model.js');
+    function setup() {
+        const project = PM.createProject({ name: 'P' });
+        const track = PM.addTrack(project, { name: 'T' });
+        const section = project.sections[0];
+        const p = PM.addPattern(project, { name: 'A' });
+        PM.addClip(project, section, { trackId: track.id, patternId: p.id, startCol: 0 });
+        PM.addClip(project, section, { trackId: track.id, rest: true, startCol: 16, lengthCols: 24 });
+        return { project, track, section, p };
+    }
+
+    test('expandTrack lists rests; the last clip\'s is final', () => {
+        const { project, track, section } = setup();
+        const r = TM.expandTrack(project, section, track);
+        assert.equal(r.blocks.length, 1);
+        assert.deepEqual(r.rests.map(x => [x.startCol, x.endCol, x.final]), [[16, 40, true]]);
+    });
+
+    test('growBlocker lets a pattern grow into a rest; giveWay shrinks it from the top, then removes it', () => {
+        const { project, section, p } = setup();
+        assert.equal(TM.growBlocker(project, p.id, 2), null);
+        assert.equal(TM.giveWay(project, p.id, 2, { dryRun: true }), 1);
+        assert.equal(section.clips[1].startCol, 16, 'a dry run changes nothing');
+        TM.giveWay(project, p.id, 2);
+        assert.deepEqual([section.clips[1].startCol, section.clips[1].lengthCols], [32, 8]);
+        TM.giveWay(project, p.id, 3);
+        assert.equal(section.clips.length, 1);
+    });
+
+    test('a pattern clip past the rest still blocks', () => {
+        const { project, track, section, p } = setup();
+        PM.addClip(project, section, { trackId: track.id, patternId: p.id, startCol: 40 });
+        assert.match(TM.growBlocker(project, p.id, 3), /run into/);
+    });
+});

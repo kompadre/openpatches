@@ -521,3 +521,57 @@ test('the + where a clip ends adds a bar to its pattern', async ({ page }) => {
     await expect.poll(measures).toBe(2);
     await expect(page.locator('.tracker-popover')).toHaveCount(0);
 });
+
+test('the final rest: drawn, its loop handle resizes it, and dragged to its start it goes', async ({ page }) => {
+    await openApp(page);
+    await seed(page);
+    await page.evaluate(async () => {
+        const M = await import('/html/components/project-model.js');
+        window.__opProject.update((project, section) => {
+            M.addClip(project, section, { trackId: project.tracks[0].id, rest: true, startCol: 16, lengthCols: 4 });
+        }, 'e2e');
+    });
+    await page.locator('.dock-tab-tracker').click();
+    // The handle's glyph is Font Awesome's, once the font is in.
+    await expect.poll(() => page.evaluate(() => document.fonts.check('900 10px "Font Awesome 7 Free"', ''))).toBe(true);
+    const c = await page.locator('.tracker-canvas').boundingBox();
+    const hx = await page.evaluate(() => {
+        const cv = document.querySelector('.tracker-canvas').getBoundingClientRect();
+        return document.querySelector('.tracker-head').getBoundingClientRect().right - cv.left + 9;
+    });
+    const rest = () => page.evaluate(() => {
+        const r = window.__opProject.getSection().clips.find(x => x.rest);
+        return r ? [r.startCol, r.lengthCols] : null;
+    });
+    const drag = async (fromRow, toRow) => {
+        await page.mouse.move(c.x + hx, c.y + fromRow * 16 + 8);
+        await page.mouse.down();
+        await page.mouse.move(c.x + hx, c.y + toRow * 16 + 8, { steps: 6 });
+        await page.mouse.up();
+    };
+    await drag(19, 21);                                    // rows 16–19 → 16–21
+    expect(await rest()).toEqual([16, 6]);
+    await drag(21, 12);
+    expect(await rest()).toBe(null);
+});
+
+test('the lone knob under the last pattern adds a rest and drags it', async ({ page }) => {
+    await openApp(page);
+    await seed(page);
+    await page.locator('.dock-tab-tracker').click();
+    const c = await page.locator('.tracker-canvas').boundingBox();
+    const hx = await page.evaluate(() => {
+        const cv = document.querySelector('.tracker-canvas').getBoundingClientRect();
+        return document.querySelector('.tracker-head').getBoundingClientRect().right - cv.left + 9;
+    });
+    await page.mouse.click(c.x + 60, c.y + 3 * 16 + 8);            // the cursor into the clip
+    await page.mouse.move(c.x + hx, c.y + 16 * 16 + 8);
+    await page.mouse.down();
+    await page.mouse.move(c.x + hx, c.y + 20 * 16 + 8, { steps: 6 });
+    await page.mouse.up();
+    const rest = await page.evaluate(() => {
+        const r = window.__opProject.getSection().clips.find(x => x.rest);
+        return r ? [r.startCol, r.lengthCols] : null;
+    });
+    expect(rest).toEqual([16, 5]);
+});

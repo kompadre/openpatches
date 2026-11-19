@@ -1226,3 +1226,147 @@ describe('tracker velocity and effects columns', () => {
         void track;
     });
 });
+
+describe('the final rest in the Tracker', () => {
+    // Seed: a one-bar clip at rows 0–15, then a rest at rows 16–31 — the track's last clip.
+    function withRest(len = 16) {
+        const seeded = seedPattern(session, { notes: [{ midi: 60, start: 0, dur: 4 }] });
+        session.update((project, section) => {
+            section.clips.push({ id: 'r1', trackId: seeded.track.id, patternId: null, rest: true, startCol: 16, lengthCols: len });
+        }, 'test');
+        return seeded;
+    }
+    const rest = () => session.getSection().clips.find(c => c.rest) || null;
+    // The rest outlines: the strokeRects drawn while a dash is set (the cursor's is solid).
+    const dashedRects = (ctx) => {
+        let dash = false;
+        const out = [];
+        for (const c of ctx._calls) {
+            if (c.fn === 'setLineDash') dash = c.args[0].length > 0;
+            if (c.fn === 'restore') dash = false;
+            if (c.fn === 'strokeRect' && dash) out.push(c);
+        }
+        return out;
+    };
+
+    test('it is drawn as a dashed outline, with the loop handle on its last row', () => {
+        withRest();
+        const { canvas, head, tracker } = build();
+        const ctx = canvas.getContext('2d');
+        ctx._calls.length = 0;
+        tracker.render();
+        const dashed = dashedRects(ctx);
+        assert.equal(dashed.length, 1);
+        assert.equal(dashed[0].args[1], 16 * ROW + 1.5, 'from the rest\'s first row');
+        assert.equal(dashed[0].args[3], 16 * ROW - 3, 'over its sixteen rows');
+        const arc = ctx._calls.find(c => c.fn === 'arc');
+        assert.equal(arc.args[0], head(0).x + head(0).w + 9, 'in the margin');
+        assert.equal(arc.args[1], 31 * ROW + ROW / 2, 'on the last row');
+    });
+
+    test('dragging the handle resizes it a row at a time; up to its first row removes it', () => {
+        withRest();
+        const { head, press, q, canvas } = build();
+        const margin = head(0).x + head(0).w + 4;
+        canvas.dispatch('mousemove', { clientX: margin, clientY: 31 * ROW + 4 });
+        assert.match(canvas.title, /Loop point — the rest ends here \(16 rows\)/, 'the hover says what it is');
+        press(margin, 31 * ROW + 4);
+        docFire('mousemove', { clientX: margin, clientY: 35 * ROW + 4 });
+        assert.equal(rest().lengthCols, 16, 'nothing written mid-drag');
+        docFire('mouseup', { clientX: margin, clientY: 35 * ROW + 4 });
+        assert.equal(rest().lengthCols, 20);
+        assert.equal(rest().startCol, 16, 'its start stays');
+
+        press(margin, 35 * ROW + 4);                                    // the handle followed
+        docFire('mousemove', { clientX: margin, clientY: 10 * ROW });
+        assert.match(q('.tracker-status').textContent, /Release to remove/);
+        docFire('mouseup', { clientX: margin, clientY: 10 * ROW });
+        assert.equal(rest(), null);
+    });
+
+    test('a rest that is not the last clip has no handle', () => {
+        const { track, pattern } = withRest(8);                         // rest rows 16–23
+        session.update((project, section) => {
+            section.clips.push({ id: 'c2', trackId: track.id, patternId: pattern.id, startCol: 24, repeats: 1 });
+        }, 'test');
+        const { canvas, tracker } = build();
+        const ctx = canvas.getContext('2d');
+        ctx._calls.length = 0;
+        tracker.render();
+        assert.equal(dashedRects(ctx).length, 1, 'still drawn');
+        assert.equal(ctx._calls.filter(c => c.fn === 'arc').length, 0);
+    });
+
+    test('the + grows the pattern into the rest, which shrinks from its top; past it, the rest goes', () => {
+        const { pattern } = withRest();
+        const { head, press, q } = build();
+        const margin = head(0).x + head(0).w + 4;
+        press(margin, 15 * ROW + 4);                                    // the + on the clip's last row
+        assert.equal(session.getPattern(pattern.id).measures, 2);
+        assert.doesNotMatch(q('.tracker-status').textContent, /No room/);
+        assert.equal(rest(), null, 'a one-bar rest is passed by a bar');
+    });
+
+    test('a note dragged past the pattern\'s end grows it into the rest', () => {
+        const { pattern } = withRest(32);                               // rest rows 16–47
+        const { press, head, tracker } = build();
+        press(head(0).x + 10, 4);                                       // the note on row 0
+        hold();
+        docFire('mousemove', { clientX: head(0).x + 10, clientY: 20 * ROW + 4 });
+        docFire('mouseup', { clientX: head(0).x + 10, clientY: 20 * ROW + 4 });
+        tracker.flush();
+        assert.equal(session.getPattern(pattern.id).measures, 2);
+        assert.deepEqual([rest().startCol, rest().lengthCols], [32, 16], 'the loop point stays at 48');
+    });
+});
+
+describe('the lone knob under the last pattern', () => {
+    const rest = () => session.getSection().clips.find(c => c.rest) || null;
+    const arcs = (canvas, tracker) => {
+        const ctx = canvas.getContext('2d');
+        ctx._calls.length = 0;
+        tracker.render();
+        return ctx._calls.filter(c => c.fn === 'arc');
+    };
+
+    test('it shows on the row under the + only while the cursor is in the last pattern', () => {
+        seedPattern(session, { notes: [{ midi: 60, start: 0, dur: 4 }] });     // rows 0–15
+        const { canvas, tracker, head, press } = build();
+        press(head(0).x + 10, 3 * ROW + 4);                                     // cursor into the clip
+        const a = arcs(canvas, tracker);
+        assert.equal(a.length, 1);
+        assert.equal(a[0].args[1], 16 * ROW + ROW / 2, 'the row just under the +');
+        assert.equal(a[0].args[0], head(0).x + head(0).w + 9);
+        press(head(0).x + 10, 30 * ROW + 4);                                    // cursor below the clip
+        assert.equal(arcs(canvas, tracker).length, 0);
+    });
+
+    test('pressing it inserts a one-row rest and drags it', () => {
+        seedPattern(session, { notes: [{ midi: 60, start: 0, dur: 4 }] });
+        const { canvas, head, press } = build();
+        press(head(0).x + 10, 3 * ROW + 4);
+        const margin = head(0).x + head(0).w + 4;
+        canvas.dispatch('mousemove', { clientX: margin, clientY: 16 * ROW + 4 });
+        assert.match(canvas.title, /press and drag down to add a rest/);
+        press(margin, 16 * ROW + 4);
+        assert.deepEqual([rest().startCol, rest().lengthCols], [16, 1], 'in at once');
+        docFire('mousemove', { clientX: margin, clientY: 22 * ROW + 4 });
+        docFire('mouseup', { clientX: margin, clientY: 22 * ROW + 4 });
+        assert.deepEqual([rest().startCol, rest().lengthCols], [16, 7]);
+    });
+
+    test('a click leaves the one-row rest; a drag back up removes it', () => {
+        seedPattern(session, { notes: [] });
+        const { head, press } = build();
+        press(head(0).x + 10, 3 * ROW + 4);
+        const margin = head(0).x + head(0).w + 4;
+        press(margin, 16 * ROW + 4);
+        docFire('mouseup', { clientX: margin, clientY: 16 * ROW + 4 });
+        assert.equal(rest().lengthCols, 1);
+        session.update((p, s) => { s.clips = s.clips.filter(c => !c.rest); }, 'test');
+        press(head(0).x + 10, 3 * ROW + 4);
+        press(margin, 16 * ROW + 4);
+        docFire('mouseup', { clientX: margin, clientY: 14 * ROW + 4 });
+        assert.equal(rest(), null);
+    });
+});

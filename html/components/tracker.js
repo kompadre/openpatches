@@ -12,6 +12,16 @@
 // adds a bar to the pattern (only on a clip spelled in repeats: a clip cut
 // to a column count does not end where its pattern does).
 //
+// **Rests** (clips with no pattern) show as a dashed outline over the
+// track's rows. The **final** rest — the track's last clip, so its end is
+// where the track loops — carries the loop icon in the margin on its last
+// row: drag it down or up a row at a time to resize the rest; up to its
+// first row (or past) removes it. A pattern growing into a rest (the +, or
+// a note dragged past the pattern's end) shrinks the rest from its top.
+// With no final rest, a **lone knob** shows on the row just under the
+// track's last pattern while the cursor is in that pattern; pressing it
+// inserts a one-row rest there and starts dragging it.
+//
 // **Editing** (FT2-style). Click a cell or focus the grid, then:
 //   Z-row / Q-row          notes, as a piano (Z = C of the octave, Q = C above)
 //   1                      OFF       Delete / Backspace   clear the cell
@@ -95,11 +105,11 @@
 
 import {
     expandTrack, compactCells, noteName, locate, MAX_LANES,
-    putNote, putOff, clearCell, relane, findDuplicates, mergeDuplicates, growBlocker, measuresFor, moveNote,
+    putNote, putOff, clearCell, relane, findDuplicates, mergeDuplicates, growBlocker, giveWay, measuresFor, moveNote,
     clearRange, fillRange, moveBlock, copyBlock, pasteBlock, blockNotes, removeNotes, setVelocity, playedVelocity,
 } from './tracker-model.js';
 import {
-    COLS_PER_MEASURE, updateClip, clipRepeats, sectionLength, addClip, patternCols,
+    COLS_PER_MEASURE, updateClip, removeClip, clipRepeats, sectionLength, addClip, patternCols,
     dividerOf, defaultPatternName, DEFAULT_VELOCITY, MAX_FX_ARG, sectionFx, fxAt, setSectionFx,
     HUMANIZE_LEVELS, humanizeOf,
 } from './project-model.js';
@@ -126,6 +136,10 @@ const SPEEDS = [1, 2, 3, 4, 6, 8, 16];
 const SPEED_LABELS = { 1: '1×', 2: '½×', 3: '⅓×', 4: '¼×', 6: '⅙×', 8: '⅛×', 16: '¹⁄₁₆×' };
 const HOLD_MS = 1000;    // a still press this long arms a move (a note, or the selection)
 const FOLLOW_KEY = 'openpatches_tracker_follow';
+// The loop point's icon — Font Awesome's arrows-rotate, as in the Section
+// pane; drawn on the canvas, so the glyph by code (↻ until the font loads).
+const LOOP_FONT = '900 10px "Font Awesome 7 Free"';
+const LOOP_GLYPH = '\uf021';
 
 const DEFAULT_COLORS = ['#e94560', '#4caf50', '#2196f3', '#ff9800', '#9c27b0', '#00bcd4', '#ff5722', '#607d8b'];
 
@@ -305,7 +319,8 @@ export function createTracker(opts) {
     const bySlot = (slot) => layout.find(t => t.track.slot === slot) || null;
 
     /** The ✎ hotspots: one per clip block, in the gap right of its track. */
-    let pencils = [];   // margin buttons: { x, y, w, h, track, block, kind: 'edit' | 'grow' }
+    let pencils = [];   // margin buttons: { x, y, w, h, track, block, kind: 'edit' | 'grow' | 'rest' | 'knob' }
+    let restDrag = null;   // the final rest being resized: { clip, y0, len }
 
     // --- Layout + draw ---
 
@@ -324,6 +339,11 @@ export function createTracker(opts) {
             }
         }
         rows = Math.max(MIN_MEASURES, sectionLength(project, section)) * COLS_PER_MEASURE;
+        // The lone knob sits a row past the last pattern: keep that row on the grid.
+        const lone = loneKnobBlock();
+        if (lone && lone.endCol >= rows) rows = (Math.ceil((lone.endCol + 1) / COLS_PER_MEASURE)) * COLS_PER_MEASURE;
+        // A rest dragged longer: a bar of grid past it to drag into.
+        if (restDrag) rows = Math.max(rows, (Math.ceil((restDrag.clip.startCol + restDrag.len) / COLS_PER_MEASURE) + 1) * COLS_PER_MEASURE);
         let x = RULER_W;
         for (const track of [...project.tracks].sort((a, b) => a.slot - b.slot)) {
             const r = expandTrack(project, section, track);
@@ -555,9 +575,126 @@ export function createTracker(opts) {
             }
         }
 
+        drawRests(ctx, t);
+        drawLoneKnob(ctx, t);
         if (t.track.compact) drawCompact(ctx, t);
         else drawExpanded(ctx, t);
         drawFx(ctx, t);
+    }
+
+    /**
+     * The track's rests: a dashed outline, nothing inside. The final one
+     * gets the loop icon on its last row, in the margin — the handle that
+     * resizes it (a `rest` hotspot). Mid-drag, the length is the drag's.
+     */
+    function drawRests(ctx, t) {
+        for (const r of t.rests || []) {
+            const dragging = restDrag && restDrag.clip.id === r.clip.id;
+            const len = dragging ? restDrag.len : r.endCol - r.startCol;
+            const y = r.startCol * ROW_H;
+            const gx = t.x + t.w;
+            if (len > 0) {
+                ctx.save();
+                ctx.setLineDash([4, 3]);
+                ctx.strokeStyle = dragging ? 'rgba(255,255,255,0.8)' : 'rgba(255,255,255,0.4)';
+                ctx.strokeRect(t.x + 1.5, y + 1.5, t.w + GAP_W - 3, len * ROW_H - 3);
+                ctx.restore();
+            }
+            if (!r.final) continue;
+            const hy = (r.startCol + Math.max(len, 1) - 1) * ROW_H;
+            drawKnob(ctx, gx, hy, dragging);
+            pencils.push({ x: gx, y: hy, w: GAP_W, h: ROW_H, track: t, rest: r, kind: 'rest' });
+        }
+    }
+
+    /** The loop icon in a round button, in the margin at row-top `y`. */
+    function drawKnob(ctx, gx, y, hot) {
+        ctx.fillStyle = hot ? '#e94560' : '#2a2a44';
+        ctx.beginPath();
+        ctx.arc(gx + GAP_W / 2, y + ROW_H / 2, ROW_H / 2 - 1, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        const fa = typeof document !== 'undefined' && document.fonts && document.fonts.check && document.fonts.check(LOOP_FONT);
+        ctx.font = fa ? LOOP_FONT : '11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(fa ? LOOP_GLYPH : '↻', gx + GAP_W / 2, y + ROW_H / 2 + 1);
+        ctx.textAlign = 'start';
+        ctx.font = '10px monospace';
+    }
+
+    /** The lone knob under the cursor's last pattern (see `loneKnobBlock`). */
+    function drawLoneKnob(ctx, t) {
+        if (restDrag || t.track.slot !== cursor.slot) return;
+        const b = loneKnobBlock();
+        if (!b) return;
+        const gx = t.x + t.w;
+        const y = b.endCol * ROW_H;
+        drawKnob(ctx, gx, y, false);
+        pencils.push({ x: gx, y, w: GAP_W, h: ROW_H, track: t, block: b, kind: 'knob' });
+    }
+
+    /** The lone knob pressed: a one-row rest after the pattern, already being dragged. */
+    function startLoneKnob(hit, p) {
+        const startCol = hit.block.endCol;
+        let made = null;
+        if (session.beginEdit) session.beginEdit({ sectionId: session.getSectionId() }, 'tracker');
+        try {
+            session.update((project, section) => {
+                made = addClip(project, section, { trackId: hit.block.clip.trackId, rest: true, startCol, lengthCols: 1 });
+            }, 'tracker');
+        } catch (err) {
+            say(err.message === 'Clip overlaps' ? 'No room: the next clip is in the way' : err.message);
+            return;
+        }
+        startRestDrag({ rest: { clip: made } }, p);
+        rebuild();
+        draw();
+    }
+
+    // The canvas does not load a web font by itself: ask once, redraw when it is in.
+    if (typeof document !== 'undefined' && document.fonts && document.fonts.load) {
+        document.fonts.load(LOOP_FONT, LOOP_GLYPH).then(() => { if (shown) draw(); }, () => {});
+    }
+
+    // --- The final rest's handle: drag to resize, to its start to remove ---
+
+    function startRestDrag(hit, p) {
+        restDrag = { clip: hit.rest.clip, y0: p.y, len: hit.rest.clip.lengthCols };
+        say('Rest: ' + restDrag.len + ' rows — drag up to its first row to remove it');
+        document.addEventListener('mousemove', onRestMove);
+        document.addEventListener('mouseup', onRestEnd);
+    }
+
+    function onRestMove(e) {
+        if (!restDrag) return;
+        const p = pointAt(e);   // its y is not clamped to the grid
+        const len = Math.max(0, restDrag.clip.lengthCols + Math.round((p.y - restDrag.y0) / ROW_H));
+        if (len === restDrag.len) return;
+        restDrag.len = len;
+        say(len > 0 ? 'Rest: ' + len + ' rows' : 'Release to remove the rest');
+        rebuild();
+        draw();
+    }
+
+    function onRestEnd(e) {
+        document.removeEventListener('mousemove', onRestMove);
+        document.removeEventListener('mouseup', onRestEnd);
+        if (!restDrag) return;
+        onRestMove(e);
+        const { clip, len } = restDrag;
+        restDrag = null;
+        if (len === clip.lengthCols) { say(''); render(); return; }
+        if (session.beginEdit) session.beginEdit({ sectionId: session.getSectionId() }, 'tracker');
+        try {
+            session.update((project, section) => {
+                if (len > 0) updateClip(project, section, clip.id, { lengthCols: len });
+                else removeClip(section, clip.id);
+            }, 'tracker');
+            say(len > 0 ? '' : 'Rest removed');
+        } catch (err) {
+            say(err.message === 'Clip overlaps' ? 'No room: the next clip is in the way' : err.message);
+            render();
+        }
     }
 
     /** The track's effects commands, down its FX column. */
@@ -754,9 +891,18 @@ export function createTracker(opts) {
 
     /** One more bar on the block's pattern — every clip playing it follows; refused when a clip would collide. */
     function growPattern(block) {
-        const why = growBlocker(session.get(), block.pattern.id, block.pattern.measures + 1);
-        if (why) say('No room: ' + why);
-        else session.updatePattern(block.pattern.id, { measures: block.pattern.measures + 1 }, 'tracker');
+        const measures = block.pattern.measures + 1;
+        const why = growBlocker(session.get(), block.pattern.id, measures);
+        if (why) { say('No room: ' + why); return; }
+        makeWay(block.pattern.id, measures);
+        session.updatePattern(block.pattern.id, { measures }, 'tracker');
+    }
+
+    /** Rests in the way of a pattern growing to `measures` shrink first. */
+    function makeWay(patternId, measures) {
+        const project = session.get();
+        if (!project || giveWay(project, patternId, measures, { dryRun: true }) === 0) return;
+        session.update((p) => { giveWay(p, patternId, measures); }, 'tracker');
     }
 
     function openPopover(hit) {
@@ -950,7 +1096,25 @@ export function createTracker(opts) {
         cursor.col = Math.max(0, Math.min(rows - 1, cursor.col));
     }
 
+    /**
+     * The block the lone knob belongs to: the cursor's track's last clip,
+     * when that is a pattern (no final rest) and the cursor is inside it.
+     * Read off the project, so `rebuild` can ask before the layout exists.
+     */
+    function loneKnobBlock() {
+        const project = session.get();
+        const section = session.getSection();
+        const track = project && project.tracks.find(tr => tr.slot === cursor.slot);
+        if (!track || !section) return null;
+        const r = expandTrack(project, section, track);
+        if (r.rests.some(x => x.final)) return null;
+        const last = r.blocks.reduce((a, b) => (!a || b.endCol > a.endCol ? b : a), null);
+        if (!last || cursor.col < last.startCol || cursor.col >= last.endCol) return null;
+        return last;
+    }
+
     function setCursor(slot, lane, col, sub = 0) {
+        const knobBefore = loneKnobBlock();
         if (cursor.slot !== slot || cursor.lane !== lane || cursor.col !== col || cursor.sub !== sub) typing = null;
         cursor.slot = slot;
         cursor.lane = lane;
@@ -958,6 +1122,7 @@ export function createTracker(opts) {
         cursor.sub = sub;
         if (slot !== activeSlot) { selectTrack(slot); return; }   // re-renders
         clampCursor();
+        if (loneKnobBlock() !== knobBefore && (loneKnobBlock() || knobBefore)) rebuild();
         draw();
         revealCursor();
     }
@@ -1411,6 +1576,8 @@ export function createTracker(opts) {
         }
         const hit = pencils.find(h => p.x >= h.x && p.x < h.x + h.w && p.y >= h.y && p.y < h.y + h.h);
         if (hit && hit.kind === 'grow') { closePopover(); growPattern(hit.block); return; }
+        if (hit && hit.kind === 'rest') { closePopover(); startRestDrag(hit, p); return; }
+        if (hit && hit.kind === 'knob') { closePopover(); startLoneKnob(hit, p); return; }
         if (hit) { openPopover(hit); return; }
         closePopover();
         // preventScroll: a plain focus() scrolls the (tall) canvas into
@@ -1879,6 +2046,7 @@ export function createTracker(opts) {
         if (need > pattern.measures) {
             const why = growBlocker(session.get(), pattern.id, need);
             if (why) { say('No room: ' + why); draw(); return; }
+            makeWay(pattern.id, need);
             pattern.measures = need;
         }
         moveNote(pattern, event.note, start);
@@ -1965,7 +2133,11 @@ export function createTracker(opts) {
         let tip = '';
         const button = pencils.find(h => p.x >= h.x && p.x < h.x + h.w && p.y >= h.y && p.y < h.y + h.h);
         if (button) {
-            tip = button.kind === 'grow'
+            tip = button.kind === 'knob'
+                ? `Loop point of ${button.block.pattern.name} — press and drag down to add a rest after it`
+                : button.kind === 'rest'
+                ? `Loop point — the rest ends here (${button.rest.endCol - button.rest.startCol} rows); drag to resize, up to its first row to remove`
+                : button.kind === 'grow'
                 ? `Add a bar to ${button.block.pattern.name} (${button.block.pattern.measures} → ${button.block.pattern.measures + 1}) — every clip playing it follows`
                 : `${button.block.pattern.name}: Edit, repeats, + Bar`;
         } else if (t && t.track.compact && t.cells) {
