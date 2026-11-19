@@ -112,11 +112,23 @@ test.describe('mobile', () => {
         await page.touchscreen.tap(lane.x + lane.width / 2, lane.y + 150);
         await expect.poll(() => clips(page)).toHaveLength(2);
 
+        // The swipe goes down the **ruler** column, and is measured from the
+        // grid's own box rather than from a fixed offset below the lane.
+        //
+        // Both details matter. A drag that starts on a lane is a clip
+        // gesture — the editor calls preventDefault so dragging a clip does
+        // not scroll the page — so it never scrolls the grid; only the
+        // ruler (and bare grid) is free for it. And the offsets this test
+        // used to swipe between were outside the grid entirely as soon as
+        // anything above the editor grew by a few pixels, which made it look
+        // like a scrolling regression twice over when it was arithmetic.
         const grid = page.locator('.section-grid');
+        const box = await grid.boundingBox();
+        const x = box.x + 8;                       // the bar-number gutter
         const before = await grid.evaluate((el) => el.scrollTop);
         await touchSwipe(page,
-            { x: lane.x + lane.width / 2, y: lane.y + 250 },
-            { x: lane.x + lane.width / 2, y: lane.y + 60 });
+            { x, y: box.y + box.height - 30 },
+            { x, y: box.y + 60 });
         expect(await grid.evaluate((el) => el.scrollTop)).toBeGreaterThan(before);
     });
 
@@ -271,6 +283,95 @@ test('the keyboard shows under the Tracker and a key enters a note', async ({ pa
     await page.locator('.dock-tab-pianoroll').tap();
     await expect(page.locator('.dock-panel-pianoroll .keyboard-wrapper')).toBeVisible();
     expect(await page.locator('.keyboard').count()).toBe(1);
+});
+
+// The metering work, on a phone (P5). The desktop side is e2e/meters.spec.js
+// and e2e/scope.spec.js; what is different here is where things go when a
+// strip is a row, the transport bar is one line, and the Scope is a page.
+test.describe('metering on a phone', () => {
+    const AM = '/html/synth/audio-manager.js';
+
+    async function seed(page, n = 2) {
+        await page.evaluate(async ([url, n]) => {
+            const syx = new Uint8Array(await (await fetch('/html/DEMO.syx')).arrayBuffer());
+            for (let s = 0; s < n; s++) {
+                const v = Array.from(syx.slice(6 + s * 128, 6 + s * 128 + 128));
+                window.__opDock._voiceBank._assignToSlot(s, {
+                    name: 'V' + s, voiceData: btoa(String.fromCharCode(...v)),
+                });
+            }
+            await (await import(url)).acquire();
+        }, [AM, n]);
+    }
+    const play = (page, ch, note, vel = 127) => page.evaluate(async ([url, ch, note, vel]) =>
+        (await import(url)).playNoteOnChannel(ch, note, vel), [AM, ch, note, vel]);
+    const level = (loc) => loc.evaluate((el) => parseFloat(el.style.getPropertyValue('--lvl')) || 0);
+
+    test('the master meter is a line across the foot of the transport bar', async ({ page }) => {
+        await openMobile(page);
+        await seed(page, 1);
+
+        const master = page.locator('.transport-meter');
+        const bar = page.locator('.transport-bar');
+        await expect(master).toBeVisible();
+
+        const [m, b] = await Promise.all([master.boundingBox(), bar.boundingBox()]);
+        expect(m.width).toBeGreaterThan(b.width * 0.9, 'it spans the bar');
+        expect(m.height).toBeLessThan(12, 'and costs a line, not a row');
+        expect(Math.round(m.y + m.height)).toBeLessThanOrEqual(Math.round(b.y + b.height) + 1);
+        // The bar itself stays one row of controls plus that line.
+        expect(b.height).toBeLessThan(60);
+
+        await play(page, 0, 60);
+        await expect.poll(() => level(master), { timeout: 5000 }).toBeGreaterThan(0.2);
+    });
+
+    test('a Mixer row carries its record light and a meter lying down', async ({ page }) => {
+        await openMobile(page);
+        await seed(page, 2);
+        await page.locator('.dock-tab-mixer').tap();
+
+        const row = page.locator('.voicebank-item').first();
+        await expect(row.locator('.voicebank-record')).toBeVisible();
+        const meter = row.locator('.meter-wrap');
+        await expect(meter).toBeVisible();
+        await expect(meter).toHaveClass(/meter-h/);
+
+        const box = await meter.boundingBox();
+        expect(box.width).toBeGreaterThan(box.height, 'lying down with the fader');
+
+        await play(page, 0, 60);
+        await expect.poll(() => level(meter), { timeout: 5000 }).toBeGreaterThan(0.2);
+    });
+
+    test('a clipped row clears by tapping its meter, not only the light', async ({ page }) => {
+        await openMobile(page);
+        await seed(page, 1);
+        await page.locator('.dock-tab-mixer').tap();
+
+        const meter = page.locator('.voicebank-item').first().locator('.meter-wrap');
+        for (const n of [48, 52, 55, 60, 64, 67, 72, 76, 79, 84]) await play(page, 0, n);
+        await expect(meter).toHaveClass(/clipped/, { timeout: 5000 });
+
+        // The light is 7px across; the bar beside it is the finger's target.
+        await meter.locator('.meter').tap();
+        await expect(meter).not.toHaveClass(/clipped/);
+    });
+
+    test('the Scope is a page of cards that fill it', async ({ page }) => {
+        await openMobile(page);
+        await seed(page, 3);
+        await page.locator('.dock-tab-scope').tap();
+
+        const cards = page.locator('.scope-card');
+        await expect(cards).toHaveCount(3);
+        const box = await cards.first().boundingBox();
+        expect(box.height).toBeGreaterThan(150, 'the cards share the page, not a strip at the top');
+        expect(box.width).toBeLessThan(220, 'two across');
+
+        await play(page, 1, 60);
+        await expect(page.locator('.scope-card[data-slot="1"]')).toHaveClass(/live/, { timeout: 5000 });
+    });
 });
 
 test('the Mixer is rows filling the panel, and the fader drags sideways', async ({ page }) => {

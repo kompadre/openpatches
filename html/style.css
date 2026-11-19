@@ -3321,10 +3321,19 @@ h1 {
     text-align: center;
 }
 
-/* A phone shows the Scope as a page; the cards stack. */
+/* A phone shows the Scope as a page of its own, so the cards share its
+   height two across rather than sitting in a strip at the top with the
+   screen empty under them. */
 @media (max-width: 600px) {
+    .dock-panel-scope { padding: 0; }
     .dock-panel-scope .scope { padding: 6px; }
-    .dock-panel-scope .scope-cards { grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(96px, auto); }
+    .dock-panel-scope .scope-cards {
+        grid-template-columns: 1fr 1fr;
+        grid-auto-rows: 1fr;
+        align-content: stretch;
+    }
+    .dock-panel-scope .scope-card { min-height: 96px; }
+    .dock-panel-scope .scope-canvas { min-height: 56px; }
 }
 
 /* Mixer: the bank fills the pane and the strips compress with it — their
@@ -5253,11 +5262,19 @@ footer {
         background: #16213e;
         border-bottom: 1px solid #333;
     }
-    /* No master meter on a phone yet: the transport bar is already two rows
-       here and a third would come out of the editor's height (the Section
-       grid's swipe-scroll is measured against it in e2e). Giving it a home
-       on a phone belongs with the rest of the mobile metering work. */
-    .meter-wrap.transport-meter { display: none; }
+    /* The master meter is a thin line across the foot of the transport bar.
+       Beside the tempo it would wrap the bar onto a second row, and that
+       37px comes out of the editor below (the Section grid's swipe-scroll
+       is measured against it in e2e); as its own full-width line it costs
+       about ten. The clip light caps its left end, as it does everywhere. */
+    .meter-wrap.transport-meter {
+        flex: 1 0 100%;
+        width: auto;
+        height: 7px;
+        margin-left: 0;
+        order: 9;
+    }
+    .meter-wrap.transport-meter .meter { min-width: 0; }
 
     .transport-btn { padding: 0.3rem 0.45rem; font-size: 0.72rem; }
     .transport-field { font-size: 0.65rem; }
@@ -5426,9 +5443,11 @@ footer {
         cursor: ew-resize;
     }
     .dock-panel-mixer .meter-wrap {
-        flex: 0 0 72px;
-        width: 72px;
+        flex: 0 0 104px;
+        width: 104px;
     }
+    /* Room for a finger: the light is the same size, its target is not. */
+    .dock-panel-mixer .meter-clip { width: 12px; }
     .dock-panel-mixer .voicebank-volume-overlay {
         top: 0;
         height: 100%;

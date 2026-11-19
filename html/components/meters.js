@@ -86,6 +86,15 @@ export function createMeterBar({ horizontal = false, label = 'Level', onClipClea
     const track = document.createElement('div');
     track.className = 'meter';
     track.title = label;
+    // A 7px light is a poor target for a finger, so the bar itself clears a
+    // clip too — but only while one is latched, so an ordinary tap on a
+    // strip's meter still reaches the strip and selects the voice.
+    track.addEventListener('click', (e) => {
+        if (!wrap.classList.contains('clipped')) return;
+        e.stopPropagation();
+        setClipped(false);
+        if (onClipClear) onClipClear();
+    });
     const fill = document.createElement('div');
     fill.className = 'meter-fill';
     const hold = document.createElement('div');

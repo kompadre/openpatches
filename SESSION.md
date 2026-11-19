@@ -34,7 +34,8 @@ meter when decision 2 landed — say so if it should be a phase of its own):
 - **P3 — the record indicator. DONE 2026-11-19** — see below.
 - **P4 — the oscilloscope** (bottom-pane item beside Edit). **DONE
   2026-11-19** — see below.
-- **P5 — phones** for all of the above (a strip is a row there).
+- **P5 — phones** for all of the above (a strip is a row there). **DONE
+  2026-11-19** — see below.
 
 **P1, as built** (the contract the rest of the phases consume):
 
@@ -222,6 +223,41 @@ meter when decision 2 landed — say so if it should be a phase of its own):
   e2e `scope` (3, real audio: folded → tab opens; the sounding voice's card
   goes live and its canvas has a trace, the silent one does not; folding
   stops it and unfolding resumes).
+
+**P5, as built** (phones; all of it CSS but for the clip-clearing tap):
+
+- **The master meter has a home:** a thin line across the **foot of the
+  transport bar** (`flex: 1 0 100%`, 7px, the clip light capping its left
+  end). Beside the tempo it wrapped the bar onto a second row, and those
+  37px come straight out of the editor below; as its own line it costs
+  about ten. The bar is one row of controls plus the line — e2e asserts
+  both the span and that the bar stays under 60px.
+- **A Mixer row's meter** went 72 → 104px wide: on a phone it is the thing
+  you watch while playing. Its clip light's target is 12px.
+- **The whole meter clears a clip**, not only the light — a 7px light is no
+  target for a finger. Guarded by "only while clipped", so an ordinary tap
+  on a strip's meter still reaches the strip and selects the voice. This is
+  on the desktop too; it is strictly more forgiving.
+- **The Scope is a page of cards that share its height**, two across
+  (`grid-auto-rows: 1fr`, `align-content: stretch`), instead of a strip of
+  96px cards at the top of an empty screen.
+
+**A trap worth knowing, found here (e2e `mobile` › "a tap places a clip, a
+swipe scrolls the grid"):** that test looked like it broke twice during this
+task — in P2 and again in P5 — and both times the cause was arithmetic, not
+scrolling. It swiped between fixed offsets below a lane, which fell outside
+the grid as soon as anything above the editor grew a few pixels; it had been
+passing with about 13px to spare. Worse, **a drag that starts on a lane
+never scrolls the grid at all** — the Section editor calls `preventDefault`
+on a lane press so dragging a clip does not scroll the page — so the gesture
+the test named only works over the **ruler gutter** or bare grid. It now
+swipes the ruler, measured from the grid's own box. If scrolling a phone's
+Section by dragging a lane is wanted, that is a real feature and not a test
+fix.
+
+- **Tests:** e2e `mobile` +4 (the master line's span and level, a row's
+  record light and horizontal meter, clearing a clip by tapping the bar, the
+  Scope page's cards filling it). 1591 unit + 178 e2e green.
 
 **Engine facts the phases rest on** (traced 2026-11-19; none of this is
 guesswork — line numbers are from the read, not from memory):
