@@ -146,9 +146,18 @@ export function nearestPlacement(placements, col) {
 export function createSectionSequence(project, section, opts = {}) {
     const trackById = new Map(project.tracks.map(t => [t.id, t]));
     const placed = [];
+    const rests = [];       // rest clips: no notes, but they extend their track
     let lengthCols = 0;
 
     for (const clip of section.clips) {
+        if (clip.rest) {
+            const track = trackById.get(clip.trackId);
+            if (!track) continue;
+            const span = clipCols(clip, null);
+            rests.push({ track, startCol: span.startCol, endCol: span.endCol });
+            if (span.endCol > lengthCols) lengthCols = span.endCol;
+            continue;
+        }
         const pattern = getProjectPattern(project, clip.patternId);
         const track = trackById.get(clip.trackId);
         const span = clipCols(clip, pattern);
@@ -256,7 +265,7 @@ export function createSectionSequence(project, section, opts = {}) {
          */
         tracks() {
             const ends = new Map();
-            for (const p of placed) {
+            for (const p of [...placed, ...rests]) {
                 if (p.endCol <= range.startCol || p.startCol >= range.endCol) continue;
                 const end = Math.min(p.endCol, range.endCol);
                 if (!ends.has(p.track.id) || ends.get(p.track.id).end < end) {

@@ -12,6 +12,10 @@ It incorporates or bundles the following third-party open-source software compon
    * **Author:** Jari Kleimola
    * **License:** MIT License
 
+3. **Font Awesome Free 7.3.1** (icons; solid set, vendored in `html/vendor/fontawesome/`)
+   * **Author:** Fonticons, Inc. — https://fontawesome.com
+   * **License:** icons CC BY 4.0, font SIL OFL 1.1, code MIT (`html/vendor/fontawesome/LICENSE.txt`)
+
 ---
 
 ## Third-Party License Texts

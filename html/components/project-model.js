@@ -369,8 +369,22 @@ function normalizeVoiceData(v) {
  * never a stale second opinion; `clipCols()` resolves them, because the
  * length of a repeat is not knowable without the pattern and this factory
  * does not have one. Pass `lengthCols: null` to go back to following.
+ *
+ * A **rest** (`rest: true`) is the lack of a pattern: no `patternId`, always
+ * a `lengthCols`. It plays nothing but occupies its columns — the track's
+ * timeline, and so where the track loops, runs to its end.
  */
 export function createClip(partial = {}) {
+    if (partial.rest) {
+        return {
+            id: partial.id || uid('clip'),
+            trackId: partial.trackId || null,
+            patternId: null,
+            rest: true,
+            startCol: clampInt(partial.startCol, 0, MAX_CLIP_COL, 0),
+            lengthCols: clampInt(partial.lengthCols, 1, MAX_CLIP_COL, COLS_PER_MEASURE),
+        };
+    }
     const clip = {
         id: partial.id || uid('clip'),
         trackId: partial.trackId || null,
@@ -619,8 +633,8 @@ export function normalizeProject(project) {
     const trackIds = new Set(project.tracks.map(t => t.id));
     for (const section of project.sections) {
         section.clips = section.clips.filter(
-            c => c.patternId && trackIds.has(c.trackId)
-                && Object.prototype.hasOwnProperty.call(project.patterns, c.patternId),
+            c => trackIds.has(c.trackId) && (c.rest || (c.patternId
+                && Object.prototype.hasOwnProperty.call(project.patterns, c.patternId))),
         );
     }
     if (project.sections.length === 0) project.sections = [createSection({ name: 'Section 1' })];
@@ -689,6 +703,7 @@ export function patternCols(pattern) {
  * missing (a dangling reference).
  */
 export function clipCols(clip, pattern) {
+    if (clip && clip.rest) return { startCol: clip.startCol, endCol: clip.startCol + clip.lengthCols };
     if (!clip || !pattern) return null;
     const len = clip.lengthCols != null ? clip.lengthCols : patternCols(pattern) * clip.repeats;
     return { startCol: clip.startCol, endCol: clip.startCol + len };
@@ -697,7 +712,7 @@ export function clipCols(clip, pattern) {
 /** How many times a clip plays its pattern — fractional for a cut-short one. */
 export function clipRepeats(clip, pattern) {
     const span = clipCols(clip, pattern);
-    if (!span) return 0;
+    if (!span || !pattern) return 0;
     return (span.endCol - span.startCol) / patternCols(pattern);
 }
 
@@ -745,9 +760,9 @@ export function findClipOverlap(project, section, clip, ignoreClipId) {
 /** Add a clip to a section, refusing an overlap. Returns the clip. */
 export function addClip(project, section, partial) {
     const clip = createClip(partial);
-    if (!clip.patternId) throw new Error('Clip has no pattern');
+    if (!clip.rest && !clip.patternId) throw new Error('Clip has no pattern');
     if (!getTrack(project, clip.trackId)) throw new Error('Clip has no track');
-    if (!getPattern(project, clip.patternId)) throw new Error('Clip pattern is missing');
+    if (!clip.rest && !getPattern(project, clip.patternId)) throw new Error('Clip pattern is missing');
     if (findClipOverlap(project, section, clip)) throw new Error('Clip overlaps');
     section.clips.push(clip);
     return clip;
@@ -770,7 +785,7 @@ export function updateClip(project, section, clipId, changes) {
     if (!clip) throw new Error('Clip not found');
     const next = createClip({ ...clip, ...canonicalChanges(changes), id: clip.id });
     if (!getTrack(project, next.trackId)) throw new Error('Clip has no track');
-    if (!getPattern(project, next.patternId)) throw new Error('Clip pattern is missing');
+    if (!next.rest && !getPattern(project, next.patternId)) throw new Error('Clip pattern is missing');
     if (findClipOverlap(project, section, next, clipId)) throw new Error('Clip overlaps');
     // Assigned key by key, after clearing both length spellings: exactly one
     // is ever stored, and a leftover would be a stale opinion.
@@ -778,6 +793,97 @@ export function updateClip(project, section, clipId, changes) {
     delete clip.repeats;
     Object.assign(clip, next);
     return clip;
+}
+
+/**
+ * Where everything lands when clip `clipId` is dragged or stretched to
+ * `to` = `{startCol?, trackId?, lengthCols?}` and **pushes** the clips it
+ * runs into on the destination track instead of being refused.
+ *
+ * The clips are split by `pivot` — the clip's own start on its own track
+ * (so a move down pushes what was below it, a move up what was above),
+ * the dropped start on another track. **Down**: each clip hit starts
+ * where the previous one now ends; a gap absorbs the push, and a **rest**
+ * shrinks from its top (its end, the loop point, stays) and disappears
+ * once passed, the rest of the push carrying on below it. **Up**: only the
+ * room above can be used — gaps, and rests shrinking from their bottom — so
+ * the start is clamped where everything above sits packed from column 0.
+ *
+ * Pure: returns `{ startCol, lengthCols, moves: [{id, startCol, lengthCols?}],
+ * removes: [id] }` (the clamped target, and what happens to the others), or
+ * null when the clip does not exist. `applyPush` commits it.
+ */
+export function planPush(project, section, clipId, to = {}) {
+    const clip = section.clips.find(c => c.id === clipId);
+    if (!clip) return null;
+    const own = clipCols(clip, getPattern(project, clip.patternId));
+    if (!own) return null;
+    const trackId = to.trackId || clip.trackId;
+    const len = to.lengthCols != null ? to.lengthCols : own.endCol - own.startCol;
+    let start = Math.max(0, to.startCol != null ? to.startCol : clip.startCol);
+    const sameTrack = trackId === clip.trackId;
+    const others = section.clips
+        .filter(c => c.id !== clip.id && c.trackId === trackId)
+        .map(c => ({ c, span: clipCols(c, getPattern(project, c.patternId)) }))
+        .filter(o => o.span)
+        .sort((a, b) => a.span.startCol - b.span.startCol);
+    const pivot = sameTrack ? clip.startCol : start;
+    const above = others.filter(o => o.span.startCol < pivot);
+    const below = others.filter(o => o.span.startCol >= pivot);
+
+    // Up: no further than everything above packed from the top, rests gone.
+    const packed = above.reduce((n, o) => n + (o.c.rest ? 0 : o.span.endCol - o.span.startCol), 0);
+    start = Math.max(start, packed);
+
+    const moves = [];
+    const removes = [];
+    let cursor = start;
+    for (let i = above.length - 1; i >= 0; i--) {
+        const { c, span } = above[i];
+        if (span.endCol <= cursor) break;
+        if (c.rest) {
+            if (cursor > span.startCol) moves.push({ id: c.id, startCol: span.startCol, lengthCols: cursor - span.startCol });
+            else removes.push(c.id);
+            cursor = Math.min(cursor, span.startCol);
+        } else {
+            const at = cursor - (span.endCol - span.startCol);
+            moves.push({ id: c.id, startCol: at });
+            cursor = at;
+        }
+    }
+    cursor = start + len;
+    for (const { c, span } of below) {
+        if (span.startCol >= cursor) break;
+        if (c.rest) {
+            if (cursor < span.endCol) {
+                moves.push({ id: c.id, startCol: cursor, lengthCols: span.endCol - cursor });
+                cursor = span.endCol;
+            } else removes.push(c.id);
+        } else {
+            moves.push({ id: c.id, startCol: cursor });
+            cursor += span.endCol - span.startCol;
+        }
+    }
+    return { trackId, startCol: start, lengthCols: len, moves, removes };
+}
+
+/**
+ * Commit a `planPush`: the dragged clip gets `changes` (its new start,
+ * track or length, as the caller spells them) with `startCol` replaced by
+ * the plan's clamped one, the others move. Ordered so no step overlaps:
+ * removals, then each pushed clip from the far end inwards, then the clip.
+ */
+export function applyPush(project, section, clipId, plan, changes) {
+    for (const id of plan.removes) removeClip(section, id);
+    const dist = (m) => Math.abs(m.startCol - plan.startCol);
+    const ordered = [...plan.moves].sort((a, b) => dist(b) - dist(a));
+    for (const m of ordered) {
+        const { id, ...rest } = m;
+        updateClip(project, section, id, rest);
+    }
+    const next = { ...changes };
+    if ('startCol' in next) next.startCol = plan.startCol;
+    return updateClip(project, section, clipId, next);
 }
 
 export function removeClip(section, clipId) {

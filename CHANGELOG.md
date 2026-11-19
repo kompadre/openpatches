@@ -2,6 +2,18 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-11-19: Section — the loop knob, rest clips, pushing clips; Font Awesome
+
+**The loop knob.** Under the last clip of a lane, a round knob with Font Awesome's `fa-arrows-rotate` (the loop point). Shown on the hovered lane on a desktop (`@media (hover: hover)`), on the selected lane on touch (`hover: none`); hidden mid-push. Dragging it down adds a **rest** from the lane's end to the knob, at the snap resolution; under a rest it resizes that rest, and dragged up to or past the rest's start removes it.
+
+**Rest clips** — the lack of a pattern (user: not a new empty pattern). Model `{id, trackId, patternId: null, rest: true, startCol, lengthCols}`: `createClip` builds it, `clipCols` resolves it without a pattern (so overlap, section length and a lane's end count it), `addClip`/`updateClip`/`normalizeProject`/collab-ops' invariant check accept it. The sequencer keeps rests out of the note placements but counts them in `length` and `tracks()` ends, so **the Player loops that track at the rest's end**. Everything reading `getPattern(clip.patternId)` skips it. In the Section a rest is a dashed outline with no name: selectable (no action bar), removed by Delete or a double-tap, not movable, skipped by Copy.
+
+**Pushing clips.** A clip dragged or lengthened into another **pushes** it instead of being refused, with a ghost where each pushed clip lands. `planPush` (pure) plans, `applyPush` commits in an order where no step overlaps. Down: only what is hit moves, gaps absorb, a rest shrinks from its top (the loop point stays) and disappears once passed. Up (a move): only the room above — gaps and rests — is used; the start clamps where everything above is packed from column 0. On another lane, clips from the drop point on are pushed down. A lane click onto a clip, a Copy stamp and the knob growing a rest into a clip are still refused.
+
+**Font Awesome Free 7.3.1**, vendored (solid set only: `html/vendor/fontawesome/`), linked in `index.html`, credited in CREDITS.md.
+
+Files: `html/components/section-editor.js`, `project-model.js`, `collab-ops.js`, `tracker-model.js`; `html/synth/section-sequencer.js`; `html/style.css`; `index.html`; `CREDITS.md`; `html/vendor/fontawesome/`. Tests: `section-editor` +13 (knob, rests, pushing; 4 refusal tests became push tests), `section-sequencer` +1, `project-model` +1; e2e `section-loop-knob` ×2 (the font loads; hover; touch; rest + Delete), `section-push` (push + ghost, eating a rest). 1481 unit, 161 e2e — the whole suite, after acceptance, green.
+
 ## 2026-11-19: MIDI input enters the Tracker
 
 A controller's note-on goes into the Tracker as an on-screen key does — toolbar `enterIntoTracker(midi, how)`, shared by the key's `handleStart` and `handleMidiMessage`, calls `trackerRef.enterKey(midi, how)` while the Tracker tab is active and no take or step record runs; the pitch entered is the folded one (`foldIntoRange`), what is heard. From a **controller only** (user: the on-screen keys stay one plain note a row): **velocity** is stored on the note (`playedVelocity`: 1–127, 100/none → no `vel`), at the cursor and in a selection fill; **chords** — a note-on while other entered controller keys are still down (`trackerHeld`) takes the next free lane on the first note's row (or across the selection's Step rows), the cursor stepped once; past `MAX_LANES` (4) heard, not entered, with a status message. The commit re-derives sub-lanes by pitch.

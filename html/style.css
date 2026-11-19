@@ -5536,6 +5536,54 @@ footer {
 .section-copy:disabled { opacity: 0.4; cursor: not-allowed; }
 .section-clip-label { padding: 0.15rem 0.3rem; max-width: 100%; font-size: 0.65rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 1px rgba(0,0,0,0.6); }
 .section-clip-handle { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; cursor: ns-resize; background: rgba(255,255,255,0.35); }
+/* Under a lane's last clip: drag down to add an empty pattern up to it. */
+.section-loop-knob {
+    position: absolute;
+    left: 50%;
+    width: 18px;
+    height: 18px;
+    margin: 3px 0 0 -9px;
+    border-radius: 50%;
+    background: #2a2a44;
+    border: 1px solid rgba(255,255,255,0.45);
+    color: #ddd;
+    font-size: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: ns-resize;
+    user-select: none;
+    touch-action: none;
+    z-index: 3;
+}
+.section-loop-knob:hover, .section-loop-knob.dragging { background: #e94560; border-color: #fff; color: #fff; }
+/* Shown only where it is wanted: under the pointer's lane on a desktop,
+   on the selected lane where there is no hover (touch). A drag keeps it. */
+.section-loop-knob { visibility: hidden; }
+.section-loop-knob.dragging { visibility: visible; }
+@media (hover: hover) { .section-lane:hover > .section-loop-knob { visibility: visible; } }
+@media (hover: none) { .section-lane.selected > .section-loop-knob { visibility: visible; } }
+/* A rest: the lack of a pattern — only a dashed outline. */
+.section-rest {
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    box-sizing: border-box;
+    border: 1px dashed rgba(255,255,255,0.45);
+    border-radius: 3px;
+    background: transparent;
+    cursor: pointer;
+    user-select: none;
+}
+.section-rest.selected { border: 2px dashed #fff; z-index: 1; }
+.section-rest.picked:not(.selected) { border-color: #fff; z-index: 1; }
+/* A drag that pushes: where each pushed clip will land, and its old place faded. */
+.section-push-ghost { pointer-events: none; z-index: 2; }
+.section-clip.push-from, .section-rest.push-from { opacity: 0.35; }
+.section-clip.dragging { z-index: 4; }
+/* The knob would mark the old end mid-push; it comes back at the new one. */
+.section-lane.pushing > .section-loop-knob { visibility: hidden; }
+.section-loop-ghost { pointer-events: none; border-color: rgba(255,255,255,0.7); }
 
 .section-lane-head {
     position: absolute;

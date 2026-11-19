@@ -575,3 +575,23 @@ describe('forkPattern — a section\'s own copy of a pattern', () => {
         assert.equal(forkPattern(project, { clips: [] }, pattern.id), null, 'not this project\'s section');
     });
 });
+
+describe('rest clips', () => {
+    test('a rest has no pattern, a length of its own, survives normalize, and occupies its columns', async () => {
+        const M = await import('../html/components/project-model.js');
+        const project = M.createProject({ name: 'P' });
+        const track = M.addTrack(project, { name: 'T' });
+        const section = project.sections[0];
+        const r = M.addClip(project, section, { trackId: track.id, rest: true, startCol: 16, lengthCols: 8 });
+        assert.deepEqual({ ...r, id: 'x' }, { id: 'x', trackId: track.id, patternId: null, rest: true, startCol: 16, lengthCols: 8 });
+        assert.deepEqual(M.clipCols(r, null), { startCol: 16, endCol: 24 });
+        assert.equal(M.sectionLengthCols(project, section), 24);
+        const p = M.addPattern(project, { name: 'A' });
+        assert.throws(() => M.addClip(project, section, { trackId: track.id, patternId: p.id, startCol: 16 }), /overlaps/);
+        M.updateClip(project, section, r.id, { lengthCols: 4 });
+        assert.equal(section.clips[0].lengthCols, 4);
+        const back = M.normalizeProject(JSON.parse(JSON.stringify(project)));
+        assert.equal(back.sections[0].clips.length, 1);
+        assert.equal(back.sections[0].clips[0].rest, true);
+    });
+});

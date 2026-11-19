@@ -317,7 +317,7 @@ export function locate(project, section, track, col) {
     for (const clip of trackClips(section, track)) {
         const pattern = getPattern(project, clip.patternId);
         const span = clipCols(clip, pattern);
-        if (!span || col < span.startCol || col >= span.endCol) continue;
+        if (!pattern || !span || col < span.startCol || col >= span.endCol) continue;
         return { clip, pattern, patternCol: (col - span.startCol) % patternCols(pattern) };
     }
     return null;

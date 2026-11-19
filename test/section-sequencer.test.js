@@ -366,3 +366,21 @@ describe('the piece sequence', () => {
         assert.equal(createPieceSequence(M.createProject({ name: 'P' })).range, null);
     });
 });
+
+describe('rests', () => {
+    test('a rest plays nothing but carries its track — and the section — to its end', () => {
+        const { project, pattern, section } = build();
+        place(project, section, 0, pattern, 0);                             // [0,16)
+        place(project, section, 1, pattern, 0);                             // [0,16)
+        addClip(project, section, { trackId: project.tracks[0].id, rest: true, startCol: 16, lengthCols: 12 });
+        const seq = createSectionSequence(project, section);
+        assert.equal(seq.length, 28);
+        assert.deepEqual(seq.range, { startCol: 0, endCol: 32 }, 'whole bars, as ever');
+        const t0 = seq.tracks().find(t => t.trackId === project.tracks[0].id);
+        const t1 = seq.tracks().find(t => t.trackId === project.tracks[1].id);
+        assert.equal(t0.end, 28, 'loops at the rest\'s end');
+        assert.equal(t1.end, 16);
+        for (let c = 16; c < 28; c++) assert.deepEqual(seq.eventsAt(c, project.tracks[0].id), []);
+        assert.equal(seq.locate(20).tracks[project.tracks[0].id], undefined, 'no clip to point at');
+    });
+});

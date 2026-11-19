@@ -208,15 +208,14 @@ describe('moving and lengthening clips', () => {
         assert.equal(h.editor.getSelectedClipId(), h.section().clips[0].id);
     });
 
-    test('a move onto a neighbour snaps back and says why', () => {
+    test('a move onto a neighbour pushes it down', () => {
         const h = one([{ track: 0, pattern: 0, at: 3 }]);              // [3,5)
         const clip = h.clips()[0];                                     // [0,2)
         clip.dispatch('mousedown', ev({ clientY: 0 }));
         h.doc('mousemove', ev({ clientY: 2 * MEASURE_W }));
-        h.doc('mouseup', ev({ clientY: 2 * MEASURE_W }));             // → [2,4) overlaps
-        assert.equal(h.section().clips[0].startCol, 0);
-        assert.equal(h.status(), 'Clip overlaps');
-        assert.equal(h.clips()[0].style.top, '0px', 're-rendered in place');
+        h.doc('mouseup', ev({ clientY: 2 * MEASURE_W }));             // → [2,4) pushes [3,5) to [4,6)
+        assert.deepEqual(h.section().clips.map(c => c.startCol), [2 * COLS, 4 * COLS]);
+        assert.equal(h.status(), '');
     });
 
     test('cannot be dragged before the start of the section', () => {
@@ -959,12 +958,21 @@ describe('moving clips between tracks', () => {
         assert.equal(h.section().clips[0].trackId, h.project().tracks[0].id, 'returned home: no change');
     });
 
-    test('landing on a clip in the other lane is refused and snaps back', () => {
+    test('landing on a clip in the other lane pushes it down', () => {
         const h = two([{ track: 1, pattern: 0, at: 1 }]);                 // [1,3) on track 2
-        drag(h, h.clips()[0], { clientX: 5, clientY: 0 }, { clientX: LANE_W + 5, clientY: 0 });  // [0,2) → overlaps
-        assert.equal(h.section().clips[0].trackId, h.project().tracks[0].id);
-        assert.equal(h.status(), 'Clip overlaps');
-        assert.equal(h.lanes()[0].querySelectorAll('.section-clip').length, 1, 'drawn back where it was');
+        drag(h, h.clips()[0], { clientX: 5, clientY: 0 }, { clientX: LANE_W + 5, clientY: 0 });  // [0,2) there
+        assert.equal(h.section().clips[0].trackId, h.project().tracks[1].id);
+        assert.equal(h.section().clips[1].startCol, 2 * COLS);
+        assert.equal(h.lanes()[1].querySelectorAll('.section-clip').length, 2);
+    });
+
+    test('dropped onto the middle of a clip with no room above, it lands after it', () => {
+        const h = two([{ track: 1, pattern: 0, at: 0, repeats: 2 }]);    // [0,4) on track 2
+        drag(h, h.clips()[0], { clientX: 5, clientY: 0 }, { clientX: LANE_W + 5, clientY: MEASURE_W });  // [1,3)
+        const moved = h.section().clips[0];
+        assert.equal(moved.trackId, h.project().tracks[1].id);
+        assert.equal(moved.startCol, 4 * COLS, 'nothing above can move up');
+        assert.equal(h.section().clips[1].startCol, 0);
     });
 
     test('a pointer outside every lane keeps the last lane it was over', () => {
@@ -1125,7 +1133,7 @@ describe('sub-bar placement and length', () => {
         assert.equal(g.style.getPropertyValue('--section-snap-h'), (4 * colH(2)) + 'px');
     });
 
-    test('a drag at a fine snap still cannot cross a neighbour', () => {
+    test('a drag at a fine snap pushes its neighbour by one column', () => {
         // Zoomed, because a column is 3px at ×1 and a 3px drag never clears
         // DRAG_THRESHOLD — which is what the zoom is for.
         const h = one({ snap: 1, zoom: 2, clips: [{ track: 0, pattern: 0, at: 0 }, { track: 0, pattern: 0, at: 2 }] });
@@ -1133,8 +1141,7 @@ describe('sub-bar placement and length', () => {
         clip.dispatch('mousedown', ev({ clientY: 0 }));
         h.doc('mousemove', ev({ clientY: colH(2) }));    // → [1,33) runs into [32,64)
         h.doc('mouseup', ev({ clientY: colH(2) }));
-        assert.equal(h.section().clips[0].startCol, 0);
-        assert.equal(h.status(), 'Clip overlaps');
+        assert.deepEqual(h.section().clips.map(c => c.startCol), [1, 33]);
     });
 });
 
@@ -1675,5 +1682,160 @@ describe('opening a pattern from the library', () => {
         doc('mouseup', ev({ clientX: 600, clientY: 50 }));
         assert.deepEqual(h.shown, [h.a.id]);
         assert.equal(session.getSection().clips.length, 0);
+    });
+});
+
+describe('the loop knob under a lane\'s last clip, and rests', () => {
+    const two = () => build({
+        patterns: [{ name: 'A', measures: 2 }], tracks: [{ slot: 0 }, { slot: 1 }],
+        clips: [{ track: 0, pattern: 0, at: 0 }, { track: 0, pattern: 0, at: 3 }],   // [0,2) [3,5)
+    });
+    const knobs = (h) => h.root.querySelectorAll('.section-loop-knob');
+    const rests = (h) => h.root.querySelectorAll('.section-rest');
+    const drag = (h, el, dy, y0 = 100) => {
+        el.dispatch('mousedown', ev({ clientY: y0 }));
+        h.doc('mousemove', ev({ clientY: y0 + dy }));
+        h.doc('mouseup', ev({ clientY: y0 + dy }));
+    };
+
+    test('only lanes with clips have one, at their last clip\'s end, with the loop icon', () => {
+        const h = two();
+        assert.equal(knobs(h).length, 1, 'the empty lane has none');
+        const k = knobs(h)[0];
+        assert.equal(k.dataset.trackId, h.project().tracks[0].id);
+        assert.equal(k.style.top, (5 * MEASURE_W) + 'px');
+        assert.equal(k.querySelector('i').className, 'fa-solid fa-arrows-rotate');
+    });
+
+    test('dragging it down adds a rest — no pattern — from the end to the knob', () => {
+        const h = two();
+        const before = Object.keys(h.project().patterns).length;
+        drag(h, knobs(h)[0], 3 * MEASURE_W);
+        assert.equal(Object.keys(h.project().patterns).length, before, 'no pattern made');
+        const clip = h.section().clips[2];
+        assert.deepEqual({ rest: clip.rest, patternId: clip.patternId, startCol: clip.startCol, lengthCols: clip.lengthCols },
+            { rest: true, patternId: null, startCol: 5 * COLS, lengthCols: 3 * COLS });
+        assert.equal(h.editor.getSelectedClipId(), clip.id);
+        assert.equal(rests(h).length, 1);
+        assert.equal(rests(h)[0].textContent, '', 'no name');
+        assert.equal(knobs(h)[0].style.top, (8 * MEASURE_W) + 'px', 'the knob moved under it');
+    });
+
+    test('a half-bar drag gives a half-bar rest', () => {
+        const h = two();                                               // default snap: 1/2
+        drag(h, knobs(h)[0], MEASURE_W / 2, 0);
+        assert.equal(h.section().clips[2].lengthCols, COLS / 2);
+    });
+
+    test('under a rest the knob resizes it; up to (or past) its start removes it', () => {
+        const h = two();
+        drag(h, knobs(h)[0], 2 * MEASURE_W);
+        drag(h, knobs(h)[0], 3 * MEASURE_W);
+        assert.equal(h.section().clips.length, 3, 'still one rest');
+        assert.equal(h.section().clips[2].lengthCols, 5 * COLS);
+        drag(h, knobs(h)[0], -4 * MEASURE_W, 2000);
+        assert.equal(h.section().clips[2].lengthCols, 1 * COLS);
+        drag(h, knobs(h)[0], -20 * MEASURE_W, 2000);
+        assert.equal(h.section().clips.length, 2, 'the rest is gone');
+        assert.equal(rests(h).length, 0);
+        assert.equal(h.editor.getSelectedClipId(), null);
+        assert.equal(knobs(h)[0].style.top, (5 * MEASURE_W) + 'px', 'the knob is back under the last clip');
+    });
+
+    test('a drag up, or none, adds nothing', () => {
+        const h = two();
+        drag(h, knobs(h)[0], -200, 300);
+        assert.equal(h.section().clips.length, 2);
+    });
+
+    test('a selected rest has no action bar and Delete removes it; Copy skips it', () => {
+        const h = two();
+        drag(h, knobs(h)[0], 2 * MEASURE_W);
+        h.click(rests(h)[0]);
+        assert.equal(h.editor.getSelectedClipId(), h.section().clips[2].id);
+        assert.ok(rests(h)[0].className.includes('selected'));
+        assert.equal(h.root.querySelector('.section-clip-actions').style.display, 'none');
+        h.doc('keydown', { key: 'Delete', target: {}, preventDefault() {} });
+        assert.equal(h.section().clips.length, 2);
+        assert.equal(rests(h).length, 0);
+    });
+});
+
+describe('pushing clips', () => {
+    // Track 0: A [0,2) · gap · A [3,5) · gap · A [6,8); a rest is added per test.
+    const lane = (extra = []) => build({
+        patterns: [{ name: 'A', measures: 2 }], tracks: [{ slot: 0 }],
+        clips: [{ track: 0, pattern: 0, at: 0 }, { track: 0, pattern: 0, at: 3 }, { track: 0, pattern: 0, at: 6 }, ...extra],
+    });
+    const starts = (h) => h.section().clips.filter(c => !c.rest).map(c => c.startCol / COLS);
+    const addRest = (h, at, bars) => h.session.update((p, s) => {
+        M.addClip(p, s, { trackId: p.tracks[0].id, rest: true, startCol: at * COLS, lengthCols: bars * COLS });
+    }, 'test');
+    const move = (h, el, dy, y0 = 0) => {
+        el.dispatch('mousedown', ev({ clientY: y0 }));
+        h.doc('mousemove', ev({ clientY: y0 + dy }));
+        h.doc('mouseup', ev({ clientY: y0 + dy }));
+    };
+    const handle = (h, i) => h.clips()[i].querySelector('.section-clip-handle');
+
+    test('down: a gap absorbs the push before the next clip moves', () => {
+        const h = lane();
+        move(h, h.clips()[0], 2 * MEASURE_W);           // [2,4): [3,5) → [4,6), which just meets [6,8)
+        assert.deepEqual(starts(h), [2, 4, 6]);
+        move(h, h.clips()[0], 1 * MEASURE_W, 0);         // [3,5): → [5,7) → [7,9)
+        assert.deepEqual(starts(h), [3, 5, 7]);
+    });
+
+    test('lengthening pushes what is below', () => {
+        const h = lane();
+        move(h, handle(h, 0), 2 * MEASURE_W);           // [0,4): [3,5) → [4,6), [6,8) stays
+        assert.equal(h.section().clips[0].lengthCols, 4 * COLS);
+        assert.deepEqual(starts(h), [0, 4, 6]);
+    });
+
+    test('a ghost shows where each pushed clip lands, gone on release', () => {
+        const h = lane();
+        h.clips()[0].dispatch('mousedown', ev({ clientY: 0 }));
+        h.doc('mousemove', ev({ clientY: 3 * MEASURE_W }));             // [3,5) → [5,7) → [7,9)
+        const ghosts = h.lanes()[0].querySelectorAll('.section-push-ghost');
+        assert.deepEqual(ghosts.map(g => g.style.top), [5 * MEASURE_W + 'px', 7 * MEASURE_W + 'px']);
+        assert.ok(h.clips()[1].className.includes('push-from'));
+        h.doc('mouseup', ev({ clientY: 3 * MEASURE_W }));
+        assert.equal(h.root.querySelectorAll('.section-push-ghost').length, 0);
+    });
+
+    test('lengthening into the rest shrinks it; past its end it disappears', () => {
+        const h = lane();
+        addRest(h, 8, 4);                                               // rest [8,12)
+        move(h, handle(h, 2), 1 * MEASURE_W);                           // [6,9)
+        const rest = () => h.section().clips.find(c => c.rest);
+        assert.deepEqual([rest().startCol / COLS, rest().lengthCols / COLS], [9, 3], 'the loop point stays');
+        move(h, handle(h, 2), 5 * MEASURE_W);                           // [6,14) — past it
+        assert.equal(rest(), undefined);
+        assert.equal(h.section().clips[2].lengthCols, 8 * COLS);
+    });
+
+    test('up: only the gaps close; then it stops', () => {
+        const h = lane();
+        move(h, h.clips()[2], -1 * MEASURE_W, 500);     // [5,7): [3,5) fits, nothing moves
+        assert.deepEqual(starts(h), [0, 3, 5]);
+        move(h, h.clips()[2], -2 * MEASURE_W, 500);     // asks [3,5); the two above need 4 bars, so [4,6)
+        assert.deepEqual(starts(h), [0, 2, 4], 'packed from the top: no further');
+        move(h, h.clips()[2], -3 * MEASURE_W, 500);
+        assert.deepEqual(starts(h), [0, 2, 4], 'no gaps left, nothing moves');
+    });
+
+    test('up: a rest above gives way like a gap', () => {
+        const h = build({
+            patterns: [{ name: 'A', measures: 2 }], tracks: [{ slot: 0 }],
+            clips: [{ track: 0, pattern: 0, at: 0 }, { track: 0, pattern: 0, at: 6 }],    // [0,2) [6,8)
+        });
+        addRest(h, 2, 3);                                               // rest [2,5)
+        move(h, h.clips()[1], -3 * MEASURE_W, 500);     // [3,5): rest → [2,3)
+        const rest = h.section().clips.find(c => c.rest);
+        assert.deepEqual([rest.startCol / COLS, rest.lengthCols / COLS], [2, 1]);
+        move(h, h.clips()[1], -3 * MEASURE_W, 500);     // up to [2,4): rest gone
+        assert.equal(h.section().clips.find(c => c.rest), undefined);
+        assert.deepEqual(starts(h), [0, 2]);
     });
 });

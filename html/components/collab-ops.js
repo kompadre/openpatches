@@ -568,6 +568,7 @@ export function checkInvariants(body) {
         for (const c of s.clips || []) {
             const at = 'section/' + s.id + '/clip/' + c.id;
             if (!trackIds.has(c.trackId)) { out.push({ reason: 'a clip whose track is gone', atoms: [at, 'track/' + c.trackId] }); continue; }
+            if (c.rest) { live.push({ c, at, span: clipCols(c, null) }); continue; }
             const p = getPattern(body, c.patternId);
             if (!p) { out.push({ reason: 'a clip whose pattern is gone', atoms: [at, 'pattern/' + c.patternId] }); continue; }
             live.push({ c, at, span: clipCols(c, p) });

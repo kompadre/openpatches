@@ -6,25 +6,7 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Section: the loop knob + Font Awesome (user, 2026-11-19) — built, awaiting review
-
-Every lane with clips has a `.section-loop-knob` under its last clip
-(`trackEndCol`), icon `fa-solid fa-arrows-rotate` (user: "the loop point",
-the default for now). Drag it down → a `.section-loop-ghost` preview, and on
-release a new **empty** pattern (`defaultPatternName`) placed at the old end,
-running to the knob at the snap resolution. A pattern is whole bars, so a
-sub-bar length is `ceil` bars of pattern under a clip `lengthCols`; a
-whole-bar length is a plain clip. Drag up / no drag → nothing. The new clip
-is selected (`renderLoopKnob` in section-editor.js).
-
-**Font Awesome Free 7.3.1** is vendored (no CDN, no npm dep):
-`html/vendor/fontawesome/{css/fontawesome.min.css, css/solid.min.css,
-webfonts/fa-solid-900.woff2, LICENSE.txt}` — solid set only; add
-`regular`/`brands` css+woff2 from the same release if needed. Linked in
-`index.html` before `style.css`; CREDITS.md entry #3.
-
-Tests: `section-editor` › "the loop knob…" +4; e2e `section-loop-knob` (also
-checks the font really loads).
+### Tracker: show and edit the final rest (user, 2026-11-19) — in progress
 
 ### Collaborative editing — M1–M4 DONE 2026-11-12; only M3-3 (the Go relay) remains, parked
 

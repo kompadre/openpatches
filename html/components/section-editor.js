@@ -35,7 +35,7 @@
 // pattern to the piano roll via opts.onOpenPattern.
 
 import {
-    addClip, updateClip, removeClip, removeTrack, setTrackSlot, createClip, findClipOverlap, defaultPatternName, forkPattern,
+    addClip, updateClip, removeClip, planPush, applyPush, removeTrack, setTrackSlot, createClip, findClipOverlap, defaultPatternName, forkPattern,
     clipCols, clipRepeats, sectionLength, createTrack, pieceLayout, sectionUsage, entryRepeats, MAX_ENTRY_REPEATS,
     COLS_PER_MEASURE, MAX_SLOTS, MIN_BPM, MAX_BPM,
 } from './project-model.js';
@@ -1132,12 +1132,149 @@ export function createSectionEditor(opts = {}) {
 
         for (const clip of sec().clips) {
             if (clip.trackId !== track.id) continue;
+            if (clip.rest) { lane.appendChild(renderRest(clip, track)); continue; }
             const pattern = getPattern(clip.patternId);
             const span = clipCols(clip, pattern);
             if (!span) continue;                     // dangling: silence, not a crash
             lane.appendChild(renderClip(clip, pattern, span, track, lane));
         }
+        const end = trackEndCol(project, track.id);
+        if (end > 0) lane.appendChild(renderLoopKnob(track, lane, end, gridH));
         return lane;
+    }
+
+    /**
+     * A rest: the lack of a pattern — a dashed outline, no name, no notes.
+     * It can be selected (no action bar: there is no pattern to act on) and
+     * removed (Delete, the double-tap); its length is the loop knob's.
+     */
+    function renderRest(clip, track) {
+        const el = document.createElement('div');
+        el.className = 'section-rest' + (clip.id === selectedClipId ? ' selected' : '')
+            + (picked.has(clip.id) ? ' picked' : '');
+        el.dataset.clipId = clip.id;
+        el.style.top = (clip.startCol * colH()) + 'px';
+        el.style.height = (clip.lengthCols * colH() - 2) + 'px';
+        el.title = `Rest at ${positionLabel(clip.startCol)} — the lane plays nothing here and loops at its end; `
+            + 'drag the knob under it to resize, double-click or Delete to remove';
+        const press = (e) => {
+            e.stopPropagation();
+            if (stamp) { placeStamp(e); return; }
+            if (e.shiftKey) return;
+            if (lastPress.clipId === clip.id && Date.now() - lastPress.at < DOUBLE_TAP_MS) {
+                lastPress = { clipId: null, at: 0 };
+                deleteClip(clip.id);
+                return;
+            }
+            lastPress = { clipId: clip.id, at: Date.now() };
+            if (e.touches || e.changedTouches) {
+                if (e.cancelable && e.preventDefault) e.preventDefault();
+                pick(clip.id);
+                selectedTrackId = track.id;
+                render();
+            }
+        };
+        el.addEventListener('mousedown', press);
+        el.addEventListener('touchstart', press, { passive: false });
+        el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!sec().clips.some(c => c.id === clip.id)) return;
+            if (e.shiftKey) { togglePick(clip); return; }
+            pick(clip.id);
+            selectedTrackId = track.id;
+            render();
+        });
+        return el;
+    }
+
+    /**
+     * The knob under a lane's last clip: drag it down and the lane gains a
+     * rest from that clip's end to where the knob is let go (at the snap
+     * resolution) — the lane's loop point, as the icon says. Under a rest
+     * the knob resizes that rest instead, up to as little as one snap cell.
+     */
+    function renderLoopKnob(track, lane, endCol, gridH) {
+        const knob = document.createElement('div');
+        knob.className = 'section-loop-knob';
+        knob.dataset.trackId = track.id;
+        knob.style.top = (endCol * colH()) + 'px';
+        knob.title = 'Loop point — drag down to leave the lane silent up to here';
+        const icon = document.createElement('i');
+        icon.className = 'fa-solid fa-arrows-rotate';
+        icon.setAttribute('aria-hidden', 'true');
+        knob.appendChild(icon);
+        const start = (e) => {
+            e.stopPropagation();
+            if (e.cancelable && e.preventDefault) e.preventDefault();
+            if (stamp) { placeStamp(e); return; }
+            const origin = pointer(e);
+            // The rest the knob hangs under, if the lane ends in one.
+            const rest = sec().clips.find(c => c.rest && c.trackId === track.id && c.startCol + c.lengthCols === endCol) || null;
+            const restEl = rest ? lane.querySelector(`[data-clip-id="${rest.id}"]`) : null;
+            const base = rest ? rest.startCol : endCol;
+            const minCols = 0;              // a rest dragged up to its own start is gone
+            const maxCols = Math.floor(gridH / colH()) - base;
+            let ghost = null;
+            const lengthAt = (pt) => Math.max(minCols, Math.min(maxCols,
+                (rest ? rest.lengthCols : 0) + snap((pt.y - origin.y) / colH())));
+            const detach = () => {
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', finish);
+                document.removeEventListener('touchmove', onMove);
+                document.removeEventListener('touchend', finish);
+                document.removeEventListener('touchcancel', cancel);
+            };
+            const onMove = (ev) => {
+                const cols = lengthAt(pointer(ev));
+                knob.style.top = ((base + cols) * colH()) + 'px';
+                knob.classList.add('dragging');
+                if (restEl) {
+                    restEl.style.height = Math.max(0, cols * colH() - 2) + 'px';
+                    restEl.style.display = cols > 0 ? '' : 'none';
+                    return;
+                }
+                if (!ghost) {
+                    ghost = document.createElement('div');
+                    ghost.className = 'section-rest section-loop-ghost';
+                    ghost.style.top = (base * colH()) + 'px';
+                    lane.appendChild(ghost);
+                }
+                ghost.style.height = Math.max(0, cols * colH() - 2) + 'px';
+            };
+            const finish = (ev) => {
+                detach();
+                const cols = lengthAt(pointer(ev));
+                if (rest) {
+                    if (cols === rest.lengthCols) { render(); return; }
+                    if (session.beginEdit) session.beginEdit({ sectionId: sec().id }, 'section-editor');
+                    change((project, section) => {
+                        if (cols > 0) updateClip(project, section, rest.id, { lengthCols: cols });
+                        else removeClip(section, rest.id);
+                    });
+                    if (cols <= 0) { picked.delete(rest.id); if (selectedClipId === rest.id) selectedClipId = null; }
+                    render();
+                    return;
+                }
+                if (cols <= 0) { render(); return; }
+                if (session.beginEdit) session.beginEdit({ sectionId: sec().id }, 'section-editor');
+                change((project, section) => {
+                    const made = addClip(project, section, { trackId: track.id, rest: true, startCol: endCol, lengthCols: cols });
+                    pick(made.id);
+                });
+                selectedTrackId = track.id;
+                render();
+            };
+            const cancel = () => { detach(); render(); };
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', finish);
+            document.addEventListener('touchmove', onMove, { passive: false });
+            document.addEventListener('touchend', finish);
+            document.addEventListener('touchcancel', cancel);
+        };
+        knob.addEventListener('mousedown', start);
+        knob.addEventListener('touchstart', start, { passive: false });
+        knob.addEventListener('click', (e) => e.stopPropagation());
+        return knob;
     }
 
     /** ' ×3' / ' ×2.5' — how many times the clip plays its pattern, '' for once. */
@@ -1259,7 +1396,6 @@ export function createSectionEditor(opts = {}) {
                 moved = true;
                 const dCols = snap(dy / colH());
                 if (mode === 'move') {
-                    el.style.top = (Math.max(0, span.startCol + dCols) * colH()) + 'px';
                     // Preview across lanes: re-parent the element. It keeps
                     // its pattern colour — the lane's tint says which voice.
                     const over = laneAt(pt.x) || targetLane;
@@ -1267,12 +1403,31 @@ export function createSectionEditor(opts = {}) {
                         targetLane = over;
                         targetLane.appendChild(el);
                     }
-                } else {
-                    el.style.height = (resizedLength(span, dCols) * colH() - 2) + 'px';
                 }
+                // What it pushes, as ghosts where those clips will land; the
+                // clip itself shows where it lands (a push up stops short).
+                const plan = planFor(dCols);
+                if (plan) {
+                    el.classList.add('dragging');
+                    el.style.top = (plan.startCol * colH()) + 'px';
+                    el.style.height = (plan.lengthCols * colH() - 2) + 'px';
+                    showPush(plan, targetLane);
+                }
+            };
+            // The push plan for a pointer delta, on the lane under the drag.
+            const planFor = (dCols) => {
+                const project = session.get();
+                if (mode === 'move') {
+                    return planPush(project, sec(), clip.id, {
+                        startCol: Math.max(0, span.startCol + dCols),
+                        trackId: targetLane.dataset.trackId || clip.trackId,
+                    });
+                }
+                return planPush(project, sec(), clip.id, { lengthCols: resizedLength(span, dCols) });
             };
             const finish = (ev) => {
                 detach();
+                clearPush();
                 if (!moved) {
                     // A tap. Only a tap arms the double-tap: re-grabbing a
                     // clip right after dragging it must not remove it.
@@ -1290,21 +1445,26 @@ export function createSectionEditor(opts = {}) {
                 const dCols = snap((pointer(ev).y - origin.y) / colH());
                 pick(clip.id);
                 if (mode === 'move') {
-                    const startCol = Math.max(0, span.startCol + dCols);
-                    const trackId = targetLane.dataset.trackId || clip.trackId;
-                    if (startCol === clip.startCol && trackId === clip.trackId) { render(); return; }
+                    const plan = planFor(dCols);
+                    const trackId = plan.trackId;
+                    if (plan.startCol === clip.startCol && trackId === clip.trackId) { render(); return; }
                     selectedTrackId = trackId;
-                    change((project, section) => { updateClip(project, section, clip.id, { startCol, trackId }); });
+                    change((project, section) => {
+                        applyPush(project, section, clip.id, plan, { startCol: plan.startCol, trackId });
+                    });
                 } else {
                     // Dragging the edge gives the clip a length of its own;
                     // it stops following its pattern's (see createClip).
-                    const lengthCols = resizedLength(span, dCols);
-                    if (lengthCols === span.endCol - span.startCol) { render(); return; }
-                    change((project, section) => { updateClip(project, section, clip.id, { lengthCols }); });
+                    const plan = planFor(dCols);
+                    if (plan.lengthCols === span.endCol - span.startCol) { render(); return; }
+                    change((project, section) => {
+                        applyPush(project, section, clip.id, plan, { lengthCols: plan.lengthCols });
+                    });
                 }
             };
             const cancel = () => {
                 detach();
+                clearPush();
                 render();
             };
             if (mode === 'move') {
@@ -1326,6 +1486,43 @@ export function createSectionEditor(opts = {}) {
         handle.addEventListener('mousedown', (e) => startDrag(e, 'repeat'));
         handle.addEventListener('touchstart', (e) => startDrag(e, 'repeat'), { passive: false });
         return el;
+    }
+
+    /**
+     * Draw a push plan: a ghost where each pushed clip will land (a rest's
+     * ghost is its shrunk outline), and the rests it swallows faded.
+     */
+    function showPush(plan, lane) {
+        clearPush();
+        lane.classList.add('pushing');
+        for (const m of plan.moves) {
+            const c = sec().clips.find(x => x.id === m.id);
+            if (!c) continue;
+            const span = clipCols({ ...c, ...m }, getPattern(c.patternId));
+            if (!span) continue;
+            const g = document.createElement('div');
+            g.className = c.rest ? 'section-rest section-push-ghost' : 'section-stamp-ghost section-push-ghost';
+            g.style.top = (span.startCol * colH()) + 'px';
+            g.style.height = Math.max(0, (span.endCol - span.startCol) * colH() - 2) + 'px';
+            if (!c.rest) {
+                const pattern = getPattern(c.patternId);
+                g.style.background = tint(pattern.color, 0.35);
+                g.style.borderColor = pattern.color;
+            }
+            lane.appendChild(g);
+            const own = lane.querySelector(`[data-clip-id="${m.id}"]`);
+            if (own) own.classList.add('push-from');
+        }
+        for (const id of plan.removes) {
+            const own = lane.querySelector(`[data-clip-id="${id}"]`);
+            if (own) own.classList.add('push-from');
+        }
+    }
+
+    function clearPush() {
+        for (const g of Array.from(grid.querySelectorAll('.section-push-ghost'))) g.parentNode.removeChild(g);
+        for (const el of Array.from(grid.querySelectorAll('.push-from'))) el.classList.remove('push-from');
+        for (const el of Array.from(grid.querySelectorAll('.pushing'))) el.classList.remove('pushing');
     }
 
     /** A clip's length after dragging its edge by `dCols`, never under one snap cell. */
@@ -1462,7 +1659,7 @@ export function createSectionEditor(opts = {}) {
         } else {
             picked.add(clip.id);
             selectedClipId = clip.id;
-            selectedPatternId = clip.patternId;
+            if (!clip.rest) selectedPatternId = clip.patternId;
             selectedTrackId = clip.trackId;
         }
         render();
@@ -1562,7 +1759,7 @@ export function createSectionEditor(opts = {}) {
         prunePicked();
         const project = session.get();
         const order = project.tracks.map(t => t.id);
-        const clips = sec().clips.filter(c => picked.has(c.id) && order.includes(c.trackId));
+        const clips = sec().clips.filter(c => picked.has(c.id) && !c.rest && order.includes(c.trackId));
         if (clips.length === 0) { say('Select clips first: Select, then drag over them (or Shift-click)'); return; }
         const top = Math.min(...clips.map(c => c.startCol));
         const first = Math.min(...clips.map(c => order.indexOf(c.trackId)));
