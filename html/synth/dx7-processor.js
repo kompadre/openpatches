@@ -12,6 +12,16 @@ const METER_FULL_SCALE = 268435456;
 // a thirtieth of the messages a per-block post would cost.
 const METER_HZ = 30;
 
+// The scope. The Mixer's eight slots are channels 0..7 (8..15 bypass the
+// effects rack and have no strip, so nothing shows them). Each keeps a ring
+// of recent output; a frame is the last SCOPE_WINDOW samples of every
+// channel — 1024 is ~23 ms at 44.1 kHz, a cycle and a half of the lowest C
+// on the keyboard, which is what it takes to see a low note as a wave
+// rather than a slope.
+const SCOPE_CHANNELS = 8;
+const SCOPE_RING = 2048;
+const SCOPE_WINDOW = 1024;
+
 const wasiStub = {
   fd_close: () => 0,
   fd_fdstat_get: () => 0,
@@ -56,6 +66,15 @@ class DX7Processor extends AudioWorkletProcessor {
     this.meterPeriod = Math.max(1, Math.round(this.sr / METER_HZ));
     this.masterPeak = 0;
     this.masterClips = 0;
+
+    // --- The scope ---
+    // Off until the Scope pane asks (it is folded by default, and costs
+    // eight capture reads per render while on). The rings are allocated on
+    // the first request, never in process().
+    this.scoping = false;
+    this.scopeRings = null;
+    this.scopeWrite = 0;
+    this.scopeFrames = 0;
 
     this.port.onmessage = this.handleMessage.bind(this);
 
@@ -117,6 +136,7 @@ class DX7Processor extends AudioWorkletProcessor {
         this.ringWrite = (this.ringWrite + 1) % this.ringSize;
       }
       this.ringAvailable += this.bufsize;
+      if (this.scoping) this.captureScope(this.bufsize);
     }
   }
 
@@ -208,6 +228,18 @@ class DX7Processor extends AudioWorkletProcessor {
           this.exp.read_channel_meters();   // discard what piled up unwatched
         }
         break;
+      case 'scope':
+        this.scoping = !!msg.on;
+        this.scopeFrames = 0;
+        if (this.scoping && !this.scopeRings) {
+          this.scopeRings = [];
+          for (let ch = 0; ch < SCOPE_CHANNELS; ch++) this.scopeRings.push(new Float32Array(SCOPE_RING));
+        }
+        if (this.scoping) {
+          for (const ring of this.scopeRings) ring.fill(0);   // not last month's wave
+          this.scopeWrite = 0;
+        }
+        break;
       case 'all-notes-off':
         // Release every voice with the engine's 64-sample fade. Patches and
         // volumes stay loaded; buffered audio (~12 ms) drains naturally.
@@ -244,6 +276,57 @@ class DX7Processor extends AudioWorkletProcessor {
     } else {
       this.exp.load_voice_from_buffer();
     }
+  }
+
+  /**
+   * Copy the per-channel output of the render that just happened into the
+   * scope rings. Must run right after render_audio(): the engine keeps one
+   * capture, which the next render overwrites (see P1 in SESSION.md). The
+   * capture is post-effects where the rack ran, in the engine's units.
+   */
+  captureScope(n) {
+    const exp = this.exp;
+    if (!exp.get_channel_samples) return;
+    const start = this.scopeWrite;
+    for (let ch = 0; ch < SCOPE_CHANNELS; ch++) {
+      const ptr = exp.get_channel_samples(ch, n);
+      if (!ptr) continue;
+      // A fresh view per read: the heap can move when memory grows.
+      const i32 = new Int32Array(exp.memory.buffer, ptr, n);
+      const ring = this.scopeRings[ch];
+      let w = start;
+      for (let i = 0; i < n; i++) {
+        ring[w] = i32[i] / METER_FULL_SCALE;
+        w = (w + 1) % SCOPE_RING;
+      }
+    }
+    this.scopeWrite = (start + n) % SCOPE_RING;
+  }
+
+  /**
+   * One frame to the Scope: the last SCOPE_WINDOW samples of every channel,
+   * laid end to end in one Float32Array (channel c at c * SCOPE_WINDOW) and
+   * transferred, so the audio thread allocates one buffer a frame and
+   * copies it once.
+   */
+  postScopeFrame() {
+    const samples = new Float32Array(SCOPE_CHANNELS * SCOPE_WINDOW);
+    // The window ends at scopeWrite; it may wrap the ring once.
+    const from = (this.scopeWrite - SCOPE_WINDOW + SCOPE_RING) % SCOPE_RING;
+    const first = Math.min(SCOPE_WINDOW, SCOPE_RING - from);
+    for (let ch = 0; ch < SCOPE_CHANNELS; ch++) {
+      const ring = this.scopeRings[ch];
+      const base = ch * SCOPE_WINDOW;
+      samples.set(ring.subarray(from, from + first), base);
+      if (first < SCOPE_WINDOW) samples.set(ring.subarray(0, SCOPE_WINDOW - first), base + first);
+    }
+    this.port.postMessage({
+      type: 'scope',
+      channels: SCOPE_CHANNELS,
+      length: SCOPE_WINDOW,
+      sampleRate: this.sr,
+      samples,
+    }, [samples.buffer]);
   }
 
   /**
@@ -330,12 +413,20 @@ class DX7Processor extends AudioWorkletProcessor {
           }
           out[i] = sample;
         }
+        if (this.scoping) this.captureScope(this.bufsize);
       } else {
         out.fill(0);
       }
     }
 
     if (this.metering) this.meterBlock(out);
+    if (this.scoping) {
+      this.scopeFrames += out.length;
+      if (this.scopeFrames >= this.meterPeriod) {
+        this.scopeFrames = 0;
+        this.postScopeFrame();
+      }
+    }
 
     // Pre-render to keep ring buffer topped
     this.fillRingBuffer();

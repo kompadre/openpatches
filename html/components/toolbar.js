@@ -9,6 +9,7 @@ import { createVoiceBank } from './voicebank.js';
 import { createEditPanel } from './edit-panel.js';
 import { createDevicePanel } from './device-panel.js';
 import { createTracker } from './tracker.js';
+import { createScope } from './scope.js';
 // Namespaced as midiManager, not midi: `midi` is the note-number parameter
 // name throughout this file and would shadow the import.
 import * as midiManager from '../synth/midi-manager.js';
@@ -110,6 +111,11 @@ export function createToolbar(opts) {
     tabEdit.className = 'dock-tab dock-tab-edit' + (effectiveInitialTab === 'edit' ? ' active' : '');
     tabEdit.innerHTML = '<span>✏️</span><span>Edit</span>';
 
+    const tabScope = document.createElement('button');
+    tabScope.className = 'dock-tab dock-tab-scope' + (effectiveInitialTab === 'scope' ? ' active' : '');
+    tabScope.innerHTML = '<span>〰️</span><span>Scope</span>';
+    tabScope.title = 'Scope — each voice\'s waveform';
+
     const tabDevice = document.createElement('button');
     tabDevice.className = 'dock-tab dock-tab-device' + (effectiveInitialTab === 'device' ? ' active' : '');
     tabDevice.innerHTML = '<span>🎛️</span><span>Device</span>';
@@ -132,6 +138,7 @@ export function createToolbar(opts) {
     tabBar.appendChild(tabSection);
     tabBar.appendChild(tabMixer);
     tabBar.appendChild(tabEdit);
+    tabBar.appendChild(tabScope);
     tabBar.appendChild(tabDevice);
     tabBar.appendChild(tabLog);
     tabBar.appendChild(tabStop);
@@ -161,6 +168,9 @@ export function createToolbar(opts) {
     const editPanel = document.createElement('div');
     editPanel.className = 'dock-panel' + (effectiveInitialTab === 'edit' ? ' active' : '');
 
+    const scopePanel = document.createElement('div');
+    scopePanel.className = 'dock-panel dock-panel-scope' + (effectiveInitialTab === 'scope' ? ' active' : '');
+
     const devicePanel = document.createElement('div');
     devicePanel.className = 'dock-panel dock-panel-device' + (effectiveInitialTab === 'device' ? ' active' : '');
 
@@ -178,8 +188,8 @@ export function createToolbar(opts) {
     const mainTabs = [tabCanvas, tabPianoroll, tabTracker];
     const mainPanels = [canvasPanel, pianorollPanel, trackerPanel];
     if (isMobileLayout) {
-        mainTabs.push(tabSection, tabMixer, tabEdit, tabDevice, tabLog);
-        mainPanels.push(sectionPanel, mixerPanel, editPanel, devicePanel, logPanel);
+        mainTabs.push(tabSection, tabMixer, tabEdit, tabScope, tabDevice, tabLog);
+        mainPanels.push(sectionPanel, mixerPanel, editPanel, scopePanel, devicePanel, logPanel);
     }
 
     // Desktop: tabs / [ left pane | centre column ( panels / bottom pane ) ].
@@ -227,6 +237,7 @@ export function createToolbar(opts) {
         centre.appendChild(sectionPanel);
         centre.appendChild(mixerPanel);
         centre.appendChild(editPanel);
+        centre.appendChild(scopePanel);
         centre.appendChild(devicePanel);
         centre.appendChild(logPanel);
     }
@@ -333,11 +344,13 @@ export function createToolbar(opts) {
     if (isMobileLayout) {
         tabMixer.addEventListener('click', () => activateTab(tabMixer, mixerPanel));
         tabEdit.addEventListener('click', () => activateTab(tabEdit, editPanel));
+        tabScope.addEventListener('click', () => activateTab(tabScope, scopePanel));
         tabDevice.addEventListener('click', () => activateTab(tabDevice, devicePanel));
         tabLog.addEventListener('click', () => activateTab(tabLog, logPanel));
         showBottom = (key) => {
             if (key === 'mixer') activateTab(tabMixer, mixerPanel);
             else if (key === 'edit') activateTab(tabEdit, editPanel);
+            else if (key === 'scope') activateTab(tabScope, scopePanel);
             else if (key === 'device') activateTab(tabDevice, devicePanel);
             else activateTab(tabLog, logPanel);
         };
@@ -349,7 +362,9 @@ export function createToolbar(opts) {
         // pane as a whole collapses from the strip on its right edge, and
         // collapses itself when every item inside it is folded.
         const BPANE_KEY = 'openpatches_bpane';
-        let bpaneState = { h: 0.25, paneCollapsed: false, items: { mixer: true, edit: true, device: true, log: true } };
+        // The Scope starts folded: it is the one item that costs the audio
+        // thread something while open (user: "it won't be always on").
+        let bpaneState = { h: 0.25, paneCollapsed: false, items: { mixer: true, edit: true, scope: false, device: true, log: true } };
         try {
             const saved = JSON.parse(localStorage.getItem(BPANE_KEY));
             if (saved && saved.items) bpaneState = { ...bpaneState, ...saved, items: { ...bpaneState.items, ...saved.items } };
@@ -357,6 +372,7 @@ export function createToolbar(opts) {
 
         mixerPanel.className = 'bpane-content bpane-content-mixer';
         editPanel.className = 'bpane-content bpane-content-edit';
+        scopePanel.className = 'bpane-content bpane-content-scope';
         devicePanel.className = 'bpane-content bpane-content-device';
         logPanel.className = 'bpane-content bpane-content-log';
 
@@ -367,7 +383,7 @@ export function createToolbar(opts) {
         const bpane = document.createElement('div');
         bpane.className = 'bpane';
 
-        const bottomTabs = { mixer: tabMixer, edit: tabEdit, device: tabDevice, log: tabLog };
+        const bottomTabs = { mixer: tabMixer, edit: tabEdit, scope: tabScope, device: tabDevice, log: tabLog };
         const bpaneItems = {};
         const makeItem = (key, label, content) => {
             const item = document.createElement('div');
@@ -387,6 +403,7 @@ export function createToolbar(opts) {
         };
         makeItem('mixer', 'Mixer', mixerPanel);
         makeItem('edit', 'Edit', editPanel);
+        makeItem('scope', 'Scope', scopePanel);
         makeItem('device', 'Device', devicePanel);
         makeItem('log', 'Log', logPanel);
 
@@ -413,7 +430,7 @@ export function createToolbar(opts) {
         // brings back the Mixer.
         const paneRestoreBtn = document.createElement('button');
         paneRestoreBtn.className = 'bpane-restore';
-        paneRestoreBtn.innerHTML = '<span>▴ Mixer · Edit · Device · Log</span>';
+        paneRestoreBtn.innerHTML = '<span>▴ Mixer · Edit · Scope · Device · Log</span>';
         paneRestoreBtn.title = 'Show the bottom pane (opens the Mixer)';
         paneRestoreBtn.addEventListener('click', () => expandItem('mixer'));
 
@@ -427,7 +444,7 @@ export function createToolbar(opts) {
         };
         const syncBpane = () => {
             let anyOpen = false;
-            for (const key of ['mixer', 'edit', 'device', 'log']) {
+            for (const key of ['mixer', 'edit', 'scope', 'device', 'log']) {
                 const open = !!bpaneState.items[key];
                 anyOpen = anyOpen || open;
                 bpaneItems[key].classList.toggle('collapsed', !open);
@@ -445,7 +462,7 @@ export function createToolbar(opts) {
             // Pane-collapsed hides the keyboard too; the button stays.
             const folded = bpaneState.paneCollapsed;
             bottomWrap.classList.toggle('collapsed', folded);
-            paneCollapseBtn.innerHTML = folded ? '<span>▴ Keyboard · Mixer · Edit · Device · Log</span>' : '<span>▾</span>';
+            paneCollapseBtn.innerHTML = folded ? '<span>▴ Keyboard · Mixer · Edit · Scope · Device · Log</span>' : '<span>▾</span>';
             paneCollapseBtn.title = folded ? 'Show the keyboard and the bottom pane' : 'Collapse the keyboard and the bottom pane';
             paneCollapseBtn.setAttribute('aria-expanded', String(!folded));
             paneRestoreBtn.classList.toggle('shown', !folded && !anyOpen);
@@ -468,6 +485,7 @@ export function createToolbar(opts) {
         };
         tabMixer.addEventListener('click', () => tabToggle('mixer'));
         tabEdit.addEventListener('click', () => tabToggle('edit'));
+        tabScope.addEventListener('click', () => tabToggle('scope'));
         tabDevice.addEventListener('click', () => tabToggle('device'));
         tabLog.addEventListener('click', () => tabToggle('log'));
         showBottom = expandItem;
@@ -575,8 +593,14 @@ export function createToolbar(opts) {
             if (pianorollRef && pianorollRef.renderLegend) pianorollRef.renderLegend();
             if (wrapper._sectionEditor) wrapper._sectionEditor.render();
             refreshVoiceSelect();
+            scope.setEntries(entries);
         },
     });
+
+    // --- The Scope: a waveform per voice, in its own pane item ---
+    const scope = createScope({ subscribeScope: opts.subscribeScope });
+    scopePanel.appendChild(scope.element);
+    wrapper._scope = scope;
     // Fire initial snapshot after onSnapshot callback is wired
     if (voiceBank._notifySnapshot) voiceBank._notifySnapshot();
     // The bank lives in the Mixer tab — desktop and mobile alike. The
@@ -1470,6 +1494,7 @@ export function createToolbar(opts) {
     wrapper._showPianoroll = () => { activateTab(tabPianoroll, pianorollPanel); };
     wrapper._showEdit = () => { showBottom('edit'); };
     wrapper._showMixer = () => { showBottom('mixer'); };
+    wrapper._showScope = () => { showBottom('scope'); };
     wrapper._showLog = () => { showBottom('log'); };
     wrapper._showDevice = () => { showBottom('device'); };
     wrapper._showSection = () => { showSection(); };

@@ -154,7 +154,17 @@ export function createMeterBar({ horizontal = false, label = 'Level', onClipClea
  * Returns a function that stops watching.
  */
 export function watchMeters(element, { onFrame, onIdle } = {}, opts = {}) {
-    const subscribe = opts.subscribe || onMeters;
+    return watchWhileShown(element, { onFrame, onIdle }, { ...opts, subscribe: opts.subscribe || onMeters });
+}
+
+/**
+ * The general form: `subscribe(cb)` is whatever feed the panel wants —
+ * `onMeters`, `onScope` — and it is only subscribed while `element` is on
+ * screen. watchMeters is this with the meters as the feed.
+ */
+export function watchWhileShown(element, { onFrame, onIdle } = {}, opts = {}) {
+    const subscribe = opts.subscribe;
+    if (typeof subscribe !== 'function') throw new Error('watchWhileShown needs a subscribe(cb) feed');
     const Observer = opts.IntersectionObserver
         || (typeof IntersectionObserver !== 'undefined' ? IntersectionObserver : null);
 

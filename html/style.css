@@ -3244,6 +3244,89 @@ h1 {
    rather than end at the viewport's width. */
 .bpane-content-mixer { width: max-content; min-width: 100%; }
 
+/* ============================================================
+   The Scope — one oscilloscope per voice (scope.js)
+   ============================================================ */
+.scope {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    color: #aaa;
+    font-size: 0.72rem;
+}
+.scope-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-auto-rows: minmax(72px, 1fr);
+    gap: 6px;
+    flex: 1 1 auto;
+    min-height: 0;
+    align-content: start;
+}
+.scope-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: #0d0d18;
+    border: 1px solid #222;
+    border-radius: 4px;
+    padding: 4px 6px 6px;
+    gap: 3px;
+}
+.scope-card.live { border-color: #2a2a3e; }
+.scope-card-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    min-width: 0;
+}
+.scope-card-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: #333;
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+.scope-card-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #ccc;
+}
+.scope-canvas {
+    display: block;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 44px;
+    height: 100%;
+    background: #07070f;
+    border-radius: 3px;
+}
+.scope-empty {
+    padding: 1rem;
+    color: #666;
+    font-style: italic;
+    text-align: center;
+}
+
+/* A phone shows the Scope as a page; the cards stack. */
+@media (max-width: 600px) {
+    .dock-panel-scope .scope { padding: 6px; }
+    .dock-panel-scope .scope-cards { grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(96px, auto); }
+}
+
 /* Mixer: the bank fills the pane and the strips compress with it — their
    full-page 170px minimum would clip the mute/solo row off the bottom. */
 .bpane .voicebank {

@@ -32,7 +32,8 @@ meter when decision 2 landed — say so if it should be a phase of its own):
 - **P2 — Mixer meters:** per-strip level + clip, and the master meter in the
   transport bar. **DONE 2026-11-19** — see below.
 - **P3 — the record indicator. DONE 2026-11-19** — see below.
-- **P4 — the oscilloscope** (bottom-pane item beside Edit).
+- **P4 — the oscilloscope** (bottom-pane item beside Edit). **DONE
+  2026-11-19** — see below.
 - **P5 — phones** for all of the above (a strip is a row there).
 
 **P1, as built** (the contract the rest of the phases consume):
@@ -170,6 +171,57 @@ meter when decision 2 landed — say so if it should be a phase of its own):
   arm, follow, disarm, step note, Tracker entry, and a key played with
   nothing armed staying dark); e2e `meters` +2. Visual baseline `mixer-tab`
   refreshed again.
+
+**P4, as built** (`components/scope.js`; the Scope item, beside Edit):
+
+- **Off unless open.** `bpaneState.items.scope` defaults to **false** (the
+  one item that costs the audio thread something while open — user: "it
+  won't be always on"), and the component subscribes through
+  `watchWhileShown` (meters.js, the general form of `watchMeters`) so it
+  only runs while its item is unfolded and on screen. e2e pins that folding
+  it stops the trace at once and nothing is drawn meanwhile.
+- **The feed.** Worklet `{type:'scope', on}`; while on, `captureScope(n)`
+  runs **right after each `render_audio()`** in the fill loop and the
+  underrun path — the engine keeps one capture that the next render
+  overwrites — reading `get_channel_samples` for channels 0..7 (8..15 bypass
+  the rack and have no strip) into eight 2048-sample rings. ~30×/s
+  `postScopeFrame()` posts `{channels: 8, length: 1024, sampleRate,
+  samples}`: **one Float32Array, channel c at c·1024, transferred** — one
+  allocation and one copy per frame on the audio thread. 1024 samples is
+  ~23 ms, a cycle and a half of the lowest keyboard C, which is what it
+  takes to see a low note as a wave. `audio-manager.onScope(cb)` has the
+  same contract as `onMeters` (first on, last off); the port handler routes
+  by `type`. **SAB** (tick-worker's pattern) is the upgrade if the 16 KB /
+  frame ever measures badly; it did not here.
+- **Triggered, auto-gained.** `triggerIndex(samples, offset, length,
+  span)`: the first rising zero crossing in the first half, so a held note
+  stands still; none → from the start. Each card scales its trace to its
+  own recent peak (snap up, release 8 %/frame) with a **floor of 0.02** under
+  which it draws only the centre line — a coloured flat line would read as
+  "a signal, at zero". Level is the meters' job; shape is the Scope's.
+- **Cards.** One per filled slot, in the voice's colour, rebuilt **only when
+  the slot set changes** (a signature of id/name/colour per slot — a frame
+  every 33 ms must not fight a re-render). Fed from the bank's `onSnapshot`
+  in toolbar.js; `wrapper._scope`, `_showScope()`. Canvases are sized to
+  the element × devicePixelRatio on draw. On a phone the Scope is a page of
+  its own (tab + `dock-panel-scope`); cards stack two across — fine for now,
+  P5 may refine.
+- **The pane has five items now.** Three layout e2e assertions enumerated
+  the four by name and were updated (`bpane-item` keys, the restore bar's
+  "Mixer · Edit · Scope · Device · Log", the tab order Edit | Scope | Device
+  | Log); the `mixer-tab` visual baseline was regenerated because the
+  Mixer's item is narrower with a fifth sharing the pane. Anything else that
+  lists the items by name must include `scope`.
+- **A seam for tests:** `createToolbar({subscribeScope})` /
+  `createScope({subscribeScope})`, as with the meters.
+- **Tests:** `processor-scope` (6, real wasm: eight channels end to end,
+  continuity across blocks, off/on, alongside the meters),
+  `audio-manager-scope` (4), `scope` (14: the trigger, the peak, cards,
+  colour, auto-gain, the floor, no needless rebuild), `toolbar-scope` (5:
+  placement, folded by default, the tab, persistence, cards from the bank);
+  e2e `scope` (3, real audio: folded → tab opens; the sounding voice's card
+  goes live and its canvas has a trace, the silent one does not; folding
+  stops it and unfolding resumes).
 
 **Engine facts the phases rest on** (traced 2026-11-19; none of this is
 guesswork — line numbers are from the read, not from memory):

@@ -93,10 +93,12 @@ async function initAudio() {
         // honour anyone who subscribed before there was an engine to ask.
         dx7Node.port.onmessage = (e) => {
             const msg = e && e.data;
-            if (!msg || msg.type !== 'meters') return;
-            for (const cb of meterSubs) cb(msg);
+            if (!msg) return;
+            if (msg.type === 'meters') for (const cb of meterSubs) cb(msg);
+            else if (msg.type === 'scope') for (const cb of scopeSubs) cb(msg);
         };
         if (meterSubs.size > 0) sendMetering(true);
+        if (scopeSubs.size > 0) sendScope(true);
 
         setState('ready');
         return ctx;
@@ -161,6 +163,30 @@ export function onMeters(cb) {
     return () => {
         if (!meterSubs.delete(cb)) return;
         if (meterSubs.size === 0) sendMetering(false);
+    };
+}
+
+// --- The scope ---
+//
+// Waveforms for the Scope pane: a frame is `{ channels: 8, length: 1024,
+// sampleRate, samples }`, `samples` one Float32Array with channel c's last
+// `length` samples at c * length, post-effects, 1 = full scale. ~30 a
+// second while subscribed; eight capture reads per render on the audio
+// thread meanwhile, so — as with the meters — subscribe while on screen and
+// let go when not.
+const scopeSubs = new Set();
+
+function sendScope(on) {
+    if (dx7Node) dx7Node.port.postMessage({ type: 'scope', on });
+}
+
+/** Subscribe to scope frames. Returns an unsubscribe; same contract as onMeters. */
+export function onScope(cb) {
+    scopeSubs.add(cb);
+    if (scopeSubs.size === 1) sendScope(true);
+    return () => {
+        if (!scopeSubs.delete(cb)) return;
+        if (scopeSubs.size === 0) sendScope(false);
     };
 }
 

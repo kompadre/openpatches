@@ -176,9 +176,9 @@ test.describe('layout invariants', () => {
         });
 
         expect(l.paneX, 'pane off the left edge').toBeGreaterThanOrEqual(0);
-        // Mixer | Edit | Device | Log, in that order.
+        // Mixer | Edit | Scope | Device | Log, in that order.
         expect(l.items.map((it) => it.key.match(/bpane-item-(\w+)/)[1]))
-            .toEqual(['mixer', 'edit', 'device', 'log']);
+            .toEqual(['mixer', 'edit', 'scope', 'device', 'log']);
         for (const it of l.items) {
             expect(it.left, `${it.key} starts left of the pane`).toBeGreaterThanOrEqual(-1);
             expect(it.right, `${it.key} ends right of the pane`).toBeLessThanOrEqual(1);
@@ -272,7 +272,7 @@ test.describe('layout invariants', () => {
 
         // The bar sits under the keyboard, as wide as it, and names the items.
         await expect(bar).toBeVisible();
-        await expect(bar).toHaveText(/Mixer · Edit · Device · Log/);
+        await expect(bar).toHaveText(/Mixer · Edit · Scope · Device · Log/);
         const b = await bar.boundingBox(), k = await page.locator('.dock-keyboard').boundingBox();
         expect(b.y).toBeGreaterThanOrEqual(k.y + k.height - 1);
         expect(Math.abs(b.width - k.width)).toBeLessThanOrEqual(1);
@@ -301,11 +301,13 @@ test.describe('layout invariants', () => {
         await expect(page.locator('.bpane-item-log .bpane-body')).toBeHidden();
     });
 
-    test('the Device panel sits between Edit and Log, and its tab toggles it', async ({ page }) => {
+    test('the Device panel sits between Scope and Log, and its tab toggles it', async ({ page }) => {
         await openApp(page);
         const tabs = await page.locator('.dock-tabs .dock-tab').evaluateAll((els) =>
             els.map((e) => [...e.classList].find((c) => c.startsWith('dock-tab-'))));
-        expect(tabs.indexOf('dock-tab-device')).toBe(tabs.indexOf('dock-tab-edit') + 1);
+        // Edit | Scope | Device | Log — the Scope beside Edit (user, 2026-11-19).
+        expect(tabs.indexOf('dock-tab-scope')).toBe(tabs.indexOf('dock-tab-edit') + 1);
+        expect(tabs.indexOf('dock-tab-device')).toBe(tabs.indexOf('dock-tab-scope') + 1);
         expect(tabs.indexOf('dock-tab-log')).toBe(tabs.indexOf('dock-tab-device') + 1);
 
         const body = page.locator('.bpane-item-device .bpane-body');
