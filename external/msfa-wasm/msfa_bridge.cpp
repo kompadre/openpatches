@@ -16,6 +16,7 @@ static SynthUnit* synth = nullptr;
 static uint8_t g_patch_buffer[128];
 static int16_t g_render_buffer[88200]; // max ~2s at 44100Hz
 static int32_t g_channel_buffer[88200]; // per-channel capture, same chunk limit
+static int32_t g_meter_buffer[32];      // 16 peaks, then 16 clip counts
 
 // RingBuffer::Write blocks (nanosleep-spins) when full. In single-threaded
 // WASM nothing can drain it while we spin, so a full buffer would hang the
@@ -156,6 +157,18 @@ int get_channel_samples(int channel, int n_samples) {
   if (n_samples > 88200) n_samples = 88200;
   synth->GetChannelSamples(channel, n_samples, g_channel_buffer);
   return (int)(uintptr_t)g_channel_buffer;
+}
+
+// Per-channel meters. Returns a pointer to 32 int32s: 16 peak magnitudes,
+// then 16 counts of samples that reached full scale. Both cover everything
+// rendered since the previous call, which this call clears — so poll at
+// whatever rate the UI draws at and each read is the peak over that frame.
+// Units are the render loop's: 1 << 28 is full scale (where the master
+// clips), so a level is peak / 268435456.
+int read_channel_meters() {
+  if (!synth) return 0;
+  synth->ReadChannelMeters(g_meter_buffer);
+  return (int)(uintptr_t)g_meter_buffer;
 }
 
 int main() { return 0; }

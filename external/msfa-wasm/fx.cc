@@ -120,6 +120,7 @@ void FxRack::ClearState() {
   memset(allpass_pos_, 0, sizeof(allpass_pos_));
   duck_reduction_db_ = 0.0f;
   duck_gain_ = 1.0f;
+  memset(post_, 0, sizeof(post_));
 }
 
 void FxRack::RecomputeActive() {
@@ -352,6 +353,9 @@ void FxRack::ProcessBlock(const float in[FX_CHANNELS][N], float *mix,
       // gain reduction frozen from the last one.
       c.comp_reduction_db *= c.comp_release_coef;
       c.comp_gain = DbToGain(c.comp_makeup_db - c.comp_reduction_db);
+      // Nothing was written, so the meter must read silence rather than
+      // whatever this channel last played.
+      for (int j = 0; j < N; ++j) post_[ch][j] = 0.0f;
       continue;
     }
 
@@ -366,11 +370,19 @@ void FxRack::ProcessBlock(const float in[FX_CHANNELS][N], float *mix,
       for (int j = 0; j < N; ++j) send_bus[j] += scratch_[j] * c.send_level;
     }
 
-    // The source of the duck is the one track that does not duck.
+    // The source of the duck is the one track that does not duck. What goes
+    // into the mix is also what the channel is metered on, so keep it.
     if (ch == duck_source_) {
-      for (int j = 0; j < N; ++j) mix[j] += scratch_[j];
+      for (int j = 0; j < N; ++j) {
+        post_[ch][j] = scratch_[j];
+        mix[j] += scratch_[j];
+      }
     } else {
-      for (int j = 0; j < N; ++j) mix[j] += scratch_[j] * (duck_from + duck_delta * j);
+      for (int j = 0; j < N; ++j) {
+        const float v = scratch_[j] * (duck_from + duck_delta * j);
+        post_[ch][j] = v;
+        mix[j] += v;
+      }
     }
   }
 

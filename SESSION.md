@@ -6,6 +6,128 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
+### Mixer metering + per-channel scope — ACTIVE, phases agreed 2026-11-19, none started
+
+Moved here from TODO.md on activation. Level, clip and record indicators per
+Mixer strip, a master meter, and a per-channel oscilloscope.
+
+**The user's decisions (2026-11-19), in their words where it matters:**
+
+1. **Record indicator** = "this is receiving input from MIDI / the virtual
+   keyboard". **Semi-lit** when recording is armed, **blinks at full
+   brightness** when an input has been recorded. It is an *indicator of where
+   input lands*, not a control that arms a strip.
+2. **No master strip** in the Mixer for now. The **master meter goes in the
+   global transport bar**.
+3. **The oscilloscope lives in the bottom pane, beside Edit** — its own item
+   there, and **not always on**.
+4. **Post-FX per channel.** "Rebuilding wasm costs nothing and pre-FX really
+   doesn't give the full picture." So P1 changes the C++ and rebuilds.
+
+**The agreed phases** (the split the user approved; P2 absorbed the master
+meter when decision 2 landed — say so if it should be a phase of its own):
+
+- **P1 — the data path.** C++ + worklet + audio-manager, no UI. **DONE
+  2026-11-19** — what it left behind is below.
+- **P2 — Mixer meters:** per-strip level + clip, and the master meter in the
+  transport bar.
+- **P3 — the record indicator.**
+- **P4 — the oscilloscope** (bottom-pane item beside Edit).
+- **P5 — phones** for all of the above (a strip is a row there).
+
+**P1, as built** (the contract the rest of the phases consume):
+
+- **`read_channel_meters()`** (new export; `msfa_bridge.cpp`,
+  `SynthUnit::ReadChannelMeters`) → a pointer to **32 int32s: 16 peak
+  magnitudes, then 16 clip counts**, covering everything rendered since the
+  previous call, **which the call clears**. So a reader at any rate gets the
+  peak over its own frame, and nothing has to agree on a rate. Units are the
+  render loop's — **divide by `1 << 28` for 0..1** — and a peak **can exceed
+  1** (a channel louder than the master's headroom), so a meter must clamp.
+- **The per-channel capture is now post-effects.** `FxRack::ChannelOut(ch)`
+  (new) hands back what each channel put into the mix — its inserts plus the
+  ducker's gain — and `GetSamples` writes that over the dry save/diff capture
+  for channels 0..7 whenever the rack is active. **`get_channel_samples()`
+  inherits this**, so P4's scope gets post-FX waveforms for free. Where the
+  rack is off, the capture is the dry contribution, which is the same signal.
+  **Still not in it: the shared reverb return** (one tail for the whole mix)
+  and the global filter (after the rack, on the mix only).
+- **The audio is unchanged.** Verified by rendering 51 200 samples of real
+  notes through the old and new builds, FX off and FX on: **zero differing
+  samples**. The metering is purely additive — it reads the capture the
+  engine already filled and never touches `audiobuf`.
+- **The worklet** (`dx7-processor.js`) accepts `{type:'meters', on}`. While
+  on it posts, about **30 times a second**, `{type:'meters', peaks[16],
+  clips[16], master, masterClips}`: `peaks`/`clips` from the engine,
+  `master` measured on **what actually leaves `process()`** — post-FX,
+  post-filter, post-preview, exactly what is heard, with a clip counted at
+  `|s| >= 0.9999` (the engine hard-clips to int16). Switching on **discards
+  one read**, so a peak that piled up while nobody watched is not reported as
+  if it were now. **Known skew:** the per-channel numbers describe audio
+  rendered up to 4 blocks (~12 ms) ahead of the master's, because of the ring
+  buffer's lookahead. Too small to see; correcting it would mean a history of
+  peaks replayed in step with playback.
+- **`onMeters(cb)`** (`audio-manager.js`) returns an unsubscribe. The first
+  subscriber switches metering on, the last one off, so **a panel subscribes
+  while it is on screen and drops it when it goes** — that is how P2 and P4
+  should gate their cost. Subscribing before the engine exists is honoured at
+  init. The engine accumulates peaks whether or not anyone looks (~0.1 % of a
+  core); only the read and the postMessage are gated.
+- **Tests:** `wasm-meters` (9, the real wasm: per-channel separation,
+  read-and-clear, post-fader, post-FX, clip counting), `processor-meters`
+  (6 — the real processor class driven block by block in Node: the three
+  globals `AudioWorkletProcessor` / `registerProcessor` / `sampleRate` are
+  all it needs, which is worth knowing for any future worklet test),
+  `audio-manager-meters` (6, subscription bookkeeping); e2e `audio` +1, the
+  only place the real worklet, engine and MessagePort meet.
+
+**Engine facts the phases rest on** (traced 2026-11-19; none of this is
+guesswork — line numbers are from the read, not from memory):
+
+- **There is no Web Audio path.** One `AudioWorkletNode`, mono
+  (`audio-manager.js:75`); the whole 16-channel mix happens inside WASM. Per
+  channel `AnalyserNode`s are impossible.
+- **Per-channel capture already exists** and is already exported by the
+  shipped `msfa.wasm`: `get_channel_samples(ch, n)` →
+  `SynthUnit::GetChannelSamples` (`synth_unit.cc:452`), filled by the
+  save/diff loop at `synth_unit.cc:406`. It is **post-fader** (channel volume
+  is applied inside `compute()`, so mute/solo/volume are in it) but **pre-FX,
+  pre-filter**. `max_channel_samples` = 8192, zeroed per `GetSamples` call, so
+  a 128-sample render captures all 128. Only `test/wasm-all-notes-off.test.js`
+  uses it today.
+- **Post-FX per channel is a short reach:** inside `FxRack::ProcessBlock`
+  (`fx.cc:329`) each channel's effected block is in `scratch_` immediately
+  before it is summed into `mix`, after the ducker's gain. `FX_CHANNELS` = 8 =
+  the Mixer's eight slots. **The shared reverb return is global** and cannot
+  be attributed to a channel, so a send-heavy strip meters without its tail —
+  state this in the UI copy rather than pretending otherwise. Channels 8..15
+  bypass the rack entirely (`fx_rest_`); the preview is channel 15.
+- **Per-channel is necessarily pre-filter:** the global `ResoFilter` runs
+  after the rack, on the mix only.
+- **Scale.** `audiobuf` full scale is `1 << 28` (`fx.h` FX_IN/OUT_SCALE); the
+  output stage does `>> 4` then clips against `1 << 24`, so int16 =
+  `audiobuf2 >> 13` and a clip is `|audiobuf2| >= 1 << 28`. A per-channel
+  "clip" therefore means *this channel alone would clip the master*.
+- **Master level and clip are exact** from the worklet's own output in
+  `process()` — post-FX, post-filter, post-preview. The C++ already hard-clips,
+  so `|s| >= 0.9999` is a clip.
+- **Read the capture inside the fill loop.** `fillRingBuffer()` pre-renders up
+  to 4 blocks (~12 ms) ahead, and each `render_audio()` overwrites the
+  capture, so peaks must be taken right after each render — not in
+  `process()`. The 12 ms lead on what is heard is not worth correcting.
+- **Transport to the UI:** `postMessage` at ~30 Hz first (8 peaks + flags is
+  tiny; a scope frame is ~8 KB). `tick-worker.js` is the SAB-with-fallback
+  precedent if it ever measures badly. Metering must be **off unless
+  subscribed**, and the scope off unless its pane is on screen.
+- **`voicebank.render()` does `list.innerHTML = ''`** and rebuilds every
+  strip, so a meter cannot hold a canvas reference across a render — one draw
+  loop that re-finds its canvases.
+- **Room:** a desktop strip measures **84 × 142 px** in the bottom pane
+  (`max-width: 110px`, fader 26 px wide, `min-height: 170px`).
+- **Build:** `make -f Makefile.msfa` in `html/synth/wasm/`; zig is installed
+  (`/usr/local/zig/zig`). New exports go in the Makefile's `-Wl,--export`
+  list. Static buffers only — never `malloc`/`free` (AGENTS).
+
 ### Collaborative editing — M1–M4 DONE 2026-11-12; only M3-3 (the Go relay) remains, parked
 
 **M4-3 — soft locks and takes** (collab.js, project-session.js; tests

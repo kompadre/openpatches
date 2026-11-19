@@ -87,6 +87,17 @@ async function initAudio() {
         });
 
         initialized = true;
+
+        // The handshake above owned the port; from here on the worklet's
+        // messages are meter frames, so install the permanent handler and
+        // honour anyone who subscribed before there was an engine to ask.
+        dx7Node.port.onmessage = (e) => {
+            const msg = e && e.data;
+            if (!msg || msg.type !== 'meters') return;
+            for (const cb of meterSubs) cb(msg);
+        };
+        if (meterSubs.size > 0) sendMetering(true);
+
         setState('ready');
         return ctx;
     })();
@@ -118,6 +129,39 @@ export async function acquire() {
         return ctx;
     }
     return initAudio();
+}
+
+// --- Metering ---
+//
+// Level and clip data for the Mixer's meters and the master meter in the
+// transport bar. The engine accumulates peaks as it renders whether or not
+// anyone is watching (a few hundred thousand integer compares a second, far
+// cheaper than a flag's worth of complication), but the worklet only reads
+// and posts them while something is subscribed — a hidden Mixer costs one
+// boolean per block.
+//
+// A frame is `{ peaks[16], clips[16], master, masterClips }`: per-channel
+// levels 0..1 measured after that channel's own effects, counts of samples
+// that reached full scale since the last frame, and the master as it left
+// the worklet. Frames arrive about thirty times a second.
+const meterSubs = new Set();
+
+function sendMetering(on) {
+    if (dx7Node) dx7Node.port.postMessage({ type: 'meters', on });
+}
+
+/**
+ * Subscribe to meter frames. Returns an unsubscribe function; metering stops
+ * when the last subscriber goes, and starts again with the next one — so a
+ * panel can simply subscribe while it is on screen.
+ */
+export function onMeters(cb) {
+    meterSubs.add(cb);
+    if (meterSubs.size === 1) sendMetering(true);
+    return () => {
+        if (!meterSubs.delete(cb)) return;
+        if (meterSubs.size === 0) sendMetering(false);
+    };
 }
 
 // --- Voice loading ---

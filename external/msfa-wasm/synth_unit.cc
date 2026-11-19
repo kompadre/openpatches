@@ -24,6 +24,7 @@
 #endif
 
 #include <string.h>
+#include <stdint.h>   // INT32_MIN/MAX, for the meter's |sample|
 
 #include "synth.h"
 #include "freqlut.h"
@@ -87,6 +88,10 @@ SynthUnit::SynthUnit(RingBuffer *ring_buffer) {
   sustain_ = false;
   extra_buf_size_ = 0;
   channel_samples_written_ = 0;
+  for (int ch = 0; ch < 16; ++ch) {
+    channel_peak_[ch] = 0;
+    channel_clips_[ch] = 0;
+  }
 }
 
 SynthUnit::~SynthUnit() {
@@ -429,6 +434,40 @@ void SynthUnit::GetSamples(int n_samples, int16_t *buffer) {
       }
     }
 
+    // --- The per-channel capture, finished, and the meters ---
+    //
+    // Where the rack ran, a channel's capture is replaced by what the rack
+    // put into the mix for it: its inserts and the ducker's gain, not the
+    // shared reverb (see FxRack::ChannelOut). Where it did not run, the
+    // save/diff contribution the note loop summed above already is the
+    // channel's output. Either way the capture is now what the channel
+    // contributes just before the global filter, which is what a mixer
+    // strip means by "this track".
+    if (fx_active) {
+      for (int ch = 0; ch < FX_CHANNELS; ++ch) {
+        const float *post = fx.ChannelOut(ch);
+        for (int j = 0; j < N && blockOffset + j < max_channel_samples; ++j) {
+          channel_outputs_[ch][blockOffset + j] = (int32_t)(post[j] * FX_OUT_SCALE);
+        }
+      }
+    }
+    // Full scale: the output stage does `>> 4` and clips against 1 << 24, so
+    // a sample of 1 << 28 here is exactly the point where the master clips.
+    // A channel at or over it is one that would clip the master on its own.
+    const int32_t kFullScale = 1 << 28;
+    for (int ch = 0; ch < 16; ++ch) {
+      int32_t peak = channel_peak_[ch];
+      int32_t clips = channel_clips_[ch];
+      for (int j = 0; j < N && blockOffset + j < max_channel_samples; ++j) {
+        int32_t v = channel_outputs_[ch][blockOffset + j];
+        if (v < 0) v = (v == INT32_MIN) ? INT32_MAX : -v;
+        if (v > peak) peak = v;
+        if (v >= kFullScale) ++clips;
+      }
+      channel_peak_[ch] = peak;
+      channel_clips_[ch] = clips;
+    }
+
     const int32_t *bufs[] = { audiobuf.get() };
     int32_t *bufs2[] = { audiobuf2.get() };
     filter_.process(bufs, filter_control_, filter_control_, bufs2);
@@ -447,6 +486,15 @@ void SynthUnit::GetSamples(int n_samples, int16_t *buffer) {
     channel_samples_written_ += N;
   }
   extra_buf_size_ = i - n_samples;
+}
+
+void SynthUnit::ReadChannelMeters(int32_t *out) {
+  for (int ch = 0; ch < 16; ++ch) {
+    out[ch] = channel_peak_[ch];
+    out[16 + ch] = channel_clips_[ch];
+    channel_peak_[ch] = 0;
+    channel_clips_[ch] = 0;
+  }
 }
 
 void SynthUnit::GetChannelSamples(int channel, int n_samples, int32_t *buffer) {

@@ -98,6 +98,16 @@ class FxRack {
   void ProcessBlock(const float in[FX_CHANNELS][N], float *mix,
                     unsigned touched);
 
+  // What channel `ch` put into the mix in the last ProcessBlock: its insert
+  // chain's output with the ducker's gain already on it, at +/- 1.0. A
+  // channel that was skipped as silent reads as silence.
+  //
+  // The shared reverb return is NOT part of it, and cannot be: one reverb
+  // serves the whole rack (eight of them is the single effect whose cost
+  // would matter), so a tail belongs to the mix, not to a channel. A strip
+  // metered from this reads its own sound, dry of the room.
+  const float *ChannelOut(int ch) const { return post_[ch]; }
+
  private:
   void RecomputeActive();
   float DuckGain(const float in[FX_CHANNELS][N]);
@@ -129,6 +139,8 @@ class FxRack {
 
   float drive_lut_[FX_DRIVE_LUT_SIZE];
   float scratch_[N];
+  // Per-channel output of the last block, for metering and the scope.
+  float post_[FX_CHANNELS][N];
   double sample_rate_;
   bool active_;
 };

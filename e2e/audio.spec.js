@@ -83,6 +83,51 @@ test.describe('audio engine', () => {
         expect(ctx).toBe('ready');
     });
 
+    // The meters' data path, end to end: the real worklet reading the real
+    // engine and posting frames over a real MessagePort. Under test/ the port
+    // is a stub and the engine is instantiated by hand, so this is the only
+    // place the three meet.
+    test('meter frames arrive while a note sounds, and stop when nobody listens', async ({ page }) => {
+        await openApp(page);
+        await playAKey(page);
+        await expect(page.locator('#audio-status')).toHaveClass(/audio-ready/, { timeout: 10_000 });
+
+        const seen = await page.evaluate(async (url) => {
+            const m = await import(url);
+            // A voice known to sound: the first one in the demo bank. Played
+            // through the preview path, so it lands on a channel of its own
+            // (15) whatever the voice bank happens to hold.
+            const syx = new Uint8Array(await (await fetch('/html/DEMO.syx')).arrayBuffer());
+            const voice = syx.slice(6, 6 + 128);
+
+            const frames = [];
+            const stop = m.onMeters((f) => frames.push(f));
+            m.playNoteRealtime(voice, 60, 127);
+            await new Promise((r) => setTimeout(r, 500));
+            const whileOn = frames.length;
+            const loudest = {
+                master: Math.max(...frames.map((f) => f.master)),
+                preview: Math.max(...frames.map((f) => f.peaks[15])),
+                unused: Math.max(...frames.map((f) => f.peaks[3])),
+            };
+            const shape = frames.length
+                ? { peaks: frames[0].peaks.length, clips: frames[0].clips.length }
+                : null;
+
+            stop();
+            await new Promise((r) => setTimeout(r, 300));
+            return { whileOn, after: frames.length - whileOn, loudest, shape };
+        }, AUDIO_MANAGER);
+
+        expect(seen.shape).toEqual({ peaks: 16, clips: 16 });
+        // ~30 a second for half a second, with room for a slow machine.
+        expect(seen.whileOn).toBeGreaterThan(4);
+        expect(seen.loudest.master).toBeGreaterThan(0);
+        expect(seen.loudest.preview).toBeGreaterThan(0);
+        expect(seen.loudest.unused).toBe(0);
+        expect(seen.after).toBe(0);
+    });
+
     test('a note reaches the worklet and is released', async ({ page }) => {
         await openApp(page);
         await playAKey(page);

@@ -43,9 +43,18 @@ class SynthUnit {
   // the voices die on the next GetSamples block. Patches, volumes and
   // controllers are untouched.
   void AllNotesOff();
-  // Read per-channel pre-filter audio (int32, captured via save/diff in render loop).
-  // Must be called after GetSamples. Buffer must hold at least n_samples int32s.
+  // Read per-channel pre-filter audio (int32, captured in the render loop:
+  // the effected signal where the rack ran, the save/diff contribution where
+  // it did not). Must be called after GetSamples. Buffer must hold at least
+  // n_samples int32s.
   void GetChannelSamples(int channel, int n_samples, int32_t *buffer);
+  // Metering. Writes 32 int32s: 16 channel peak magnitudes, then 16 counts
+  // of samples that reached full scale. Both are accumulated since the
+  // previous call and **cleared by this one**, so a reader at any rate gets
+  // "the loudest it got since you last looked" — which is what a meter
+  // wants. Units are the render loop's: 1 << 28 is full scale, the point
+  // the output stage clips at.
+  void ReadChannelMeters(int32_t *out);
   inline void SetVolume(int ch, int volume);
   // public static inline means any file can call this, and it has ZERO function call overhead
     static inline int32_t GetChannelVolume(int chan) {
@@ -97,6 +106,10 @@ class SynthUnit {
   static const int max_channel_samples = 8192; // ~0.19s at 44100
   int32_t channel_outputs_[16][max_channel_samples];
   int channel_samples_written_;
+
+  // Metering accumulators, drained by ReadChannelMeters().
+  int32_t channel_peak_[16];
+  int32_t channel_clips_[16];
 
   // Scratch for the effects stage, one block wide. fx_rest_ holds what came
   // from channels 8..15 (in practice just the preview on 15), which the

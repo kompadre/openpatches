@@ -3,6 +3,15 @@
 
 const logMidi = () => {};
 
+// Full scale in the engine's render units: its output stage does `>> 4` and
+// clips against 1 << 24, so 1 << 28 is exactly where the master clips.
+// read_channel_meters() reports peaks in these units; the UI wants 0..1.
+const METER_FULL_SCALE = 268435456;
+
+// How often meter frames are posted. ~30 a second is smooth to the eye and
+// a thirtieth of the messages a per-block post would cost.
+const METER_HZ = 30;
+
 const wasiStub = {
   fd_close: () => 0,
   fd_fdstat_get: () => 0,
@@ -35,6 +44,18 @@ class DX7Processor extends AudioWorkletProcessor {
     this.previewBuffer = null;
     this.previewPos = 0;
     this.previewRemaining = 0;
+
+    // --- Metering (level, clip) ---
+    // Off until something subscribes: no read, no message, nothing allocated.
+    // The engine accumulates peaks whether or not anyone is looking, and
+    // read_channel_meters() drains that accumulator — so switching metering
+    // on throws the first read away rather than reporting a peak from
+    // minutes ago as if it were now.
+    this.metering = false;
+    this.meterFrames = 0;
+    this.meterPeriod = Math.max(1, Math.round(this.sr / METER_HZ));
+    this.masterPeak = 0;
+    this.masterClips = 0;
 
     this.port.onmessage = this.handleMessage.bind(this);
 
@@ -178,6 +199,15 @@ class DX7Processor extends AudioWorkletProcessor {
           }
         }
         break;
+      case 'meters':
+        this.metering = !!msg.on;
+        this.meterFrames = 0;
+        this.masterPeak = 0;
+        this.masterClips = 0;
+        if (this.metering && this.exp.read_channel_meters) {
+          this.exp.read_channel_meters();   // discard what piled up unwatched
+        }
+        break;
       case 'all-notes-off':
         // Release every voice with the engine's 64-sample fade. Patches and
         // volumes stay loaded; buffered audio (~12 ms) drains naturally.
@@ -214,6 +244,57 @@ class DX7Processor extends AudioWorkletProcessor {
     } else {
       this.exp.load_voice_from_buffer();
     }
+  }
+
+  /**
+   * One block's worth of metering, and a frame out to the main thread every
+   * meterPeriod samples.
+   *
+   * The master is measured here, on what actually leaves the worklet: after
+   * the effects, the filter and the preview overlay, it is exactly what is
+   * heard. The engine hard-clips to int16, so a sample that reaches 1.0 is
+   * one that was clipped.
+   *
+   * The per-channel numbers come from the engine instead, and so describe
+   * audio rendered up to four blocks (~12 ms) before this one — the ring
+   * buffer's lookahead. Too small to see on a meter, and correcting it would
+   * mean keeping a history of peaks to replay in step with playback.
+   */
+  meterBlock(out) {
+    let peak = this.masterPeak;
+    let clips = this.masterClips;
+    for (let i = 0; i < out.length; i++) {
+      const v = out[i] < 0 ? -out[i] : out[i];
+      if (v > peak) peak = v;
+      if (v >= 0.9999) clips++;
+    }
+    this.masterPeak = peak;
+    this.masterClips = clips;
+
+    this.meterFrames += out.length;
+    if (this.meterFrames < this.meterPeriod) return;
+    this.meterFrames = 0;
+
+    const peaks = new Array(16).fill(0);
+    const chClips = new Array(16).fill(0);
+    const ptr = this.exp.read_channel_meters ? this.exp.read_channel_meters() : 0;
+    if (ptr) {
+      // A fresh view every frame: the heap moves when memory grows.
+      const i32 = new Int32Array(this.exp.memory.buffer, ptr, 32);
+      for (let ch = 0; ch < 16; ch++) {
+        peaks[ch] = i32[ch] / METER_FULL_SCALE;
+        chClips[ch] = i32[16 + ch];
+      }
+    }
+    this.port.postMessage({
+      type: 'meters',
+      peaks,                    // per channel, 0..1, post-effects
+      clips: chClips,           // samples at or over full scale, per channel
+      master: peak,             // 0..1, what left this worklet
+      masterClips: clips,
+    });
+    this.masterPeak = 0;
+    this.masterClips = 0;
   }
 
   process(inputs, outputs) {
@@ -253,6 +334,8 @@ class DX7Processor extends AudioWorkletProcessor {
         out.fill(0);
       }
     }
+
+    if (this.metering) this.meterBlock(out);
 
     // Pre-render to keep ring buffer topped
     this.fillRingBuffer();
