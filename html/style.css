@@ -1945,6 +1945,69 @@ h1 {
     justify-content: center;
 }
 
+/* The strip's head: the record light and the slot number side by side. */
+.voicebank-head {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex: 0 0 auto;
+}
+
+/* The record light — "what you play lands here".
+   Dark at rest, half lit while a take or a step record is armed, and a
+   bright blink each time a note is actually written (the keyframes end at
+   whichever of those two the strip is in, since nothing is held). */
+.voicebank-record {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    background: #241a1e;
+    border: 1px solid #3a2a30;
+    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.voicebank-record.armed {
+    background: rgba(233, 69, 96, 0.5);
+    border-color: #e94560;
+    box-shadow: 0 0 4px rgba(233, 69, 96, 0.45);
+}
+.voicebank-record.hit {
+    animation: voicebank-record-hit 260ms ease-out;
+}
+@keyframes voicebank-record-hit {
+    0% {
+        background: #ff8fa3;
+        border-color: #ffd6dd;
+        box-shadow: 0 0 9px rgba(255, 143, 163, 0.95);
+    }
+    100% {
+        background: #241a1e;
+        border-color: #3a2a30;
+        box-shadow: none;
+    }
+}
+/* Armed, the blink falls back to half lit rather than to dark. */
+.voicebank-record.armed.hit {
+    animation-name: voicebank-record-hit-armed;
+}
+@keyframes voicebank-record-hit-armed {
+    0% {
+        background: #ff8fa3;
+        border-color: #ffd6dd;
+        box-shadow: 0 0 9px rgba(255, 143, 163, 0.95);
+    }
+    100% {
+        background: rgba(233, 69, 96, 0.5);
+        border-color: #e94560;
+        box-shadow: 0 0 4px rgba(233, 69, 96, 0.45);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .voicebank-record.hit { animation-duration: 1ms; }
+}
+
 .voicebank-slot-num {
     min-width: 16px;
     padding: 0 4px;
@@ -5235,8 +5298,12 @@ footer {
         justify-content: flex-start;
         gap: 8px;
     }
-    .dock-panel-mixer .voicebank-slot-num {
+    .dock-panel-mixer .voicebank-head {
         grid-area: num;
+        gap: 6px;
+    }
+    .dock-panel-mixer .voicebank-slot-num {
+        grid-area: auto;
         font-size: 0.75rem;
         line-height: 20px;
         min-width: 22px;

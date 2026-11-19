@@ -560,6 +560,7 @@ export function createToolbar(opts) {
             }
             if (trackerRef) trackerRef.setActiveSlot(slot);
             updateKeyboardVoice(slot);
+            pushRecordTarget();     // the armed light follows the voice
         },
         onVolumeChange: opts.onVolumeChange || null,
         // Effect sliders, while dragging: straight to the engine. The
@@ -832,6 +833,28 @@ export function createToolbar(opts) {
         btnRecordDesktop.textContent = on ? '\u25A0 Stop Rec' : '\u25CF Rec';
         stepLenSelect.style.display = stepping ? '' : 'none';
         btnStepBack.disabled = btnStepFwd.disabled = !stepping;
+        pushRecordTarget();
+    }
+
+    /**
+     * Tell the Mixer which strip is receiving what you play, and whether it
+     * is armed to keep it. The target is `recordSlot()` — the roll's active
+     * voice, the one a key sounds on and a take writes into — so the strip
+     * that lights is the strip the note will land on.
+     *
+     * Called from syncRecordButtons (every arm and disarm) and from the
+     * voice bank's own onSelect (every change of the active voice, whichever
+     * route it came by), so the light follows the voice while armed.
+     */
+    function pushRecordTarget() {
+        if (voiceBank && voiceBank._setRecordState) {
+            voiceBank._setRecordState({ armed: recording || stepping, slot: recordSlot() });
+        }
+    }
+
+    /** A note has just been written on `slot`: blink that strip's light. */
+    function pulseRecord(slot) {
+        if (voiceBank && voiceBank._pulseRecord && slot != null) voiceBank._pulseRecord(slot);
     }
 
     const kbVoices = document.createElement('div');
@@ -1020,7 +1043,14 @@ export function createToolbar(opts) {
      */
     function enterIntoTracker(midi, how) {
         if (recording || stepping || !trackerRef || !trackerPanel.classList.contains('active')) return false;
-        return trackerRef.enterKey(midi, how);
+        // Where it is about to land, read before the entry steps the cursor.
+        const slot = trackerRef.entrySlot ? trackerRef.entrySlot() : null;
+        const entered = trackerRef.enterKey(midi, how);
+        // A typed note is an input that was recorded, so the strip blinks
+        // here too — nothing is *armed* for the Tracker (typing always
+        // writes), so this is a blink with no semi-lit state before it.
+        if (entered) pulseRecord(slot);
+        return entered;
     }
 
 
@@ -1158,6 +1188,7 @@ export function createToolbar(opts) {
             reveal: 'row',
         });
         if (!note) return null;
+        pulseRecord(t ? t.slot : recordSlot());
         // No echo guard (that is for a running take): a step note must
         // sound on the first pass of the take that may follow.
         undoStack.push(note);
@@ -1242,6 +1273,7 @@ export function createToolbar(opts) {
             note._recordedInSession = true;
             undoStack.push(note);
             if (undoStack.length > MAX_UNDO) undoStack.shift();
+            pulseRecord(slot);      // it was kept, not merely heard
         }
     }
 

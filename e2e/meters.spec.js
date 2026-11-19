@@ -148,3 +148,51 @@ test.describe('meters', () => {
         await expect.poll(() => level(strip), { timeout: 5000 }).toBeGreaterThan(0.2);
     });
 });
+
+// The record light (P3): which strip is receiving what you play. The blink
+// itself is a 260 ms animation and is pinned in the unit suite, where the
+// clock is ours; what is worth checking in a browser is the armed state
+// following Rec and the voice, through the real transport.
+test.describe('the record light', () => {
+    test('arms on the voice being edited, follows it, and goes out', async ({ page }) => {
+        await openApp(page);
+        await openMixerTab(page);
+
+        // Two voices, so "the right strip" means something.
+        await page.evaluate(async () => {
+            const syx = new Uint8Array(await (await fetch('/html/DEMO.syx')).arrayBuffer());
+            for (let s = 0; s < 2; s++) {
+                const v = Array.from(syx.slice(6 + s * 128, 6 + s * 128 + 128));
+                window.__opDock._voiceBank._assignToSlot(s, {
+                    name: 'V' + s, voiceData: btoa(String.fromCharCode(...v)),
+                });
+            }
+            window.__opDock._voiceBank._setActiveSlot(0);
+        });
+
+        const dot = (n) => page.locator('.voicebank-item').nth(n).locator('.voicebank-record');
+        await expect(dot(0)).toBeVisible();
+        await expect(dot(0)).not.toHaveClass(/armed/);
+
+        // Rec with the clock stopped: a step record, armed on the voice on screen.
+        await page.locator('.transport-record').click();
+        await expect(dot(0)).toHaveClass(/armed/);
+        await expect(dot(1)).not.toHaveClass(/armed/);
+
+        // Change voice while armed: the light goes with it.
+        await page.evaluate(() => window.__opDock._voiceBank._setActiveSlot(1));
+        await expect(dot(1)).toHaveClass(/armed/);
+        await expect(dot(0)).not.toHaveClass(/armed/);
+
+        // Disarm.
+        await page.locator('.transport-record').click();
+        await expect(dot(1)).not.toHaveClass(/armed/);
+    });
+
+    test('an empty slot has no light — there is nothing to record into', async ({ page }) => {
+        await openApp(page);
+        await openMixerTab(page);
+        expect(await page.locator('.voicebank-item').nth(7)
+            .locator('.voicebank-record').count()).toBe(0);
+    });
+});

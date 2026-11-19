@@ -2261,6 +2261,15 @@ export function createTracker(opts) {
         getViewport: viewport,
         dropPattern,
         enterKey,
+        /**
+         * The slot an entry would land on right now: the selected block's
+         * track if there is a selection, else the cursor's. The Mixer's
+         * record light uses it to blink the strip that just took a note.
+         */
+        entrySlot() {
+            const st = selTarget();
+            return st ? st.slot : cursor.slot;
+        },
         /** For tests: the selected block in section rows, or null. */
         getSelection: () => {
             const r = selRect();

@@ -31,7 +31,7 @@ meter when decision 2 landed — say so if it should be a phase of its own):
   2026-11-19** — what it left behind is below.
 - **P2 — Mixer meters:** per-strip level + clip, and the master meter in the
   transport bar. **DONE 2026-11-19** — see below.
-- **P3 — the record indicator.**
+- **P3 — the record indicator. DONE 2026-11-19** — see below.
 - **P4 — the oscilloscope** (bottom-pane item beside Edit).
 - **P5 — phones** for all of the above (a strip is a row there).
 
@@ -132,6 +132,44 @@ meter when decision 2 landed — say so if it should be a phase of its own):
   across re-renders, the click not reaching the strip), `transport-bar` +4;
   e2e `meters` (4, with real audio: a strip follows its own channel, the
   master follows, both clip lights latch and clear, a folded Mixer stops).
+
+**P3, as built** (the light answers "where does what I play go?"):
+
+- **Two states, as the user specified.** Semi-lit = a take or a step record
+  is armed, on the strip that will receive it. A blink (260 ms) = a note was
+  actually written there. Dark otherwise. The dot sits left of the slot
+  number; an **empty slot has no dot** — nothing to record into.
+- **The target is `recordSlot()`** — the roll's active voice, which is
+  already the one a key sounds on and a take writes into. Pushed to the
+  Mixer by `pushRecordTarget()` from exactly two places, which between them
+  cover every route: `syncRecordButtons()` (every arm and disarm, it was
+  already called at all four transitions) and the voice bank's own
+  `onSelect` (every change of active voice, however it was reached). So the
+  light follows the voice while armed.
+- **Only notes that were kept blink.** `addRecordedNote` and `addStepNote`
+  pulse *after* `pianorollRef.addNote` returns a note — a take note played
+  where no clip exists is heard and not written, and must not blink.
+- **Typing into the Tracker blinks too**, via the new
+  `trackerRef.entrySlot()` (the selected block's track, else the cursor's),
+  read *before* the entry since the entry steps the cursor. **There is no
+  armed state for it** — the Tracker always writes — so that is a blink with
+  nothing lit before it. Say so if it should be dropped; the user's brief
+  was about recording, and this is the same act of an input being recorded.
+- **Structural:** `.voicebank-head` wraps the dot and the slot number, and
+  **on a phone the head is the grid cell the number used to be**. That is the
+  second element to take over a mobile grid area (after
+  `.voicebank-fader-row`) — mind both in P5.
+- **Two traps the tests found**, worth knowing for any Mixer test:
+  `_assignToSlot` makes that slot the active one, so after seeding several
+  the **last** one is the record target; and `seedPattern()` pushes a
+  **second** track for a slot the bank already made one for, which the
+  Tracker then finds first (empty, so entry is refused). Place the clip on
+  the bank's own track instead.
+- **Tests:** `voicebank-record-light` (10, the display: states, survival
+  across re-renders, blink timing), `toolbar-record-light` (8, the driving:
+  arm, follow, disarm, step note, Tracker entry, and a key played with
+  nothing armed staying dark); e2e `meters` +2. Visual baseline `mixer-tab`
+  refreshed again.
 
 **Engine facts the phases rest on** (traced 2026-11-19; none of this is
 guesswork — line numbers are from the read, not from memory):

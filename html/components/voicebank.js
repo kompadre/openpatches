@@ -62,6 +62,15 @@ export function createVoiceBank(opts) {
     let meterBars = new Array(MAX_SLOTS).fill(null);
     const clipped = new Array(MAX_SLOTS).fill(false);
 
+    // The record indicator: which strip is receiving what you play, and
+    // whether a take or a step record is armed to keep it. Semi-lit means
+    // armed and listening; a blink means a note just landed here. Like the
+    // clip light, the state is kept out here so a re-render cannot lose it.
+    let recordArmed = false;
+    let recordTarget = null;        // slot index, or null
+    let recordDots = new Array(MAX_SLOTS).fill(null);
+    const recordHitTimers = new Array(MAX_SLOTS).fill(null);
+
     function notifySnapshot() {
         if (onSnapshot) onSnapshot(entries);
     }
@@ -146,6 +155,56 @@ export function createVoiceBank(opts) {
         { onFrame: onMeterFrame, onIdle: onMetersIdle }, { subscribe: subscribeMeters });
     container._stopMeters = stopMeters;
 
+    // --- The record indicator ---
+    //
+    // Two states, both pushed in by the toolbar, which is what knows about
+    // recording: **armed** (semi-lit) is "play something and it lands here",
+    // and a **blink** is "a note just did". The target is the voice the roll
+    // is editing — the one a key sounds on and a take writes into — so the
+    // light answers "where does what I play go?" without the user having to
+    // read it off three other places.
+    const RECORD_HIT_MS = 260;      // the blink; matches the CSS animation
+
+    function paintRecord() {
+        for (let i = 0; i < MAX_SLOTS; i++) {
+            const dot = recordDots[i];
+            if (!dot) continue;
+            const on = recordArmed && recordTarget === i;
+            dot.classList.toggle('armed', on);
+            dot.title = on
+                ? 'Armed — what you play is recorded into this voice'
+                : 'Lights while this voice is recording what you play';
+        }
+    }
+
+    /** The toolbar's view of recording: `{armed, slot}`. */
+    container._setRecordState = ({ armed = false, slot = null } = {}) => {
+        const next = armed ? slot : null;
+        if (recordArmed === !!armed && recordTarget === next) return;
+        recordArmed = !!armed;
+        recordTarget = next;
+        paintRecord();
+    };
+
+    /** A note has just been recorded on `slot`: blink it. */
+    container._pulseRecord = (slot) => {
+        const dot = recordDots[slot];
+        if (!dot) return;
+        if (recordHitTimers[slot]) clearTimeout(recordHitTimers[slot]);
+        // Restarting the animation needs the class gone for a frame; reading
+        // a layout property is the usual way to force that, and costs
+        // nothing in the stub, which has no animations to restart.
+        dot.classList.remove('hit');
+        void dot.offsetWidth;
+        dot.classList.add('hit');
+        recordHitTimers[slot] = setTimeout(() => {
+            recordHitTimers[slot] = null;
+            if (recordDots[slot] === dot) dot.classList.remove('hit');
+        }, RECORD_HIT_MS);
+    };
+
+    container._recordState = () => ({ armed: recordArmed, slot: recordTarget });
+
     function fireSelect() {
         const active = entries.find(e => e && e.id === activeId);
         if (onSelect && active) {
@@ -222,6 +281,7 @@ export function createVoiceBank(opts) {
         hideFxTooltip();
         list.innerHTML = '';
         meterBars = new Array(MAX_SLOTS).fill(null);
+        recordDots = new Array(MAX_SLOTS).fill(null);
         for (let i = 0; i < MAX_SLOTS; i++) {
             const entry = entries[i];
             const item = document.createElement('div');
@@ -233,12 +293,29 @@ export function createVoiceBank(opts) {
             item.dataset.vbIdx = i;
             if (entry) markPresence(item, presenceOn({ trackId: entry.id }));
 
-            // Slot number — doubles as the color chip
+            // The strip's head: the record indicator and the slot number,
+            // which doubles as the colour chip. They share a row so the dot
+            // needs no absolute corner of its own — and on a phone the head
+            // is the grid cell the number used to be.
+            const head = document.createElement('div');
+            head.className = 'voicebank-head';
+
+            // Only where there is a voice: an empty slot has nothing to
+            // record into, and a row of dark dots down the empty half of the
+            // Mixer is noise.
+            if (entry) {
+                const recordDot = document.createElement('span');
+                recordDot.className = 'voicebank-record';
+                head.appendChild(recordDot);
+                recordDots[i] = recordDot;
+            }
+
             const slotNum = document.createElement('span');
             slotNum.className = 'voicebank-slot-num';
             slotNum.textContent = (i + 1);
             if (entry) slotNum.style.background = entry.color;
-            item.appendChild(slotNum);
+            head.appendChild(slotNum);
+            item.appendChild(head);
 
             if (entry) {
                 const nameEl = document.createElement('span');
@@ -443,6 +520,8 @@ export function createVoiceBank(opts) {
 
             list.appendChild(item);
         }
+        // The strips are new; the record light's state is not (see below).
+        paintRecord();
     }
 
     function makeEntry(idx, name, voiceCopy, patchId, key, volume) {
