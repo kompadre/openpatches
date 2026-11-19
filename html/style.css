@@ -5220,11 +5220,19 @@ footer {
     }
     .dock-panel-pianoroll .kb-controls,
     .dock-panel-pianoroll .kb-toggle,
-    .dock-panel-pianoroll .keyboard-wrapper {
+    .dock-panel-pianoroll .keyboard-wrapper,
+    .dock-panel-tracker .kb-toggle,
+    .dock-panel-tracker .keyboard-wrapper {
         width: 100%;
         margin-top: 0;
     }
-    .dock-panel-pianoroll .keyboard {
+    /* The Tracker panel hosts the keyboard too (toolbar.js moves it in
+       when the tab shows). The strip keeps its height; the grid
+       (.tracker-container, height:100%, min-height:0) gives way above it. */
+    .dock-panel-tracker .kb-toggle,
+    .dock-panel-tracker .keyboard-wrapper { flex-shrink: 0; }
+    .dock-panel-pianoroll .keyboard,
+    .dock-panel-tracker .keyboard {
         flex-shrink: 0;
         display: flex !important;
         width: 100% !important;

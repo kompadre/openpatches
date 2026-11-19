@@ -9,8 +9,10 @@ Project backlog. Parent tasks with nested subtasks; `[ ]` pending, `[x]` done,
 
 Phases 1–3 (model, view, editing) are done (CHANGELOG 2026-11-07; SESSION.md
 has what must not break).
-- [ ] **Phase 4 — Mobile** (later): tap-to-cursor and an entry pad. Phones
-  open on Patches until then; desktop opens on the Tracker.
+- [ ] **Phase 4 — Mobile** (later): tap-to-cursor. Phones open on Patches
+  until then; desktop opens on the Tracker.
+  - [x] The on-screen keyboard follows the tab, so a played key enters at the
+    cursor on a phone too (CHANGELOG 2026-11-19) — the entry pad, for now.
 
 ### Collaborative editing (agreed 2026-11-10)
 

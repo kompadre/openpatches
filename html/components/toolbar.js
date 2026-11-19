@@ -232,11 +232,14 @@ export function createToolbar(opts) {
     }
 
     let trackerRef = null;      // created below, once the section editor exists
+    let placeKeyboard = null;   // mobile: set below, once the keys are built
     function activateTab(tab, panel) {
         mainTabs.forEach(t => t.classList.remove('active'));
         mainPanels.forEach(p => p.classList.remove('active'));
         tab.classList.add('active');
         panel.classList.add('active');
+        // Mobile: the keyboard strip follows the Pattern / Tracker panels.
+        if (placeKeyboard) placeKeyboard(panel);
         // A hidden canvas measures zero, so the tracker draws on arrival —
         // and tells the Section pane whether its viewport is on screen.
         if (trackerRef) trackerRef.setShown(panel === trackerPanel);
@@ -1323,10 +1326,27 @@ export function createToolbar(opts) {
         setKeyboardCollapsed(!kbWrapper.classList.contains('collapsed'));
     });
 
-    const kbHome = kbDock || pianorollPanel;
-    kbHome.appendChild(kbToggle);
     kbWrapper.appendChild(kb);
-    kbHome.appendChild(kbWrapper);
+    if (kbDock) {
+        kbDock.appendChild(kbToggle);
+        kbDock.appendChild(kbWrapper);
+    } else {
+        // Mobile has no strip of its own: the toggle and the keys move into
+        // whichever of the Pattern and Tracker panels is on screen (the
+        // Tracker takes played keys as entries, see enterIntoTracker), and
+        // stay put — hidden with it — when another tab shows. A panel of
+        // its own would cost every tab the height; a copy would need two
+        // sets of key elements to light up.
+        placeKeyboard = (panel) => {
+            if (panel !== pianorollPanel && panel !== trackerPanel) return;
+            if (kbToggle.parentNode === panel) return;
+            panel.appendChild(kbToggle);
+            panel.appendChild(kbWrapper);
+            // Black keys are placed from measured widths — measure in place.
+            requestAnimationFrame(positionBlackKeys);
+        };
+        placeKeyboard(trackerPanel.classList.contains('active') ? trackerPanel : pianorollPanel);
+    }
 
     // Octave selector (mobile)
     let octaveBtns = [];

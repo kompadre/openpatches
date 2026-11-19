@@ -2,6 +2,16 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-11-19: Mobile — the on-screen keyboard follows the tab
+
+On a phone the keyboard was built inside the Pattern panel alone, so the Tracker tab had no keys: a phone could not enter a note there at all, though `enterIntoTracker` has taken on-screen keys since 2026-11-07. Desktop was never affected — it has the `dock-keyboard` strip under every main panel.
+
+Now the mobile layout **moves** the strip. `placeKeyboard(panel)` (toolbar.js, defined only when there is no `kbDock`) is called from `activateTab` and appends `kbToggle` + `kbWrapper` to the Pattern or Tracker panel as that tab shows, then re-measures the black keys on the next frame — their left offsets come from measured widths, which are zero while hidden. It is **one set of key elements**, not a copy: two would need two sets to light up under `updateHighlights`, and a panel of its own would cost every tab the height. Any other tab leaves the keyboard where it was, hidden with its panel. The octave row and the collapsed state travel with the wrapper, so folding the keyboard away holds across tabs.
+
+CSS: the mobile `.dock-panel-pianoroll` rules for `.kb-toggle` / `.keyboard-wrapper` / `.keyboard` now also match `.dock-panel-tracker`, with `flex-shrink: 0` on the strip so the grid (`.tracker-container`, `height: 100%`, `min-height: 0`) gives way above it rather than the keys being squeezed.
+
+Files: `html/components/toolbar.js`, `html/style.css`. Tests: e2e `mobile` +1 ("the keyboard shows under the Tracker and a key enters a note": the strip is visible under the grid with full-height white keys, a tapped C2 lands in the pattern, and the Pattern tab takes the same single `.keyboard` back). 1492 unit green; e2e `mobile` (8) and `tracker` / `pianoroll` / `layout` / `visual` (58) green. The full e2e suite was not run — the user accepted the task and asked to skip the acceptance run.
+
 ## 2026-11-19: Tracker — the final rest, shown and edited; the lone knob
 
 **Shown.** `expandTrack` returns `rests: [{clip, startCol, endCol, final}]` (final = the track's last clip, where it loops). Each rest is a dashed outline over its track and margin; the final one carries the loop handle — Font Awesome's arrows-rotate drawn on the canvas (`\uf021`, the font loaded once via `document.fonts.load`, `↻` until then) — on its last row, with a tooltip.

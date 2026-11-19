@@ -235,6 +235,44 @@ test('the tracker fills the dock and every track can be scrolled to', async ({ p
     expect(m.reachable).toBeGreaterThanOrEqual(m.innerW - 1, 'track 8 is reachable');
 });
 
+// The keyboard used to live in the Pattern panel alone, so the Tracker had
+// no way to enter a note on a phone. It now moves with the tab.
+test('the keyboard shows under the Tracker and a key enters a note', async ({ page }) => {
+    await openMobile(page);
+    await seedSection(page);
+    await page.locator('.dock-tab-tracker').tap();
+    await expect(page.locator('.tracker-container')).toBeVisible();
+
+    const kb = page.locator('.dock-panel-tracker .keyboard-wrapper');
+    await expect(kb).toBeVisible();
+    await expect(page.locator('.dock-panel-tracker .kb-toggle')).toBeVisible();
+    const m = await page.evaluate(() => {
+        const panel = document.querySelector('.dock-panel-tracker').getBoundingClientRect();
+        const grid = document.querySelector('.tracker-container').getBoundingClientRect();
+        const keys = document.querySelector('.dock-panel-tracker .keyboard').getBoundingClientRect();
+        const white = document.querySelector('.dock-panel-tracker .key.white').getBoundingClientRect();
+        return {
+            gridBottom: grid.bottom, keysTop: keys.top, keysBottom: keys.bottom,
+            panelBottom: panel.bottom, keysH: keys.height, whiteH: white.height,
+        };
+    });
+    expect(m.gridBottom).toBeLessThanOrEqual(m.keysTop + 1, 'the grid gives way to the keys');
+    expect(m.keysBottom).toBeLessThanOrEqual(m.panelBottom + 1, 'the keys are on screen');
+    expect(m.keysH).toBeGreaterThan(40);
+    expect(m.whiteH).toBeGreaterThan(40, 'the white keys have their height here too');
+
+    // The cursor starts at the clip's first row: a tapped key is an entry.
+    await page.locator('.dock-panel-tracker .key.white').first().tap();
+    const notes = await page.evaluate(() =>
+        Object.values(window.__opDock._session.get().patterns)[0].notes.map((n) => n.midi));
+    expect(notes).toEqual([36]);                                  // C2: the octave row opens on 2
+
+    // Back on the Pattern tab the keyboard is there instead — one set of keys.
+    await page.locator('.dock-tab-pianoroll').tap();
+    await expect(page.locator('.dock-panel-pianoroll .keyboard-wrapper')).toBeVisible();
+    expect(await page.locator('.keyboard').count()).toBe(1);
+});
+
 test('the Mixer is rows filling the panel, and the fader drags sideways', async ({ page }) => {
     await openMobile(page);
     await page.evaluate(() => window.__opDock._voiceBank._assignToSlot(0,
