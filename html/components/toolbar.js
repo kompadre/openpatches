@@ -924,6 +924,11 @@ export function createToolbar(opts) {
         return m;
     }
 
+    // Controller keys that went into the Tracker and are still down. A
+    // note-on while any is held is part of a chord: the Tracker puts it on
+    // the same row, in the next lane. Emptied as the keys come up.
+    const trackerHeld = new Set();
+
     function noteOn(midi, velocity = 100, when = now()) {
         // A controller can re-send note-on for a key it never released.
         if (heldNotes.has(midi)) noteOff(midi, when);
@@ -965,6 +970,7 @@ export function createToolbar(opts) {
     }
 
     function noteOff(midi, when = now()) {
+        trackerHeld.delete(midi);
         // Not held — nothing to do. This is the guard that stops a mouse
         // sweeping across the keyboard (mouseleave fires on every key it
         // crosses) from firing note-offs that cut sequencer notes on the
@@ -1002,6 +1008,19 @@ export function createToolbar(opts) {
 
     // --- External MIDI input ---
 
+    /**
+     * With the Tracker on screen a played key is also an entry — into its
+     * selection, or the cursor's cell — from the on-screen keyboard and a
+     * MIDI controller alike. Not while recording: Rec writes into the
+     * Pattern editor. The note is already heard (noteOn), so no audition.
+     * `how` is the controller's: `{vel, chord}` (see `trackerHeld`).
+     */
+    function enterIntoTracker(midi, how) {
+        if (recording || stepping || !trackerRef || !trackerPanel.classList.contains('active')) return false;
+        return trackerRef.enterKey(midi, how);
+    }
+
+
     function handleMidiMessage(e) {
         const data = e.data;
         if (!data || data.length < 2) return;
@@ -1018,7 +1037,10 @@ export function createToolbar(opts) {
 
         if (type === 0x90 && data[2] > 0) {
             flashMidiActivity();
-            noteOn(foldIntoRange(data[1]), data[2], when);
+            const midi = foldIntoRange(data[1]);
+            noteOn(midi, data[2], when);
+            // From a controller the Tracker keeps the velocity and the chord.
+            if (enterIntoTracker(midi, { vel: data[2], chord: trackerHeld.size > 0 })) trackerHeld.add(midi);
         } else if (type === 0x80 || (type === 0x90 && data[2] === 0)) {
             // Note-on with velocity 0 is a note-off — most controllers use
             // this form so they can stay in running status.
@@ -1244,13 +1266,9 @@ export function createToolbar(opts) {
                 if (e.type === 'mousedown' && e.button !== 0) return;
                 e.preventDefault();
                 noteOn(n.midi);
-                // With the Tracker on screen the key is also an entry: into
-                // its selection, or the cursor's cell. Not while recording —
-                // Rec writes into the Pattern editor. (preventDefault above
-                // keeps the grid's focus, so typing carries on after.)
-                if (!recording && !stepping && trackerRef && trackerPanel.classList.contains('active')) {
-                    trackerRef.enterKey(n.midi);
-                }
+                // (preventDefault above keeps the grid's focus, so typing
+                // carries on after.)
+                enterIntoTracker(n.midi);
             }
 
             // noteOff ignores keys that are not held, so mouseleave is safe to

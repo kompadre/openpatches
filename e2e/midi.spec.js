@@ -227,4 +227,44 @@ test.describe('MIDI panel', () => {
         await sendNote([0x80, 60, 0]);             // note off
         await expect(key).not.toHaveClass(/pressed/);
     });
+
+    test('notes from the input device go into the Tracker at the cursor — chords on one row, velocities kept', async ({ page }) => {
+        await openMidiPanel(page);
+        await enableMidi(page);
+        await portSelect(page, 'Input').selectOption('in0');
+        await page.locator('.modal-close:visible').click();
+
+        const patternId = await page.evaluate(async () => {
+            const M = await import('/html/components/project-model.js');
+            const pattern = window.__opProject.createPattern({ name: 'Riff', notes: [] }, 'e2e');
+            window.__opProject.update((project, section) => {
+                const track = M.createTrack({ name: 'Keys', slot: 0 });
+                project.tracks.push(track);
+                M.addClip(project, section, { trackId: track.id, patternId: pattern.id, startCol: 0 });
+            }, 'e2e');
+            return pattern.id;
+        });
+        await page.locator('.dock-tab-tracker').click();
+        await expect(page.locator('.tracker-head-name')).toHaveText('1 Keys');
+
+        const sendNote = (bytes) => page.evaluate((data) => {
+            const port = window.__midiFake.inputs[0];
+            port.onmidimessage({ data: Uint8Array.from(data), timeStamp: performance.now() });
+        }, bytes);
+        for (const midi of [60, 64]) {
+            await sendNote([0x90, midi, 100]);
+            await sendNote([0x80, midi, 0]);
+        }
+        // A chord, held together, with its own velocities: one row, two lanes.
+        await sendNote([0x90, 67, 40]);
+        await sendNote([0x90, 71, 110]);
+        await sendNote([0x80, 67, 0]);
+        await sendNote([0x80, 71, 0]);
+        await page.evaluate(() => window.__opDock._tracker.flush());
+        const notes = await page.evaluate((id) =>
+            window.__opProject.getPattern(id).notes.map((n) => [n.midi, n.start, n.vel ?? 100])
+                .sort((a, b) => a[1] - b[1] || a[0] - b[0]), patternId);
+        expect(notes).toEqual([[60, 0, 100], [64, 1, 100], [67, 2, 40], [71, 2, 110]]);
+        expect(await page.evaluate(() => window.__opDock._tracker.getCursor().col)).toBe(3);
+    });
 });

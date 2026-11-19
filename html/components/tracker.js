@@ -18,8 +18,11 @@
 //   arrows, PgUp/PgDn, Home/End, Tab / Shift-Tab           move
 //   Numpad + / −           octave
 // The cursor advances by the edit step after an entry. A note is heard on
-// its track's voice as it goes in. The on-screen keyboard enters too
-// (`enterKey`, called by the toolbar while this tab is on screen).
+// its track's voice as it goes in. The on-screen keyboard and a MIDI
+// controller enter too (`enterKey`, called by the toolbar's
+// `enterIntoTracker` while this tab is on screen and nothing records); a
+// controller's notes keep their velocity, and keys held together go in as
+// a chord — one row, a lane a note, the cursor stepping once.
 //
 // **Velocity column, per lane** (expanded tracks): each sub-lane is a note
 // cell plus a velocity cell. On the velocity cell, digits roll the note's
@@ -93,7 +96,7 @@
 import {
     expandTrack, compactCells, noteName, locate, MAX_LANES,
     putNote, putOff, clearCell, relane, findDuplicates, mergeDuplicates, growBlocker, measuresFor, moveNote,
-    clearRange, fillRange, moveBlock, copyBlock, pasteBlock, blockNotes, removeNotes, setVelocity,
+    clearRange, fillRange, moveBlock, copyBlock, pasteBlock, blockNotes, removeNotes, setVelocity, playedVelocity,
 } from './tracker-model.js';
 import {
     COLS_PER_MEASURE, updateClip, clipRepeats, sectionLength, addClip, patternCols,
@@ -1121,11 +1124,11 @@ export function createTracker(opts) {
      * the track's other lanes would be redundant (user, 2026-11-09) — and
      * the other lanes are left as they are. OFF and clear take every lane.
      */
-    function applyToSelection(st, midi) {
+    function applyToSelection(st, midi, vel) {
         const last = typeof midi === 'number' ? st.l0 : st.l1;
         for (let lane = st.l0; lane <= last; lane++) {
             if (midi === 'clear') clearRange(st.pattern, st.p0, st.p1, lane);
-            else fillRange(st.pattern, st.p0, st.p1, lane, midi, step);
+            else fillRange(st.pattern, st.p0, st.p1, lane, midi, step, vel);
         }
         edited(st.pattern);
     }
@@ -1139,33 +1142,70 @@ export function createTracker(opts) {
      * (then the cursor advances). `audition: false` when the caller has
      * already sounded it — the on-screen keyboard.
      */
-    function enterMidi(midi, { audition = true } = {}) {
+    function enterMidi(midi, { audition = true, vel } = {}) {
         const st = selTarget();
         if (st) {
-            applyToSelection(st, midi);
+            applyToSelection(st, midi, vel);
             if (audition && opts.playNote) opts.playNote(midi, st.track.slot);
+            chord = { st, pattern: st.pattern, lanes: [st.l0] };
             return;
         }
         const at = target();
         if (!at) return;
         putNote(at.pattern, at.patternCol, at.lane, midi);
+        if (vel !== undefined) setVelocity(at.pattern, at.patternCol, at.lane, playedVelocity(vel));
         if (audition && opts.playNote) opts.playNote(midi, at.track.slot);
+        chord = { pattern: at.pattern, patternCol: at.patternCol, lanes: [at.lane] };
         edited(at.pattern);
         moveRow(step);
     }
 
+    // The chord being played in from a MIDI keyboard: where its first note
+    // went (the cell, or the selection) and the lanes taken so far. Later
+    // notes of it share that row, one lane each, and the cursor does not
+    // move again — it advanced once, for the whole chord.
+    let chord = null;
+
+    /** A further note of the chord: the next free lane on the chord's row — after the first note's lane, then before it. */
+    function enterChordNote(midi, vel) {
+        const free = [];
+        const first = chord.lanes[0];
+        for (let l = first + 1; l < MAX_LANES; l++) free.push(l);
+        for (let l = 0; l < first; l++) free.push(l);
+        const lane = free.find(l => !chord.lanes.includes(l));
+        if (lane == null) { say(`A chord of more than ${MAX_LANES} notes: the rest are heard, not entered`); return; }
+        chord.lanes.push(lane);
+        if (chord.st) {
+            const st = chord.st;
+            fillRange(st.pattern, st.p0, st.p1, lane, midi, step, vel);
+        } else {
+            putNote(chord.pattern, chord.patternCol, lane, midi);
+            if (vel !== undefined) setVelocity(chord.pattern, chord.patternCol, lane, playedVelocity(vel));
+        }
+        edited(chord.pattern);
+    }
+
     /**
-     * The on-screen keyboard, while the tab is on screen: the key goes into
-     * the selection or the cursor's cell. Quietly false (the key is just
-     * heard) when neither is in a pattern — no nagging on every key.
+     * The on-screen keyboard or a MIDI controller, while the tab is on
+     * screen: the key goes into the selection or the cursor's cell. Quietly
+     * false (the key is just heard) when neither is in a pattern — no
+     * nagging on every key. From a controller, `vel` is stored on the note
+     * (100, the default, as none), and `chord` — another of its keys still
+     * held from an entry — puts the note on that entry's row, in the next
+     * lane, instead of at the cursor.
      */
-    function enterKey(midi) {
+    function enterKey(midi, { vel, chord: inChord = false } = {}) {
         if (!shown) return false;
+        if (inChord && chord && session.getPattern(chord.pattern.id)) {
+            enterChordNote(midi, vel);
+            return true;
+        }
+        chord = null;
         if (!selTarget()) {
             const t = bySlot(cursor.slot);
             if (!t || !locate(session.get(), session.getSection(), t.track, cursor.col)) return false;
         }
-        enterMidi(midi, { audition: false });
+        enterMidi(midi, { audition: false, vel });
         return true;
     }
 

@@ -2,6 +2,12 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-11-19: MIDI input enters the Tracker
+
+A controller's note-on goes into the Tracker as an on-screen key does — toolbar `enterIntoTracker(midi, how)`, shared by the key's `handleStart` and `handleMidiMessage`, calls `trackerRef.enterKey(midi, how)` while the Tracker tab is active and no take or step record runs; the pitch entered is the folded one (`foldIntoRange`), what is heard. From a **controller only** (user: the on-screen keys stay one plain note a row): **velocity** is stored on the note (`playedVelocity`: 1–127, 100/none → no `vel`), at the cursor and in a selection fill; **chords** — a note-on while other entered controller keys are still down (`trackerHeld`) takes the next free lane on the first note's row (or across the selection's Step rows), the cursor stepped once; past `MAX_LANES` (4) heard, not entered, with a status message. The commit re-derives sub-lanes by pitch.
+
+Files: `html/components/toolbar.js`, `tracker.js`, `tracker-model.js`. Tests: `toolbar-record-keyboard` +6, `tracker-view` +1, e2e `midi` +1. Full suite run after acceptance: 1470 unit, 159 e2e green.
+
 ## 2026-11-18: Track speed replaces the clock divider; Tracker reload fix and + to grow a pattern; goldens no longer rewritten by the test run
 
 **Track speed** (user: "nobody gets the clock divider"). The Tracker head's button reads **1× ½× ⅓× ¼× ⅙× ⅛× ¹⁄₁₆×** (click slower, Shift+click back) and the **Player** applies it: a head holds each row for that many ticks (`phase`) before it steps, so the track's own line moves that much slower, the **whole clip plays** (the divider only ever reached the start of its pattern inside the clip span), its notes last that much longer, a command on its row acts once the row is done, and the vote counts a slow head as on its last row only on that row's last tick — **a Section waits for its slowest track** (confirmed with the user on the "Poison" piece, whose sections stretch to 24–32 s; the piece's bar count is nominal). Sequences now speak rows only — `eventsAt` and `locate` unscaled — and expose a live `ticksPerRow(trackId)`. The Player's outer `col()` **wraps at the scope's range**, so a stretched Section goes round under the slow head instead of running into the next piece part. A take on a slow track is sized in its rows (`mapRecordColumn` returns `ticksPerRow`). Stored as before in `track.divider` (now 1–16, `MAX_DIVIDER`), so saved projects and the collab atom are unchanged; collab names it "speed".

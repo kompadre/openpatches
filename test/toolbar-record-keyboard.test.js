@@ -223,3 +223,106 @@ describe('a take carries MIDI velocity', () => {
         assert.equal('vel' in plain, false, 'the default is not stored');
     });
 });
+
+describe('MIDI input enters the Tracker, like the on-screen keyboard', () => {
+    async function withTracker() {
+        const stub = installMidiStub();
+        const built = build();
+        const { seedPattern } = await import('./project-fixture.js');
+        const session = built.dock._session;
+        const { pattern } = seedPattern(session, { slot: 0, notes: [] });
+        await midi.requestMidi();
+        midi.setSelectedInput('in0');
+        built.dock.querySelector('.dock-tab-tracker').dispatch('click');
+        const input = stub.inputs[0];
+        const play = async (note) => {
+            input.receive([0x90, note, 90]); await flush();
+            input.receive([0x80, note, 0]); await flush();
+        };
+        const notes = () => session.getPattern(pattern.id).notes.map(n => [n.midi, n.start]);
+        const on = async (note, vel = 100) => { input.receive([0x90, note, vel]); await flush(); };
+        const off = async (note) => { input.receive([0x80, note, 0]); await flush(); };
+        // [midi, row, lane, vel] — lane 0 and the default velocity as stored: absent.
+        const cells = () => session.getPattern(pattern.id).notes
+            .map(n => [n.midi, n.start, n.lane || 0, n.vel == null ? 100 : n.vel, 'vel' in n])
+            .sort((x, y) => x[1] - y[1] || x[2] - y[2]);
+        return { ...built, session, pattern, play, notes, on, off, cells };
+    }
+
+    test('a note played on the controller goes in at the cursor, which moves on by the step', async () => {
+        const { play, notes, dock } = await withTracker();
+        await play(64);
+        await play(67);
+        dock._tracker.flush();
+        assert.deepEqual(notes(), [[64, 0], [67, 1]], 'row 0, then the next row');
+    });
+
+    test('the same rules as the on-screen key: nothing entered off the Tracker tab, or while recording', async () => {
+        const { play, dock, recDesktop } = await withTracker();
+        const entered = [];
+        const real = dock._tracker.enterKey;
+        dock._tracker.enterKey = (m) => { entered.push(m); return real(m); };
+        dock.querySelector('.dock-tab-pianoroll').dispatch('click');
+        await play(64);
+        assert.deepEqual(entered, [], 'not from the Pattern tab');
+        dock.querySelector('.dock-tab-tracker').dispatch('click');
+        recDesktop.dispatch('click');
+        await play(65);
+        recDesktop.dispatch('click');
+        assert.deepEqual(entered, [], 'not while recording: the take writes into the Pattern editor');
+        await play(67);
+        assert.deepEqual(entered, [67], 'and on the Tracker, stopped, it does');
+        assert.equal(dock._tracker.getCursor().col, 1, 'the cursor moved on');
+    });
+
+    test('a controller keeps its velocity; 100, the default, is not stored', async () => {
+        const { on, off, cells, dock } = await withTracker();
+        await on(64, 42); await off(64);
+        await on(65, 100); await off(65);
+        dock._tracker.flush();
+        assert.deepEqual(cells(), [[64, 0, 0, 42, true], [65, 1, 0, 100, false]]);
+    });
+
+    test('a chord goes onto one row, a lane a note, each with its velocity; the cursor moves on once', async () => {
+        const { on, off, cells, dock } = await withTracker();
+        await on(60, 90); await on(64, 70); await on(67, 50);
+        assert.equal(dock._tracker.getCursor().col, 1, 'one step for the whole chord');
+        await off(64);
+        await on(65, 80);                        // 60 and 67 still down: still the chord
+        await off(60); await off(67); await off(65);
+        await on(72, 100); await off(72);        // all keys up: a new entry, at the cursor
+        // Before the commit: the lanes as entered, after the first note's.
+        assert.deepEqual(cells().map(c => [c[0], c[1], c[2]]),
+            [[60, 0, 0], [64, 0, 1], [67, 0, 2], [65, 0, 3], [72, 1, 0]]);
+        dock._tracker.flush();
+        // The commit re-derives the sub-lanes (by pitch); the row and each
+        // note's velocity are what the chord keeps.
+        const row0 = cells().filter(c => c[1] === 0);
+        assert.deepEqual(row0.map(c => [c[0], c[3]]).sort((x, y) => x[0] - y[0]),
+            [[60, 90], [64, 70], [65, 80], [67, 50]]);
+        assert.equal(new Set(row0.map(c => c[2])).size, 4, 'four lanes');
+        assert.deepEqual(cells().filter(c => c[1] === 1), [[72, 1, 0, 100, false]]);
+        assert.equal(dock._tracker.getCursor().col, 2);
+    });
+
+    test('a chord wider than the lanes: the rest is heard, not entered, and the status says so', async () => {
+        const { on, cells, dock } = await withTracker();
+        for (const m of [60, 62, 64, 65, 67]) await on(m);
+        assert.match(dock.querySelector('.tracker-status').textContent, /more than 4 notes/);
+        dock._tracker.flush();
+        assert.deepEqual(cells().map(c => c[0]), [60, 62, 64, 65]);
+    });
+
+    test('the on-screen keyboard stays as it was: no velocity, one note a row', async () => {
+        const { cells, dock } = await withTracker();
+        const keys = dock.querySelectorAll('.key');
+        const ev = { button: 0, preventDefault() {} };
+        const at = (title) => keys.find(k => k.title === title);
+        at('C4').dispatch('mousedown', ev);
+        at('E4').dispatch('mousedown', ev);      // C4 still down: not a chord from the screen
+        at('C4').dispatch('mouseup', ev);
+        at('E4').dispatch('mouseup', ev);
+        dock._tracker.flush();
+        assert.deepEqual(cells(), [[60, 0, 0, 100, false], [64, 1, 0, 100, false]]);
+    });
+});

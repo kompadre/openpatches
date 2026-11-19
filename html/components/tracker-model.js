@@ -471,15 +471,28 @@ export function clearRange(pattern, col0, col1, lane) {
  * Fill `col0`..`col1` of a lane, every `step` columns from `col0`: the
  * range is emptied first, then `midi` goes in at col0, col0+step, … — so
  * each note sustains through the empty cells to the next one, as typed.
- * `midi` null fills with OFF instead (which silences the range).
+ * `midi` null fills with OFF instead (which silences the range). `vel`,
+ * when given (a played velocity — see `playedVelocity`), goes on every note.
  */
-export function fillRange(pattern, col0, col1, lane, midi, step) {
+export function fillRange(pattern, col0, col1, lane, midi, step, vel) {
     const by = Math.max(1, step | 0);
     clearRange(pattern, col0, col1, lane);
     for (let c = col0; c <= col1; c += by) {
         if (midi == null) putOff(pattern, c, lane);
         else putNote(pattern, c, lane, midi);
+        if (midi != null && vel !== undefined) setVelocity(pattern, c, lane, playedVelocity(vel));
     }
+}
+
+/**
+ * A played velocity as a note stores it: 1–127, and the default (100, or
+ * none given) as `null` — which `setVelocity` turns into no `vel` at all,
+ * so a plain note stores exactly what it did.
+ */
+export function playedVelocity(vel) {
+    const v = Math.round(Number(vel));
+    if (vel == null || !Number.isFinite(v) || v === 100) return null;
+    return Math.max(1, Math.min(127, v));
 }
 
 /**

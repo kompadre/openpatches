@@ -664,6 +664,22 @@ describe('tracker selection', () => {
         assert.deepEqual(played, [], 'the keyboard already sounded it');
     });
 
+    test('a chord from a controller fills the selection a lane a note, each with its velocity', () => {
+        const { pattern } = seedPattern(session, { notes: [] });
+        const h = build();
+        setStep(h.q, 2);
+        const x = h.head(0).x + 4;
+        dragSel(h, x, 0, x, 3);
+        assert.equal(h.tracker.enterKey(48, { vel: 64 }), true);
+        assert.equal(h.tracker.enterKey(55, { vel: 100, chord: true }), true);
+        h.tracker.flush();
+        const notes = session.getPattern(pattern.id).notes
+            .map(n => [n.midi, n.start, n.vel == null ? 100 : n.vel]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+        assert.deepEqual(notes, [[48, 0, 64], [55, 0, 100], [48, 2, 64], [55, 2, 100]],
+            'every Step row of the selection, both notes, their velocities');
+        assert.equal(new Set(session.getPattern(pattern.id).notes.filter(n => n.start === 0).map(n => n.lane || 0)).size, 2);
+    });
+
     test('enterKey without a selection writes at the cursor and steps on; outside a pattern it declines quietly', () => {
         const { pattern } = seedPattern(session, { notes: [] });
         const h = build();
