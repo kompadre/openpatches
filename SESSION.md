@@ -6,305 +6,58 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Mixer metering + per-channel scope — ACTIVE, phases agreed 2026-11-19, none started
+### Projects on the Patches tab, auditioned as modules — PHASES PROPOSED 2026-11-20, awaiting agreement
 
-Moved here from TODO.md on activation. Level, clip and record indicators per
-Mixer strip, a master meter, and a per-channel oscilloscope.
+New task (not from TODO.md). See the other projects from the Patches tab,
+play one **together with the open project** without opening it, re-voice it,
+and bring it in — a melody or a drum beat used as a **module**.
 
-**The user's decisions (2026-11-19), in their words where it matters:**
+**The user's direction (2026-11-20):**
 
-1. **Record indicator** = "this is receiving input from MIDI / the virtual
-   keyboard". **Semi-lit** when recording is armed, **blinks at full
-   brightness** when an input has been recorded. It is an *indicator of where
-   input lands*, not a control that arms a strip.
-2. **No master strip** in the Mixer for now. The **master meter goes in the
-   global transport bar**.
-3. **The oscilloscope lives in the bottom pane, beside Edit** — its own item
-   there, and **not always on**.
-4. **Post-FX per channel.** "Rebuilding wasm costs nothing and pre-FX really
-   doesn't give the full picture." So P1 changes the C++ and rebuilds.
+1. A project on the canvas is a **module to be imported into the open
+   project**, e.g. a melody or a drum beat.
+2. It must be possible to **audition it together with the open project**.
+3. Open it from there (the ordinary project switch).
+4. Relations between projects: the patches they have in common.
+5. **All online features are parked** (public projects, related projects
+   from the internet) — see TODO.md.
+6. The confirmed **project-saving bug** belongs in this plan (details to be
+   recorded here once the user describes it — nothing in SESSION, TODO,
+   CHANGELOG or git history names it).
 
-**The agreed phases** (the split the user approved; P2 absorbed the master
-meter when decision 2 landed — say so if it should be a phase of its own):
+**Course correction on "a second SynthInstance mixed into the bridge":** not
+needed. One `SynthUnit` already has 16 channels, 16 voice slots and a shared
+32-note polyphony; the open project uses 0–7, the preview 15, and **8–14 are
+free**. A module plays on 8–14 in the same engine: one mix, one master meter,
+nothing to sum, nothing to build twice. The costs, to decide on rather than
+discover:
+- **Seven channels**, so a module of up to 7 tracks (a project may have 8).
+- **No effects on 8–14** today (`FX_CHANNELS` = 8). Widening the rack to 16
+  is a C++ change + rebuild with its own CPU cost; until then a module is
+  heard dry.
+- **Polyphony is shared** — a dense module steals voices from the project.
 
-- **P1 — the data path.** C++ + worklet + audio-manager, no UI. **DONE
-  2026-11-19** — what it left behind is below.
-- **P2 — Mixer meters:** per-strip level + clip, and the master meter in the
-  transport bar. **DONE 2026-11-19** — see below.
-- **P3 — the record indicator. DONE 2026-11-19** — see below.
-- **P4 — the oscilloscope** (bottom-pane item beside Edit). **DONE
-  2026-11-19** — see below.
-- **P5 — phones** for all of the above (a strip is a row there). **DONE
-  2026-11-19** — see below.
+**Proposed phases** (not agreed yet):
 
-**P1, as built** (the contract the rest of the phases consume):
-
-- **`read_channel_meters()`** (new export; `msfa_bridge.cpp`,
-  `SynthUnit::ReadChannelMeters`) → a pointer to **32 int32s: 16 peak
-  magnitudes, then 16 clip counts**, covering everything rendered since the
-  previous call, **which the call clears**. So a reader at any rate gets the
-  peak over its own frame, and nothing has to agree on a rate. Units are the
-  render loop's — **divide by `1 << 28` for 0..1** — and a peak **can exceed
-  1** (a channel louder than the master's headroom), so a meter must clamp.
-- **The per-channel capture is now post-effects.** `FxRack::ChannelOut(ch)`
-  (new) hands back what each channel put into the mix — its inserts plus the
-  ducker's gain — and `GetSamples` writes that over the dry save/diff capture
-  for channels 0..7 whenever the rack is active. **`get_channel_samples()`
-  inherits this**, so P4's scope gets post-FX waveforms for free. Where the
-  rack is off, the capture is the dry contribution, which is the same signal.
-  **Still not in it: the shared reverb return** (one tail for the whole mix)
-  and the global filter (after the rack, on the mix only).
-- **The audio is unchanged.** Verified by rendering 51 200 samples of real
-  notes through the old and new builds, FX off and FX on: **zero differing
-  samples**. The metering is purely additive — it reads the capture the
-  engine already filled and never touches `audiobuf`.
-- **The worklet** (`dx7-processor.js`) accepts `{type:'meters', on}`. While
-  on it posts, about **30 times a second**, `{type:'meters', peaks[16],
-  clips[16], master, masterClips}`: `peaks`/`clips` from the engine,
-  `master` measured on **what actually leaves `process()`** — post-FX,
-  post-filter, post-preview, exactly what is heard, with a clip counted at
-  `|s| >= 0.9999` (the engine hard-clips to int16). Switching on **discards
-  one read**, so a peak that piled up while nobody watched is not reported as
-  if it were now. **Known skew:** the per-channel numbers describe audio
-  rendered up to 4 blocks (~12 ms) ahead of the master's, because of the ring
-  buffer's lookahead. Too small to see; correcting it would mean a history of
-  peaks replayed in step with playback.
-- **`onMeters(cb)`** (`audio-manager.js`) returns an unsubscribe. The first
-  subscriber switches metering on, the last one off, so **a panel subscribes
-  while it is on screen and drops it when it goes** — that is how P2 and P4
-  should gate their cost. Subscribing before the engine exists is honoured at
-  init. The engine accumulates peaks whether or not anyone looks (~0.1 % of a
-  core); only the read and the postMessage are gated.
-- **Tests:** `wasm-meters` (9, the real wasm: per-channel separation,
-  read-and-clear, post-fader, post-FX, clip counting), `processor-meters`
-  (6 — the real processor class driven block by block in Node: the three
-  globals `AudioWorkletProcessor` / `registerProcessor` / `sampleRate` are
-  all it needs, which is worth knowing for any future worklet test),
-  `audio-manager-meters` (6, subscription bookkeeping); e2e `audio` +1, the
-  only place the real worklet, engine and MessagePort meet.
-
-**P2, as built:**
-
-- **`components/meters.js`** owns everything about showing a level, so the
-  strips and the transport bar cannot drift apart: `meterFraction(peak)` (the
-  scale), `createMeterBar({horizontal, label, onClipClear})` (the DOM, the
-  ballistics and the light), `watchMeters(el, {onFrame,onIdle}, {subscribe})`
-  (when to listen at all).
-- **The scale is dB, not amplitude** — `-60 dBFS` at the floor, `0 dBFS`
-  full. A linear bar leaves everything you actually mix in its bottom tenth.
-  Over-full reads as full; saying "louder than full" is the clip light's job.
-- **Ballistics:** instant attack, fall 1.7 bar-lengths/s, peak marker holds
-  1.1 s then falls at 0.7/s. Driven off the frame's own timestamp, so a
-  dropped frame costs accuracy, not speed. `reset()` on idle — a frozen bar
-  reads as sound that is not playing.
-- **The clip latch belongs to the owner, not the bar.** The Mixer rebuilds
-  every strip for any edit (`list.innerHTML = ''`), so the light would go out
-  on a volume drag. voicebank.js keeps `clipped[16]` across renders and
-  clears it on a click, on a new voice in the slot, and when the slot empties;
-  transport-bar.js keeps one for the master.
-- **Structural change:** the fader and its meter share a new
-  `.voicebank-fader-row`. **On a phone that row is the grid item** (`grid-area:
-  fader`), not `.voicebank-fader` — anything positioning the mobile strip must
-  know that. The fader keeps `flex: 0 0 26px` inside the row.
-- **Visibility.** `watchMeters` uses an IntersectionObserver so a folded-away
-  Mixer costs nothing (e2e pins it: the hidden strip stays at 0 while the
-  master climbs). **But the master meter is in the always-visible transport
-  bar, so on a desktop something is always subscribed** and the worklet never
-  actually stops. The gating still saves the Mixer's own work — and **P4's
-  scope must gate its own subscription** rather than assume metering is off.
-- **The master meter is hidden under 600 px** (`display: none`). It made the
-  phone's transport bar a row taller, which came out of the Section grid's
-  height and broke its swipe-scroll (e2e caught it). Giving it a home on a
-  phone is P5's.
-- **A seam for tests:** `createVoiceBank({subscribeMeters})` and
-  `createTransportBar({subscribeMeters})` default to the real engine when
-  absent, so a test can script frames without any audio.
-- **test/harness.js now models events properly** — they carry
-  `stopPropagation`/`preventDefault` and bubble up the parent chain, and a
-  caller-supplied no-op is wrapped rather than deferred to (the suite passes
-  its own stubs everywhere; deferring meant the stub silently did not model
-  the one thing handlers rely on). All 1544 unit tests pass with it. Without
-  this, "a click on the clip light does not also select the strip" could not
-  be tested at all.
-- **Visual baselines** `mixer-tab` and `pianoroll-tab` were regenerated with
-  `--update-snapshots=all`: the look did change, but by less than the spec's
-  2 % tolerance, so Playwright would not have rewritten them on its own.
-- **Tests:** `meters` (18: the scale, the ballistics, the latch, the
-  watcher), `voicebank-meters` (9: slot IS channel even with gaps, the latch
-  across re-renders, the click not reaching the strip), `transport-bar` +4;
-  e2e `meters` (4, with real audio: a strip follows its own channel, the
-  master follows, both clip lights latch and clear, a folded Mixer stops).
-
-**P3, as built** (the light answers "where does what I play go?"):
-
-- **Two states, as the user specified.** Semi-lit = a take or a step record
-  is armed, on the strip that will receive it. A blink (260 ms) = a note was
-  actually written there. Dark otherwise. The dot sits left of the slot
-  number; an **empty slot has no dot** — nothing to record into.
-- **The target is `recordSlot()`** — the roll's active voice, which is
-  already the one a key sounds on and a take writes into. Pushed to the
-  Mixer by `pushRecordTarget()` from exactly two places, which between them
-  cover every route: `syncRecordButtons()` (every arm and disarm, it was
-  already called at all four transitions) and the voice bank's own
-  `onSelect` (every change of active voice, however it was reached). So the
-  light follows the voice while armed.
-- **Only notes that were kept blink.** `addRecordedNote` and `addStepNote`
-  pulse *after* `pianorollRef.addNote` returns a note — a take note played
-  where no clip exists is heard and not written, and must not blink.
-- **Typing into the Tracker blinks too**, via the new
-  `trackerRef.entrySlot()` (the selected block's track, else the cursor's),
-  read *before* the entry since the entry steps the cursor. **There is no
-  armed state for it** — the Tracker always writes — so that is a blink with
-  nothing lit before it. Say so if it should be dropped; the user's brief
-  was about recording, and this is the same act of an input being recorded.
-- **Structural:** `.voicebank-head` wraps the dot and the slot number, and
-  **on a phone the head is the grid cell the number used to be**. That is the
-  second element to take over a mobile grid area (after
-  `.voicebank-fader-row`) — mind both in P5.
-- **Two traps the tests found**, worth knowing for any Mixer test:
-  `_assignToSlot` makes that slot the active one, so after seeding several
-  the **last** one is the record target; and `seedPattern()` pushes a
-  **second** track for a slot the bank already made one for, which the
-  Tracker then finds first (empty, so entry is refused). Place the clip on
-  the bank's own track instead.
-- **Tests:** `voicebank-record-light` (10, the display: states, survival
-  across re-renders, blink timing), `toolbar-record-light` (8, the driving:
-  arm, follow, disarm, step note, Tracker entry, and a key played with
-  nothing armed staying dark); e2e `meters` +2. Visual baseline `mixer-tab`
-  refreshed again.
-
-**P4, as built** (`components/scope.js`; the Scope item, beside Edit):
-
-- **Off unless open.** `bpaneState.items.scope` defaults to **false** (the
-  one item that costs the audio thread something while open — user: "it
-  won't be always on"), and the component subscribes through
-  `watchWhileShown` (meters.js, the general form of `watchMeters`) so it
-  only runs while its item is unfolded and on screen. e2e pins that folding
-  it stops the trace at once and nothing is drawn meanwhile.
-- **The feed.** Worklet `{type:'scope', on}`; while on, `captureScope(n)`
-  runs **right after each `render_audio()`** in the fill loop and the
-  underrun path — the engine keeps one capture that the next render
-  overwrites — reading `get_channel_samples` for channels 0..7 (8..15 bypass
-  the rack and have no strip) into eight 2048-sample rings. ~30×/s
-  `postScopeFrame()` posts `{channels: 8, length: 1024, sampleRate,
-  samples}`: **one Float32Array, channel c at c·1024, transferred** — one
-  allocation and one copy per frame on the audio thread. 1024 samples is
-  ~23 ms, a cycle and a half of the lowest keyboard C, which is what it
-  takes to see a low note as a wave. `audio-manager.onScope(cb)` has the
-  same contract as `onMeters` (first on, last off); the port handler routes
-  by `type`. **SAB** (tick-worker's pattern) is the upgrade if the 16 KB /
-  frame ever measures badly; it did not here.
-- **Triggered, auto-gained.** `triggerIndex(samples, offset, length,
-  span)`: the first rising zero crossing in the first half, so a held note
-  stands still; none → from the start. Each card scales its trace to its
-  own recent peak (snap up, release 8 %/frame) with a **floor of 0.02** under
-  which it draws only the centre line — a coloured flat line would read as
-  "a signal, at zero". Level is the meters' job; shape is the Scope's.
-- **Cards.** One per filled slot, in the voice's colour, rebuilt **only when
-  the slot set changes** (a signature of id/name/colour per slot — a frame
-  every 33 ms must not fight a re-render). Fed from the bank's `onSnapshot`
-  in toolbar.js; `wrapper._scope`, `_showScope()`. Canvases are sized to
-  the element × devicePixelRatio on draw. On a phone the Scope is a page of
-  its own (tab + `dock-panel-scope`); cards stack two across — fine for now,
-  P5 may refine.
-- **The pane has five items now.** Three layout e2e assertions enumerated
-  the four by name and were updated (`bpane-item` keys, the restore bar's
-  "Mixer · Edit · Scope · Device · Log", the tab order Edit | Scope | Device
-  | Log); the `mixer-tab` visual baseline was regenerated because the
-  Mixer's item is narrower with a fifth sharing the pane. Anything else that
-  lists the items by name must include `scope`.
-- **A seam for tests:** `createToolbar({subscribeScope})` /
-  `createScope({subscribeScope})`, as with the meters.
-- **Tests:** `processor-scope` (6, real wasm: eight channels end to end,
-  continuity across blocks, off/on, alongside the meters),
-  `audio-manager-scope` (4), `scope` (14: the trigger, the peak, cards,
-  colour, auto-gain, the floor, no needless rebuild), `toolbar-scope` (5:
-  placement, folded by default, the tab, persistence, cards from the bank);
-  e2e `scope` (3, real audio: folded → tab opens; the sounding voice's card
-  goes live and its canvas has a trace, the silent one does not; folding
-  stops it and unfolding resumes).
-
-**P5, as built** (phones; all of it CSS but for the clip-clearing tap):
-
-- **The master meter has a home:** a thin line across the **foot of the
-  transport bar** (`flex: 1 0 100%`, 7px, the clip light capping its left
-  end). Beside the tempo it wrapped the bar onto a second row, and those
-  37px come straight out of the editor below; as its own line it costs
-  about ten. The bar is one row of controls plus the line — e2e asserts
-  both the span and that the bar stays under 60px.
-- **A Mixer row's meter** went 72 → 104px wide: on a phone it is the thing
-  you watch while playing. Its clip light's target is 12px.
-- **The whole meter clears a clip**, not only the light — a 7px light is no
-  target for a finger. Guarded by "only while clipped", so an ordinary tap
-  on a strip's meter still reaches the strip and selects the voice. This is
-  on the desktop too; it is strictly more forgiving.
-- **The Scope is a page of cards that share its height**, two across
-  (`grid-auto-rows: 1fr`, `align-content: stretch`), instead of a strip of
-  96px cards at the top of an empty screen.
-
-**A trap worth knowing, found here (e2e `mobile` › "a tap places a clip, a
-swipe scrolls the grid"):** that test looked like it broke twice during this
-task — in P2 and again in P5 — and both times the cause was arithmetic, not
-scrolling. It swiped between fixed offsets below a lane, which fell outside
-the grid as soon as anything above the editor grew a few pixels; it had been
-passing with about 13px to spare. Worse, **a drag that starts on a lane
-never scrolls the grid at all** — the Section editor calls `preventDefault`
-on a lane press so dragging a clip does not scroll the page — so the gesture
-the test named only works over the **ruler gutter** or bare grid. It now
-swipes the ruler, measured from the grid's own box. If scrolling a phone's
-Section by dragging a lane is wanted, that is a real feature and not a test
-fix.
-
-- **Tests:** e2e `mobile` +4 (the master line's span and level, a row's
-  record light and horizontal meter, clearing a clip by tapping the bar, the
-  Scope page's cards filling it). 1591 unit + 178 e2e green.
-
-**Engine facts the phases rest on** (traced 2026-11-19; none of this is
-guesswork — line numbers are from the read, not from memory):
-
-- **There is no Web Audio path.** One `AudioWorkletNode`, mono
-  (`audio-manager.js:75`); the whole 16-channel mix happens inside WASM. Per
-  channel `AnalyserNode`s are impossible.
-- **Per-channel capture already exists** and is already exported by the
-  shipped `msfa.wasm`: `get_channel_samples(ch, n)` →
-  `SynthUnit::GetChannelSamples` (`synth_unit.cc:452`), filled by the
-  save/diff loop at `synth_unit.cc:406`. It is **post-fader** (channel volume
-  is applied inside `compute()`, so mute/solo/volume are in it) but **pre-FX,
-  pre-filter**. `max_channel_samples` = 8192, zeroed per `GetSamples` call, so
-  a 128-sample render captures all 128. Only `test/wasm-all-notes-off.test.js`
-  uses it today.
-- **Post-FX per channel is a short reach:** inside `FxRack::ProcessBlock`
-  (`fx.cc:329`) each channel's effected block is in `scratch_` immediately
-  before it is summed into `mix`, after the ducker's gain. `FX_CHANNELS` = 8 =
-  the Mixer's eight slots. **The shared reverb return is global** and cannot
-  be attributed to a channel, so a send-heavy strip meters without its tail —
-  state this in the UI copy rather than pretending otherwise. Channels 8..15
-  bypass the rack entirely (`fx_rest_`); the preview is channel 15.
-- **Per-channel is necessarily pre-filter:** the global `ResoFilter` runs
-  after the rack, on the mix only.
-- **Scale.** `audiobuf` full scale is `1 << 28` (`fx.h` FX_IN/OUT_SCALE); the
-  output stage does `>> 4` then clips against `1 << 24`, so int16 =
-  `audiobuf2 >> 13` and a clip is `|audiobuf2| >= 1 << 28`. A per-channel
-  "clip" therefore means *this channel alone would clip the master*.
-- **Master level and clip are exact** from the worklet's own output in
-  `process()` — post-FX, post-filter, post-preview. The C++ already hard-clips,
-  so `|s| >= 0.9999` is a clip.
-- **Read the capture inside the fill loop.** `fillRingBuffer()` pre-renders up
-  to 4 blocks (~12 ms) ahead, and each `render_audio()` overwrites the
-  capture, so peaks must be taken right after each render — not in
-  `process()`. The 12 ms lead on what is heard is not worth correcting.
-- **Transport to the UI:** `postMessage` at ~30 Hz first (8 peaks + flags is
-  tiny; a scope frame is ~8 KB). `tick-worker.js` is the SAB-with-fallback
-  precedent if it ever measures badly. Metering must be **off unless
-  subscribed**, and the scope off unless its pane is on screen.
-- **`voicebank.render()` does `list.innerHTML = ''`** and rebuilds every
-  strip, so a meter cannot hold a canvas reference across a render — one draw
-  loop that re-finds its canvases.
-- **Room:** a desktop strip measures **84 × 142 px** in the bottom pane
-  (`max-width: 110px`, fader 26 px wide, `min-height: 170px`).
-- **Build:** `make -f Makefile.msfa` in `html/synth/wasm/`; zig is installed
-  (`/usr/local/zig/zig`). New exports go in the Makefile's `-Wl,--export`
-  list. Static buffers only — never `malloc`/`free` (AGENTS).
+- **P0 — the project-saving bug.** First, since the feature reads other
+  projects' bodies. Waiting for the description.
+- **P1 — project cards on the Patches tab.** One card per other project:
+  name, tracks (slot, patch, volume), sections. Read-only — bodies via
+  `store.read(id)`, never `open`. An **Open** button = the File menu's switch.
+- **P2 — audition.** The module's arrangement plays on channels 8–14 beside
+  the open project, from the same transport clock: a second Player over the
+  module's sequence, its notes routed to 8+, its voices loaded into slots
+  8–14, mute/solo per card. Alone or together.
+- **P3 — re-voice.** Drop a patch on a card's track to change what it sounds
+  while auditioning. Proposed: it changes the **audition copy**, not the
+  stored project — what is imported carries it.
+- **P4 — import the module** into the open project: its tracks into free
+  slots (with their patches), its patterns, and its clips placed — where, to
+  decide (`project-merge.js` already plans patches + patterns).
+- **P5 — relations:** shared patches between projects (`voiceKey`, the
+  name-independent hash) marked on the cards and the canvas.
+- **Maybe — effects for 8–14** (widen `FX_CHANNELS`), only if a dry module
+  is not good enough.
 
 ### Collaborative editing — M1–M4 DONE 2026-11-12; only M3-3 (the Go relay) remains, parked
 
@@ -871,6 +624,11 @@ yet stable enough to be an AGENTS.md rule.)_
   `mixer-tab` baseline was stale from 73d8697 to 7ab9e7d while entries
   reported every e2e test passing. Run the whole suite before claiming it.
 
+- **A drag that starts on a Section lane never scrolls the grid** (it
+  `preventDefault`s so a clip can be dragged); on a phone the grid scrolls
+  from the ruler gutter or bare grid only. e2e `mobile` swipes the ruler,
+  measured from the grid's own box — fixed offsets below a lane broke twice
+  as soon as anything above the editor grew a few pixels.
 - 2026-10-30: **the dock centres its panels, which is a stranding trap.**
   `.dock-panel { align-items: center }`: a panel wider than the dock overflows
   on *both* sides, and the start side of a centred overflow cannot be scrolled
@@ -912,7 +670,10 @@ OpenPatches is a browser-based DX7 patch editor and sequencer. It communicates w
 - `html/components/canvas.js`: Canvas — patches + PatchContainers on night-sky. Drag-to-reposition, snap-into-container (only after a real move — a tap on a floating patch's header never absorbs it), resize containers. State derived from linked Job. Uses `onDoc()` helper for **every** document-level listener (drag/resize/touchcancel, more-menu close) with cleanup via `clearDocListeners()` on each `renderAll()` to prevent stale closures. `initCanvas()` is re-entrant: the sky drop handlers and the window `touch-drop-patch` handler are kept in module vars and replaced, not stacked. `addPatchToContainer()` on a grouped container files the patch under an `ADDED` group (`ADDED_GROUP_LABEL`) so it renders; `removePatchFromCanvas()` also drops it from its group. All interactive elements in `#night-sky`.
 - `html/components/project-session.js`: the one owner of the open project **and** of which section is edited. Cannot leave a state the UI has no rendering for: `init()` falls through remembered → most recent → new (every read allowed to fail), a stale `sectionId` falls back to the first, removing the last project mints a fresh one. `update(mutator, source, kind)` hands the mutator `(project, section)`; kinds are `project`/`section`/`pattern`/`tracks`/`patches`/`saving` and editors filter on them (a patch dragged on the canvas must not make the roll re-read its arrangement). Pattern CRUD lives here rather than in a global store: `touchPattern()` for in-place edits (the roll owns the object), `updatePattern()` for partial changes — it writes **into** the record and rebuilds notes only when the caller passed notes, because the roll holds references to both the record and its notes array and `removeNote` finds a note by identity. `createNew`/`createFrom`/`adoptNow` are synchronous; only `open`/`duplicate`/`remove` await. Every change upserts the profile index.
 - `html/components/section-editor.js`: the **Section** tab (`createSectionEditor`, `.section-*` classes). Arranges the edited section's clips on the project's tracks: Play/Stop (`transport.play({mode:'section'})`), tracks × bars grid, pattern palette, clip place/move/repeat/remove, per-lane voice + mute/solo, the **section's** name and loop and the **project's** BPM. A lane *is* a track, so its M/S is the Mixer's and its slot select calls `setTrackSlot()` (swaps). Project switching is **not** here — File menu. `openClip` parks `setSectionPosition` so that placement is what the roll loops; the playhead draws from `pos.sectionCol`. Clip gestures mirror the roll's (double-tap removes, long press opens, a body drag moves in both axes with the lane re-parented as a preview). Snap/zoom persist and feed `--section-snap-w`/`--section-measure-w`. Model refusals show in `.section-status`. `destroy()` unhooks the document keydown and the session.
-- `html/components/toolbar.js`: Unified dock with tabs: Patches | Pattern | Tracker | Section | Mixer | Edit | Device | Log | Mute. Creates the tracker after the section editor (it reports its viewport to `sectionEditor.setTrackerViewport`) and the device panel in the bottom pane between Edit and Log; the bank's `onSelect` fans the active slot out to the roll **and** the tracker. The voice bank lives in the **Mixer** panel (`mixerPanel`, `wrapper._showMixer()`), not in `pianorollRow` — on every viewport. Creates the song session before the roll and hands it to both the roll and the song editor (`wrapper._session`, `wrapper._songEditor`, `wrapper._voiceBank`); applies a song's `voiceBank` when the session switches song and snapshots the live bank back on every bank change (source `'voicebank'`); opening a clip from the Song tab or the Tracker's ✎ → Edit (shared `openClipInRoll`) sets the voice bank's active slot, calls `pianorollRef.openClip()` and switches to the Piano Roll tab. **Keyboard:** on desktop the `.kb-toggle` + `.keyboard-wrapper` live in `kbDock` (`.dock-keyboard`), a strip of its own in `.dock-centre` after the main panels and before the bottom pane — on screen under Patches, Pattern and Tracker. The keyboard strip, the bottom pane's handle and the pane sit in `bottomCol` inside `bottomWrap` (`.dock-bottom`), with `.bpane-pane-collapse` down the right of both rows: pane-collapsed hides both and the button becomes a restore bar (opening the Mixer if no item was open). Every item folded with the keyboard up shows `.bpane-restore` under the keyboard — the same bar, `Mixer · Edit · Device · Log`, which opens the Mixer. Because the pane is no longer a direct child of `.dock-centre`, its height is `bpaneState.h` in **`cqh`** — `.dock-centre` is a `container-type: size` container. On mobile they stay in the Piano Roll panel with the mobile-only `kb-controls` row and octave selector. Collapsible (state in `openpatches_kb_collapsed`). VoiceBank select dropdown. Undo button for recording. Mobile octave selector (0–7). **Record** exists twice: `.kb-btn-record` in the mobile-only `kb-controls` row and `.pianoroll-record` inserted into the piano roll transport row for desktop; both call `toggleRecording()`. Uses tick worker for precise playback/recording timing. **Note dispatch:** every note source goes through `noteOn(midi, velocity, when)` / `noteOff(midi, when)` — on-screen keys, and `handleMidiMessage` for external MIDI. `heldNotes` (a Set) is the authority on what is down; `noteOff` is a no-op for anything not in it. Timing is `performance.now()` so `MIDIMessageEvent.timeStamp` can be passed straight in as `when`. The midi-manager import is namespaced `midiManager` because `midi` is the note-number parameter name throughout the file. The take's time base (`recordStartTime`) is re-based on the transition into recording (`takeRunning`), and `colAt` uses the transport's effective tempo — under an external clock Rec and the device's Start can be seconds apart. **Rec is two things:** over a running clock a live take (`recording`, `startTake`); with the clock stopped a **step record** (`stepping`): a key held a full second puts one **step length** (the stepping-only `.pianoroll-step-len` select, persisted) at `stepCol` **in the pattern on screen** (`addStepNote` uses the roll's `getEditTarget()`; since Player phase 3 a live take targets the same track — `recordSlot()` is the roll's active slot, there is no separate record slot), grows by one more step length per further second (`syncStepNote`, a 100 ms timer, `pianoroll.setNoteDur`); a tap under a second is a rest that jumps the cursor to the next beat; the last key-up of a step advances the cursor, wrapping at the pattern's end; the cursor is draggable by the roll's header strip (`onStepSeek`). Play while stepping (the roll's `onBeforePlay` hook, or the mobile button through `startPlayback`) converts it into a take; any clock start seen on the transport ends it.
+- `html/components/toolbar.js`: Unified dock with tabs: Patches | Pattern | Tracker | Section | Mixer | Edit | Device | Log | Mute. Creates the tracker after the section editor (it reports its viewport to `sectionEditor.setTrackerViewport`) and the device panel in the bottom pane between Edit and Log; the bank's `onSelect` fans the active slot out to the roll **and** the tracker. The voice bank lives in the **Mixer** panel (`mixerPanel`, `wrapper._showMixer()`), not in `pianorollRow` — on every viewport. Creates the song session before the roll and hands it to both the roll and the song editor (`wrapper._session`, `wrapper._songEditor`, `wrapper._voiceBank`); applies a song's `voiceBank` when the session switches song and snapshots the live bank back on every bank change (source `'voicebank'`); opening a clip from the Song tab or the Tracker's ✎ → Edit (shared `openClipInRoll`) sets the voice bank's active slot, calls `pianorollRef.openClip()` and switches to the Piano Roll tab. **Keyboard:** on desktop the `.kb-toggle` + `.keyboard-wrapper` live in `kbDock` (`.dock-keyboard`), a strip of its own in `.dock-centre` after the main panels and before the bottom pane — on screen under Patches, Pattern and Tracker. The keyboard strip, the bottom pane's handle and the pane sit in `bottomCol` inside `bottomWrap` (`.dock-bottom`), with `.bpane-pane-collapse` down the right of both rows: pane-collapsed hides both and the button becomes a restore bar (opening the Mixer if no item was open). Every item folded with the keyboard up shows `.bpane-restore` under the keyboard — the same bar, `Mixer · Edit · Device · Log`, which opens the Mixer. Because the pane is no longer a direct child of `.dock-centre`, its height is `bpaneState.h` in **`cqh`** — `.dock-centre` is a `container-type: size` container. On mobile they stay in the Piano Roll panel with the mobile-only `kb-controls` row and octave selector. **Mobile tab bar** (2026-11-20): Patches, Pattern, Tracker, Section, Mixer, **⋯ Misc**, Mute — Edit, Scope, Device and Log are the same buttons moved into `.dock-misc-menu`, which drops from the bar; `activateTab` lights `.dock-tab-misc` while one of their panels shows. Collapsible (state in `openpatches_kb_collapsed`). VoiceBank select dropdown. Undo button for recording. Mobile octave selector (0–7). **Record** exists twice: `.kb-btn-record` in the mobile-only `kb-controls` row and `.pianoroll-record` inserted into the piano roll transport row for desktop; both call `toggleRecording()`. Uses tick worker for precise playback/recording timing. **Note dispatch:** every note source goes through `noteOn(midi, velocity, when)` / `noteOff(midi, when)` — on-screen keys, and `handleMidiMessage` for external MIDI. `heldNotes` (a Set) is the authority on what is down; `noteOff` is a no-op for anything not in it. Timing is `performance.now()` so `MIDIMessageEvent.timeStamp` can be passed straight in as `when`. The midi-manager import is namespaced `midiManager` because `midi` is the note-number parameter name throughout the file. The take's time base (`recordStartTime`) is re-based on the transition into recording (`takeRunning`), and `colAt` uses the transport's effective tempo — under an external clock Rec and the device's Start can be seconds apart. **Rec is two things:** over a running clock a live take (`recording`, `startTake`); with the clock stopped a **step record** (`stepping`): a key held a full second puts one **step length** (the stepping-only `.pianoroll-step-len` select, persisted) at `stepCol` **in the pattern on screen** (`addStepNote` uses the roll's `getEditTarget()`; since Player phase 3 a live take targets the same track — `recordSlot()` is the roll's active slot, there is no separate record slot), grows by one more step length per further second (`syncStepNote`, a 100 ms timer, `pianoroll.setNoteDur`); a tap under a second is a rest that jumps the cursor to the next beat; the last key-up of a step advances the cursor, wrapping at the pattern's end; the cursor is draggable by the roll's header strip (`onStepSeek`). Play while stepping (the roll's `onBeforePlay` hook, or the mobile button through `startPlayback`) converts it into a take; any clock start seen on the transport ends it.
+- `html/components/meters.js`: everything about showing a level, so the Mixer strips and the transport bar cannot drift: `meterFraction(peak)` (dB scale, −60 dBFS floor), `createMeterBar({horizontal, label, onClipClear})` (instant attack, 1.7 bars/s fall, a 1.1 s peak hold), `watchMeters` / the general `watchWhileShown(el, {onFrame, onIdle}, {subscribe})`, which subscribes only while the element is on screen (IntersectionObserver). **The clip latch belongs to the owner, not the bar** — voicebank.js re-renders every strip on any edit, so it keeps `clipped[16]` itself; transport-bar.js keeps the master's. The master meter is in the always-visible transport bar, so on desktop metering is never actually off. Test seams: `createVoiceBank({subscribeMeters})`, `createTransportBar({subscribeMeters})`.
+- `html/components/scope.js`: the Scope — one triggered, auto-gained trace per filled slot, in the voice's colour; cards rebuilt only when the slot set changes. A bottom-pane item beside Edit, **folded by default** (`bpaneState.items.scope = false`), and only subscribed while shown. Anything listing the bottom-pane items by name must include `scope`. Seam: `createToolbar({subscribeScope})` / `createScope({subscribeScope})`.
+- **Mixer record light** (voicebank.js, driven from toolbar.js `pushRecordTarget()`): semi-lit on `recordSlot()` while a take or step record is armed, a 260 ms blink when a note was actually written (also on Tracker entry, via `trackerRef.entrySlot()`). On a phone `.voicebank-head` and `.voicebank-fader-row` are the grid items, not the number and the fader.
 - `html/components/edit-panel.js`: Morph / Params / Random editing. One shared range slider: `setSliderMode()` swaps min/max/step and restores the mode's own last value from `dataset.<mode>Val` (the browser clamps on a range change, which used to destroy the other mode's setting). Params **Save** takes algorithm/feedback from the edited `currentMutation.globals` and saves offline — audition is local-synth first, `/api/play` as fallback, and neither is required.
 - `html/components/job.js`: Job class — steering object for WAV import lifecycle. Owns: probe → match → poll → complete/fail. `complete()` writes the canvas entries and `ctr.patchIds` itself and saves the container once — it must not go through `addPatchToContainer()`, whose per-patch re-read/re-save would be overwritten by the stale copy.
 - `html/components/project-model.js`: the sequencer data model, pure data — no DOM, audio, MIDI or storage. **Project** (one piece of music: tracks on one axis, an ordered sequence of sections on the other, plus patterns, patches, canvas, jobs, tags), **Section** (clips + loop + a **nullable** `bpm` override), **Track** (= Mixer strip = roll voice = Section lane: `{id, name, slot, patchId, voiceData, volume 0–127, mute, solo}`; the slot is the synth and MIDI channel), **Pattern** (reusable, monotimbral, `color` defaulted from a hash of the id over `PATTERN_COLORS`), **Clip** (a pattern on a track at `startCol`, in columns; length is *either* `lengthCols` *or* `repeats`, never both — `clipCols()` is the only resolver). `effectiveBpm(project, section)` is the **one** place tempo is decided and the seam automation grows from. `normalizeProject()` holds what no single factory can see: one track per slot (a duplicate is **dropped, not renumbered**), ≤ `MAX_SLOTS` tracks, ≥1 section, no orphan clips — and `removeTrack`/`removePattern` sweep **every** section. `setTrackSlot()` **swaps** rather than colliding. `audibleTracks()`/`effectiveVolume()` sit together so the scheduler and the mixer cannot disagree. `SCHEMA_VERSION` goes into every body. Traps: `clampInt` guards `null` explicitly (`Number(null)` is 0 and finite); `normalizeVoiceData` accepts base64 strings and the stringified-typed-array object shape.
@@ -935,7 +696,7 @@ OpenPatches is a browser-based DX7 patch editor and sequencer. It communicates w
 - `html/components/syx-builder.js`: DX7 SysEx **encoder** (syx-parser.js is the reader). Bulk dump `F0 43 0n 09 20 00 <4096 packed> <cksum> F7` = 4104 bytes; edit-buffer voice `F0 43 0n 00 01 1B <155 unpacked> <cksum> F7` = 163; dump request `F0 43 2n 09 F7`. Checksum = `(128 - (sum & 0x7F)) & 0x7F`. `patch.voice_data` is already the packed 128-byte form so a bank is a straight concatenation, padded to 32 with `makeInitVoice()`. `unpackVoice()` expands packed 128 → VCED 155 (17-byte ops become 21, 26 global bytes become 29) using dx7-params' `readOp`/`readGlobal`. **`html/DEMO.syx` is the golden test fixture** — parse → rebuild is asserted byte-identical, and unpack → repack is asserted lossless across all 32 voices.
 - `html/components/tag-editor.js`: Tag editor component with autocomplete.
 - `html/components/tutorial.js`: First-run tutorial modal with overlay highlights. Skips clip-path on mobile.
-- `html/synth/audio-manager.js`: Singleton AudioContext + AudioWorklet. `acquire()` creates once, `initAudio()` loads modules once. Multi-channel: `sendVoiceSnapshot()`, `playNoteOnChannel()`. `emergencyStop()` reinitializes MSFA engine. No malloc/free — uses static WASM buffers. `playNoteOnChannel` guards against stale note-off via self-reference check.
+- `html/synth/audio-manager.js`: Singleton AudioContext + AudioWorklet. `acquire()` creates once, `initAudio()` loads modules once. Multi-channel: `sendVoiceSnapshot()`, `playNoteOnChannel()`. `emergencyStop()` reinitializes MSFA engine. No malloc/free — uses static WASM buffers. `playNoteOnChannel` guards against stale note-off via self-reference check. **Metering and the scope** (2026-11-19): `onMeters(cb)` / `onScope(cb)` return an unsubscribe — the first subscriber switches the worklet's feed on, the last off; subscribing before the engine exists is honoured at init. Frames: `{peaks[16], clips[16], master, masterClips}` (peaks in 0..1 but **can exceed 1**, so clamp) and `{channels: 8, length: 1024, sampleRate, samples}` (one Float32Array, channel c at c·1024). **`ENGINE_PROTOCOL`** (2026-11-20) must equal the processor's: it is echoed in `ready` (a mismatch is a console warning — a stale cached processor otherwise drops unknown messages without a word) and is in the processor and wasm URLs as a cache key, so **bump both whenever either side's messages change**. Caddy and `server.py` send `Cache-Control: no-cache`; Chrome's worklet module fetch ignores hard reload and DevTools' Disable cache, so without it returning users ran a new page against an old processor.
 - `html/synth/midi-devices.js`: device profile table + `detectDeviceType(portName)`; see the profiles entry above. Pure data/regex, no DOM, no MIDI.
 - `html/synth/midi-manager.js`: Web MIDI singleton, same shape as audio-manager. **Clock out** (`sendClock`, persisted, default off; `clockStart`/`clockColumn`/`clockStop`): 24 PPQN = six clocks per column, scheduled per column as one timestamped batch off a start-anchored base so worker jitter never reaches the device; Song Position + Continue when starting anywhere but the top; stopped by `panic()`. Independent of `outputMode`. **Clock in** (`syncToClock`, persisted, default off): the input listener hands status ≥ 0xF8 to `handleRealtime` first; `subscribeClockIn` emits start/continue/stop/column(rawCol, every sixth clock from Start)/sync; `getExternalBpm()` is a trailing mean over 24 periods, reset by a 2 s gap. **`sendClock` and `syncToClock` are one choice, not two** — setting either clears the other (and becoming a slave stops a running clock-out), `initFromStorage` repairs a both-on state left by an older build with sync winning, and the `!syncToClock` term in `isClockOutEnabled()` stays as an invariant now unreachable through the setters. They were independent until 2026-11-01, and the result was clock-out ticked and silently inert whenever sync had been left on. Holds the persisted `deviceType` ('auto' or a profile id) and resolves it via `getDeviceProfile()`; `receiveBank`/`sendBank` consult the profile. Access is requested only on demand and never at import time — except `resumeIfEnabled()`, which app.js calls from `initMidiUi()`: once a grant has been held (persisted `enabled` flag, set by any successful `requestMidi`) later loads re-request at the tier `auditionEnabled` needs; the browser remembers the permission so there is no prompt. A silent failure leaves the state `closed`, never `denied`. Two permission tiers: `requestMidi({sysex:false})` for notes, `requestMidi({sysex:true})` for bulk dumps — the upgrade re-prompts and swaps the `MIDIAccess`, so `attachInputListener()` re-binds the input handler by object identity, and a generation counter stops an older in-flight request clobbering a newer grant. Port selection persists to localStorage by id **with a name fallback** (ids are not stable across sessions). `panic()` = CC 120 + CC 123 on all 16 channels; called on emergency stop, output change, `pagehide` and tab-hide. `receiveBank`/`sendBank` are the real SysEx transport (see syx-builder). Test seams: `_reset()`, `_getAccess()`. **Note output:** `outputMode` (internal/midi/both), `slotChannels[8]` (slot → MIDI channel, identity default), `playNoteOut()`/`stopNoteOut()`/`releaseAllOut()` with an `outNotes` map keyed `"channel:midi"`. `isInternalEnabled()` returns true when MIDI-only is selected but no device is reachable — the app must never go silent because a cable was unplugged. **Output latency:** a persisted setting (`getOutputLatency`/`setOutputLatency`, default 317 measured against a Volca FM, max 1000) added to every note-path timestamp by `sendAt()`, the single send helper; SysEx is unstamped. `panic()` sweeps twice, now and at `+latency`. `playLatencyProbe(midi, {durMs, voiceData, onWire})` is the calibration tick for the settings modal.
 - `html/components/midi-panel.js`: MIDI settings modal, laid out **by signal direction**: enable, **device type** (with profile notes), then an `Input` section (input select, input channel, sync to external clock) and an `Output` section (output select, device channel, output mode, slot map, send MIDI clock, **output-latency slider + flashing test-tone calibrator** fed by `opts.playTestNote`/`prepareTestNote`/`testVoiceData` from app.js, audition, panic). `section(title)` builds each; the headings are `h4.midi-section-title`, deliberately not `label`s — e2e finds selects by `.midi-field:has(label:text-is("Output"))`. The two clock boxes are the two halves of one choice and live one per section; `refreshClockBoxes()` reads both back from midi-manager (never from each other) and raises `.midi-clock-warning` when clock out is on with no output port, the one remaining way to tick it and get nothing. Also `sendBankToDevice()` — the guarded confirm → optional backup → send flow. A failed backup aborts the send; it never falls through to "proceed anyway". Transport is real since Phase 4; the backup step uses `receiveBank`.
@@ -947,8 +708,8 @@ OpenPatches is a browser-based DX7 patch editor and sequencer. It communicates w
 - `html/synth/section-sequencer.js`: pure sequencer core — what starts at column N, on which slot. The **project** supplies tracks and the pattern library, the **section** supplies clips and the loop. `createSectionSequence(project, section, {range, onlyTrackId})` and `createPatternSequence(pattern, slot)` share one interface (`length`, `range`, `columnForTick`, `eventsAt`, `locate`). Patterns are **snapshotted** (a tick must never read a store); mute/solo are read **live** via `audibleTrackIds`, which wraps project-model's `audibleTracks` so the scheduler and the mixer are the same function. The sequence's `range` is still rounded to the **bar** (the nominal length the piece layout and `columnForTick` use); the Player ends a track at its clip's exact end (`tracks()`), reads a row's command live (`commandAt`), and `eventsAt(col, trackId)` filters to one track and carries the track's live `humanize`. Events and `locate` are in **rows**, never scaled by speed; `ticksPerRow(trackId)` reads the track's speed (`track.divider`) live for the Player. `patternPlacements(project, section, patternId)` (one per repeat) + `nearestPlacement` are how pattern mode picks its window.
 - `html/synth/tick-worker.js`: Web Worker heartbeat for pianoroll. Atomics.wait path (SharedArrayBuffer) for zero-CPU sleeping, setTimeout fallback. Absolute targeting (`anchorAt + (col - anchorCol) * msPer`), spin for sub-ms precision. Start/stop via a generation counter in shared memory (`Int32Array[0]`): app.js `startTickWorker`/`stopTickWorker` bump it + `Atomics.notify`; a loop exits when the counter moves, and a `start` whose `gen` is outdated is ignored. Always start through `opts.startWorker`, never raw `postMessage`. Worker stays alive for reuse. **Live tempo** (`Int32Array[1]`, milli-BPM — formerly the reserved slot): `setTickWorkerTempo` in app.js stores it and notifies; the fallback path takes a `{type:'tempo'}` message instead. It cannot be a message on the Atomics path — that loop blocks in `Atomics.wait` and never returns to its event loop, so a `postMessage` sits unread until the transport stops. A change **re-anchors**, it does not restart: the grid is recomputed from the last tick emitted, so emitted ticks keep their timing, pending ones move, and `rawCol` keeps counting. Gotcha when editing either loop: recompute the target *after* waking and *before* the precision spin, or a tempo drop is spun through at the old, shorter interval and the tick fires early.
 - `html/synth/dx7-synth.js`: Batch waveform rendering only (main thread WASM). No realtime synth code.
-- `html/synth/dx7-processor.js`: AudioWorkletProcessor wrapping MSFA DX7 engine. Ring buffer (~300ms lookahead) for audio stability. Handles `voice-snapshot`, `midi`, `patch`, `play-samples`, `channel-volume`, `reinit` messages. MIDI logging via `logMidi` no-op (override to enable).
-- WASM: `html/synth/wasm/msfa.wasm` (zig c++ build). Binary fetched on main thread, passed to AudioWorklet via `processorOptions`. Static buffers: `get_patch_buffer()`, `load_voice_from_buffer()`. Voice stealing with 64-sample fade-out. `init_engine(sr)` once per instance (builds LUTs, sets volumes); `reset_engine()` before every offline render — deletes and recreates the SynthUnit and clears the MIDI ring buffer so renders are independent and memory stays flat. The main-thread renderers (`dx7-synth.js`, `audio-manager.js` offline path) each hold their own instance.
+- `html/synth/dx7-processor.js`: AudioWorkletProcessor wrapping MSFA DX7 engine. Ring buffer (~300ms lookahead) for audio stability. Handles `voice-snapshot`, `midi`, `patch`, `play-samples`, `channel-volume`, `reinit` messages. MIDI logging via `logMidi` no-op (override to enable). `meters` / `scope` on-off messages: metering is read after `process()`'s output (the master, exactly what is heard) plus `read_channel_meters()` (per channel, ~12 ms ahead because of the ring's lookahead — not worth correcting); `captureScope(n)` must run **right after every `render_audio()`** (fill loop and underrun path), because the next render overwrites the engine's single capture. The real processor class runs under node:test given just `AudioWorkletProcessor`, `registerProcessor` and `sampleRate` (`test/processor-meters.test.js`).
+- WASM: `html/synth/wasm/msfa.wasm` (zig c++ build). Binary fetched on main thread, passed to AudioWorklet via `processorOptions`. Static buffers: `get_patch_buffer()`, `load_voice_from_buffer()`. Voice stealing with 64-sample fade-out. **16 channels, 16 voice slots, 32 notes of polyphony shared by all.** Channels 0–7 are the Mixer's and the only ones through the effects rack (`FX_CHANNELS` = 8; 8–15 are summed dry via `fx_rest_`); 15 is the preview; **8–14 are unused**. `read_channel_meters()` → 32 int32s (16 peaks, then 16 clip counts) since the last call, which clears them; full scale is `1 << 28`. `get_channel_samples()` is **post-effects** for 0–7 where the rack runs (`FxRack::ChannelOut`), without the shared reverb return or the global filter. `init_engine(sr)` once per instance (builds LUTs, sets volumes); `reset_engine()` before every offline render — deletes and recreates the SynthUnit and clears the MIDI ring buffer so renders are independent and memory stays flat. The main-thread renderers (`dx7-synth.js`, `audio-manager.js` offline path) each hold their own instance.
 
 **Layout (CSS Grid):**
 - `#page-content`: CSS grid, `grid-template-rows: 1fr 1fr`, `height: calc(100vh - header - footer)`. Top half: night-sky, bottom half: piano dock.

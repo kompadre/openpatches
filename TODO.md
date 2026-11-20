@@ -33,6 +33,14 @@ The Piece panel shipped 2026-11-15 (CHANGELOG). Not started; nothing is decided 
 - [ ] **Ruler above the strip**: bar numbers or mm:ss, so the piece reads as time.
 - [ ] **Phones**: a layout for the Piece panel. The strip is hidden under 600 px for now; the header and the select row still work.
 
+### Projects online (parked by the user 2026-11-20)
+
+Split off "Projects on the Patches tab" (SESSION.md). Nothing exists for it:
+no project endpoint in API.md, the Go server's source is not in this repo,
+and the CSP allows `connect-src 'self'` only.
+- [ ] **Related public projects** loaded from the internet.
+- [ ] Publishing one's own projects (undecided whether it is part of it).
+
 ### Ideas
 
 - [ ] **Tracker as the single source of truth** (user, 2026-11-17): the

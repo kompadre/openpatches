@@ -2,6 +2,39 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-11-20: Mobile — Edit, Scope, Device and Log under one Misc tab
+
+Ten icons overflowed a phone's width and wrapped Mute onto a second line (the user's Android). The bar is now Patches, Pattern, Tracker, Section, Mixer, **⋯ Misc**, Mute; Misc drops a menu under the bar with Edit, Scope, Device and Log, labelled. They are **the same buttons**, moved into `.dock-misc-menu` — classes, handlers, the tutorial's programmatic clicks and `showBottom()` are untouched — and `activateTab` lights Misc while one of their panels shows. Picking an item or tapping elsewhere closes the menu. Desktop is unchanged.
+
+Files: `html/components/toolbar.js`, `html/style.css`. Tests: e2e `mobile` +1 (one row of seven tabs, the menu's open/close, the panel and the lit Misc) and the Scope test now goes through Misc. 1594 unit; e2e `mobile` / `layout` / `scope` (27) green. Commit 8bc1cf6.
+
+## 2026-11-20: Meters dead for returning users — a stale cached worklet
+
+After the metering release some users — and the user's own profile, through every cache, storage and IndexedDB clear — saw no meter or scope activity, with sound and no console errors; a private window or a fresh profile worked. Reproduced in a persistent Chromium profile: **`dx7-processor.js` was requested once, on the first visit, and never again** — not on a hard reload, not with DevTools' "Disable cache". With no `Cache-Control` the browser guessed freshness from `Last-Modified` (days, for a file unchanged for weeks; Caddy serves the checkout's mtimes), and Chrome's AudioWorklet module fetch ignores the reload's bypass flags. The new page drove the old processor, which ignores `meters` and `scope` without a word.
+
+- **`Cache-Control: no-cache`** from Caddy (`?Cache-Control`, so the API keeps its own) and `server.py`: revalidate every load, a 304 when unchanged. Measured: the worklet then revalidates on every load.
+- **`ENGINE_PROTOCOL`** in `audio-manager.js` and `dx7-processor.js`: in the worklet and wasm URLs (`?v=2`) as a new cache key — the only thing that reaches a browser already holding a stale copy — and echoed in `ready`, with a console warning on a mismatch so this cannot be silent again. Bump both when either side's messages change.
+- `msfa.wasm` rebuilt cleanly; the stray `_msfa.wasm` removed.
+- **Limit:** a browser that cached the old modules may still serve them on a plain reload until its guess expires; one hard reload fixes it now (before, none did).
+
+Tests: `engine-protocol` (3: the constants agree, a protocol-less `ready` warns, both URLs carry the version); e2e `audio` / `meters` / `scope` / `fx` (31) green. Commit 968b97d.
+
+## 2026-11-19: Mixer metering — level and clip per strip, the master, the record light, the Scope
+
+Five phases, agreed with the user up front; c0519b3, 65bcf57, 0f13e0c, 909356b, f26bb88.
+
+**P1, the data path.** A new export, `read_channel_meters()`: 16 peaks and 16 clip counts since the last call, which clears them. The per-channel capture became **post-effects** (`FxRack::ChannelOut`), so `get_channel_samples()` and everything built on it see what each channel puts into the mix (not the shared reverb return or the global filter). The audio is unchanged — 51 200 samples through the old and new builds, FX off and on, zero differing. The worklet posts `meters` frames ~30 times a second while subscribed, the master measured on exactly what leaves it; `audio-manager.onMeters(cb)` switches the feed on with the first subscriber and off with the last.
+
+**P2, the meters.** `components/meters.js` owns the scale (dB, −60 dBFS floor), the ballistics (instant attack, a falling bar, a held peak) and the clip light, so the Mixer and the transport bar cannot drift; a meter beside every fader and the master in the transport bar. Meters listen only while on screen. The clip latch lives with the owner because the Mixer re-renders every strip on any edit.
+
+**P3, the record light.** Semi-lit on the strip a take or step record will write into (the roll's active voice), a blink when a note actually lands there — Tracker entry included. "Where does what I play go?"
+
+**P4, the Scope.** A bottom-pane item beside Edit, folded by default and off unless shown (the user: "it won't be always on"): one triggered, auto-gained trace per filled slot in the voice's colour, from eight 2048-sample rings filled right after each render and posted ~30 times a second as one transferred array.
+
+**P5, phones.** The master meter became a line across the foot of the transport bar (beside the tempo it cost the editor 37 px), a Mixer row's meter grew to 104 px, the whole meter clears a clip under a finger, and the Scope is a page of cards that fill it. Found on the way: the mobile swipe test's offsets fell outside the grid as soon as anything above it grew — it now swipes the ruler.
+
+Tests: `wasm-meters` (9), `processor-meters` (6), `audio-manager-meters` (6), `meters` (18), `voicebank-meters` (9), `voicebank-record-light` (10), `toolbar-record-light` (8), `processor-scope` (6), `audio-manager-scope` (4), `scope` (14), `toolbar-scope` (5), `transport-bar` +4; e2e `meters`, `scope`, `audio` +1, `mobile` +4; `test/harness.js` models bubbling and `stopPropagation`. 1591 unit + 178 e2e green at P5.
+
 ## 2026-11-19: Mobile — the on-screen keyboard follows the tab
 
 On a phone the keyboard was built inside the Pattern panel alone, so the Tracker tab had no keys: a phone could not enter a note there at all, though `enterIntoTracker` has taken on-screen keys since 2026-11-07. Desktop was never affected — it has the `dock-keyboard` strip under every main panel.
