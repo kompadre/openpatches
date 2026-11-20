@@ -6,7 +6,7 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Projects on the Patches tab, auditioned as modules — PHASES PROPOSED 2026-11-20, awaiting agreement
+### Projects on the Patches tab, auditioned as modules — phases agreed 2026-11-20; P0 DONE
 
 New task (not from TODO.md). See the other projects from the Patches tab,
 play one **together with the open project** without opening it, re-voice it,
@@ -21,9 +21,9 @@ and bring it in — a melody or a drum beat used as a **module**.
 4. Relations between projects: the patches they have in common.
 5. **All online features are parked** (public projects, related projects
    from the internet) — see TODO.md.
-6. The confirmed **project-saving bug** belongs in this plan (details to be
-   recorded here once the user describes it — nothing in SESSION, TODO,
-   CHANGELOG or git history names it).
+6. The **project-saving bug** belongs in this plan as P0 (user: "when a
+   project was saved or exported, some effects' parameters (ducking?) were
+   lost"). Not in any log; found by a round trip — see P0 below.
 
 **Course correction on "a second SynthInstance mixed into the bridge":** not
 needed. One `SynthUnit` already has 16 channels, 16 voice slots and a shared
@@ -37,10 +37,21 @@ discover:
   heard dry.
 - **Polyphony is shared** — a dense module steals voices from the project.
 
-**Proposed phases** (not agreed yet):
+**The phases** (agreed 2026-11-20: "if you can find it, fix it as P0"; P3's
+"audition copy" is still the agent's proposal, unconfirmed):
 
-- **P0 — the project-saving bug.** First, since the feature reads other
-  projects' bodies. Waiting for the description.
+- **P0 — the project-saving bug. DONE 2026-11-20.** `exportProject()`
+  (project-io.js) lists the body's fields one by one and **`fx` was not
+  among them**: an exported file carried no project effects, so importing it
+  gave the shared reverb and the whole ducker (source, amount, threshold,
+  attack, release) their defaults. Track effects travel inside `tracks` and
+  were never affected. IndexedDB saves, the crash journal, collab and
+  duplicate all copy the whole body and were checked by the same round trip:
+  unaffected. Fix: `fx: body.fx` in the export. **Any new project-level
+  field must be added to that list too** — it is the one place that names
+  fields instead of copying the body. Tests: `project-io` +2 (the project
+  effects round-trip — fails against the old export — and the track
+  effects); e2e `project` / `storage-import` / `fx` (34) green.
 - **P1 — project cards on the Patches tab.** One card per other project:
   name, tracks (slot, patch, volume), sections. Read-only — bodies via
   `store.read(id)`, never `open`. An **Open** button = the File menu's switch.

@@ -72,6 +72,28 @@ describe('the document', () => {
 });
 
 describe('what survives the round trip', () => {
+    // A bug the user remembered: the export listed its fields one by one and
+    // `fx` was not among them, so the shared reverb and every ducker setting
+    // — which track is boosted included — came back as the defaults.
+    test('the project effects: the shared reverb and the ducker', () => {
+        const before = build();
+        Object.assign(before.fx, {
+            reverbDecay: 0.6, reverbDamping: 0.7, reverbLevel: 0.25,
+            duckSource: before.tracks[1].slot, duckAmount: 18,
+            duckThreshold: -40, duckAttack: 20, duckRelease: 400,
+        });
+        const after = roundTrip(before);
+        assert.deepEqual(after.fx, before.fx);
+        assert.notEqual(after.fx.duckSource, -1);
+    });
+
+    test('the track effects, on and off', () => {
+        const before = build();
+        Object.assign(before.tracks[0].fx, { delay: true, comp: true, delayTime: 300, compRatio: 6 });
+        const after = roundTrip(before);
+        assert.deepEqual(after.tracks.map(t => t.fx), before.tracks.map(t => t.fx));
+    });
+
     test('the music: sections, their clips, the patterns and the tempos', () => {
         const before = build();
         const after = roundTrip(before);

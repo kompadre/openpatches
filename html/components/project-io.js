@@ -97,6 +97,7 @@ export function exportProject(project) {
         project: {
             name: body.name,
             bpm: body.bpm,
+            fx: body.fx,                      // the shared reverb and the ducker
             tracks: body.tracks,
             sections: body.sections,
             arrangement: body.arrangement,
