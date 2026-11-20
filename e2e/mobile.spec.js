@@ -361,6 +361,7 @@ test.describe('metering on a phone', () => {
     test('the Scope is a page of cards that fill it', async ({ page }) => {
         await openMobile(page);
         await seed(page, 3);
+        await page.locator('.dock-tab-misc').tap();
         await page.locator('.dock-tab-scope').tap();
 
         const cards = page.locator('.scope-card');
@@ -399,4 +400,39 @@ test('the Mixer is rows filling the panel, and the fader drags sideways', async 
     await page.mouse.move(f.x + f.width / 4, f.y + f.height / 2, { steps: 4 });
     await page.mouse.up();
     await expect(page.locator('.voicebank-vol').first()).toHaveText('32');
+});
+
+test.describe('mobile tab bar', () => {
+    test('fits one row, with Edit / Scope / Device / Log under Misc', async ({ page }) => {
+        await openMobile(page);
+
+        // Every tab in the bar on one line — Mute used to wrap onto a second.
+        const tops = await page.locator('.dock-tabs > .dock-tab').evaluateAll((els) =>
+            els.filter((el) => el.offsetParent).map((el) => Math.round(el.getBoundingClientRect().top)));
+        expect(tops.length).toBe(7);
+        expect(new Set(tops).size, 'all tabs on one row').toBe(1);
+        await expect(page.locator('.dock-tabs > .dock-tab-stop')).toBeVisible();
+
+        // The four live in the menu, closed until Misc is tapped.
+        for (const cls of ['edit', 'scope', 'device', 'log']) {
+            await expect(page.locator(`.dock-misc-menu .dock-tab-${cls}`)).toBeHidden();
+        }
+        const misc = page.locator('.dock-tab-misc');
+        await misc.tap();
+        await expect(page.locator('.dock-misc-menu')).toBeVisible();
+
+        // Picking one shows its panel, closes the menu and lights Misc.
+        await page.locator('.dock-misc-menu .dock-tab-log').tap();
+        await expect(page.locator('.dock-misc-menu')).toBeHidden();
+        await expect(page.locator('.dock-panel-log')).toHaveClass(/active/);
+        await expect(misc).toHaveClass(/active/);
+
+        // Leaving for a bar tab unlights it; a tap outside closes an open menu.
+        await page.locator('.dock-tab', { hasText: 'Section' }).tap();
+        await expect(misc).not.toHaveClass(/active/);
+        await misc.tap();
+        await expect(page.locator('.dock-misc-menu')).toBeVisible();
+        await page.locator('.dock-tab', { hasText: 'Mixer' }).tap();
+        await expect(page.locator('.dock-misc-menu')).toBeHidden();
+    });
 });

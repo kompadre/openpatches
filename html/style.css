@@ -5316,6 +5316,39 @@ footer {
         color: #e94560 !important;
         border-bottom: none !important;
     }
+    /* Misc: Edit, Scope, Device and Log in a menu dropped from the tab bar
+       (ten icons were too wide for a phone and wrapped Mute). */
+    .dock-top { position: relative; }
+    .dock-misc-menu {
+        position: absolute;
+        top: 54px;
+        right: 0;
+        z-index: 50;
+        display: flex;
+        flex-direction: column;
+        min-width: 10rem;
+        background: #0d0d1a;
+        border: 1px solid #333;
+        border-top: none;
+        box-shadow: 0 6px 14px rgba(0,0,0,0.6);
+    }
+    .dock-misc-menu[hidden] { display: none; }
+    .dock-misc-menu .dock-tab {
+        flex: none;
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 0.6rem;
+        height: 46px;
+        padding: 0 1rem;
+        border-bottom: 1px solid #222;
+        border-left: 3px solid transparent;
+    }
+    .dock-misc-menu .dock-tab span { margin-top: 0; }
+    .dock-misc-menu .dock-tab span:last-child { display: inline; }
+    .dock-misc-menu .dock-tab.active {
+        border-bottom: 1px solid #222;
+        border-left: 3px solid #e94560;
+    }
     .dock-tab-stop:active,
     .dock-tab-stop:focus {
         color: #e94560 !important;
@@ -6138,7 +6171,8 @@ footer {
 .section-status { min-height: 1em; padding: 0 0.4rem; color: #e9a045; font-size: 0.7rem; }
 
 @media (max-width: 600px) {
-    /* Nine tabs: icons only, labels in the title attribute. */
+    /* Icons only in the bar, labels in the title attribute (the Misc
+       menu shows its labels, see .dock-misc-menu). */
     .dock-tab span:last-child { display: none; }
     .dock-tab { padding: 0.25rem 0.6rem; font-size: 0.9rem; }
     .section-grid { --section-track-w: 3.6rem; }

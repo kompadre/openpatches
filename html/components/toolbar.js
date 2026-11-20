@@ -187,9 +187,51 @@ export function createToolbar(opts) {
 
     const mainTabs = [tabCanvas, tabPianoroll, tabTracker];
     const mainPanels = [canvasPanel, pianorollPanel, trackerPanel];
+    // Mobile: ten icons overflowed a phone's width and pushed Mute onto a
+    // second line. The less used four (Edit, Scope, Device, Log) fold under
+    // one "Misc" tab that opens a menu above the bar. They stay the same
+    // buttons with the same classes and handlers — only their parent moves —
+    // and the Misc tab lights while any of their panels is showing.
+    let tabMisc = null;
+    let miscMenu = null;
+    const miscTabs = [tabEdit, tabScope, tabDevice, tabLog];
     if (isMobileLayout) {
         mainTabs.push(tabSection, tabMixer, tabEdit, tabScope, tabDevice, tabLog);
         mainPanels.push(sectionPanel, mixerPanel, editPanel, scopePanel, devicePanel, logPanel);
+
+        tabMisc = document.createElement('button');
+        tabMisc.className = 'dock-tab dock-tab-misc'
+            + (miscTabs.some((t) => t.classList.contains('active')) ? ' active' : '');
+        tabMisc.innerHTML = '<span>⋯</span><span>Misc</span>';
+        tabMisc.title = 'Miscellaneous — Edit, Scope, Device, Log';
+        tabMisc.setAttribute('aria-haspopup', 'menu');
+        tabMisc.setAttribute('aria-expanded', 'false');
+
+        miscMenu = document.createElement('div');
+        miscMenu.className = 'dock-misc-menu';
+        miscMenu.setAttribute('role', 'menu');
+        miscMenu.hidden = true;
+        for (const t of miscTabs) {
+            t.setAttribute('role', 'menuitem');
+            miscMenu.appendChild(t);     // moves it out of the tab bar
+        }
+        tabBar.insertBefore(tabMisc, tabStop);
+        dockTop.appendChild(miscMenu);
+
+        const setMiscOpen = (open) => {
+            miscMenu.hidden = !open;
+            tabMisc.setAttribute('aria-expanded', String(open));
+        };
+        tabMisc.addEventListener('click', (e) => {
+            e.stopPropagation();
+            setMiscOpen(miscMenu.hidden);
+        });
+        // Picking an item closes the menu (its own handler switches the
+        // panel); so does a tap anywhere else.
+        miscMenu.addEventListener('click', () => setMiscOpen(false));
+        document.addEventListener('click', (e) => {
+            if (!miscMenu.hidden && !miscMenu.contains(e.target)) setMiscOpen(false);
+        });
     }
 
     // Desktop: tabs / [ left pane | centre column ( panels / bottom pane ) ].
@@ -249,6 +291,7 @@ export function createToolbar(opts) {
         mainPanels.forEach(p => p.classList.remove('active'));
         tab.classList.add('active');
         panel.classList.add('active');
+        if (tabMisc) tabMisc.classList.toggle('active', miscTabs.includes(tab));
         // Mobile: the keyboard strip follows the Pattern / Tracker panels.
         if (placeKeyboard) placeKeyboard(panel);
         // A hidden canvas measures zero, so the tracker draws on arrival —
