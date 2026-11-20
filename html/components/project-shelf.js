@@ -3,9 +3,11 @@
 //
 // Read-only by construction. A card is drawn from `session.read(id)` — a
 // copy of the stored body, never `open()` — and nothing here writes a body.
-// The one action is **Open**, which is the File menu's project switch.
-// Auditioning a card beside the open project (P2), re-voicing its audition
-// copy (P3) and importing parts of it (P4) build on these cards.
+// **Open** is the File menu's project switch. **Play** auditions the card
+// beside the open project (P2, synth/audition.js): its first section on the
+// engine's spare channels, on the open project's clock; **Alone** mutes the
+// open project meanwhile. Re-voicing the audition copy (P3) and importing
+// parts of it (P4) build on these cards.
 //
 // The open project is not on the shelf: it is the canvas below.
 //
@@ -73,7 +75,10 @@ function saveFolded(folded) {
  * @param {function} [opts.appendLog]
  * @returns {HTMLElement} the shelf, with `refresh()` and `destroy()` on it
  */
-export function createProjectShelf({ session, onOpened = () => {}, appendLog = () => {} } = {}) {
+export function createProjectShelf({
+    session, onOpened = () => {}, appendLog = () => {},
+    audition = null, ensureAudio = async () => {},
+} = {}) {
     const root = el('section', 'project-shelf');
     const head = el('div', 'project-shelf-head');
     const fold = el('button', 'project-shelf-fold');
@@ -138,11 +143,34 @@ export function createProjectShelf({ session, onOpened = () => {}, appendLog = (
         }
     }
 
+    /** Play/Stop and Alone, from the audition's state. */
+    function syncAudition(card) {
+        const play = card.querySelector('.project-card-play');
+        const alone = card.querySelector('.project-card-alone');
+        if (!play) return;
+        const st = audition && audition.state();
+        const mine = !!st && st.id === card.dataset.projectId;
+        card.classList.toggle('auditioning', mine);
+        play.classList.toggle('active', mine);
+        play.textContent = mine ? '■ Stop' : '▶ Play';
+        play.title = mine
+            ? 'Stop auditioning'
+            : 'Audition its first section with your project — on the open project\'s tempo, dry (no effects)';
+        alone.hidden = !mine;
+        alone.classList.toggle('active', mine && st.solo);
+        alone.setAttribute('aria-pressed', String(mine && st.solo));
+        const note = card.querySelector('.project-card-note');
+        note.textContent = mine && st.dropped
+            ? `${st.channels.length} of ${st.channels.length + st.dropped} voices heard` : '';
+    }
+
     function failCard(card) {
         card.classList.remove('loading');
         card.classList.add('missing');
         card.querySelector('.project-card-meta').textContent = 'Its data is missing';
         card.querySelector('.project-card-open').disabled = true;
+        const play = card.querySelector('.project-card-play');
+        if (play) play.disabled = true;
     }
 
     function makeCard(entry) {
@@ -152,7 +180,37 @@ export function createProjectShelf({ session, onOpened = () => {}, appendLog = (
         card.appendChild(el('div', 'project-card-meta', 'Reading…'));
         card.appendChild(el('ul', 'project-card-tracks'));
 
+        card.appendChild(el('div', 'project-card-note', ''));
         const actions = el('div', 'project-card-actions');
+        if (audition) {
+            const play = el('button', 'project-card-play', '▶ Play');
+            play.type = 'button';
+            play.addEventListener('click', async () => {
+                if (audition.isAuditioning(entry.id)) { audition.stop(); return; }
+                play.disabled = true;
+                try {
+                    await ensureAudio();
+                    // A fresh copy each time: whatever was stored, never the
+                    // card's cached summary, and nothing is written back.
+                    const body = await session.read(entry.id);
+                    if (!body) { failCard(card); return; }
+                    if (!audition.start(body)) appendLog(`${entry.name}: nothing to play`);
+                } finally {
+                    play.disabled = card.classList.contains('missing');
+                }
+            });
+            actions.appendChild(play);
+
+            const alone = el('button', 'project-card-alone', 'Alone');
+            alone.type = 'button';
+            alone.hidden = true;
+            alone.title = 'Hear only this project — your own is muted until you press it again or stop';
+            alone.addEventListener('click', () => {
+                const st = audition.state();
+                if (st && st.id === entry.id) audition.setSolo(!st.solo);
+            });
+            actions.appendChild(alone);
+        }
         const open = el('button', 'project-card-open', 'Open');
         open.type = 'button';
         open.title = `Open “${entry.name}” — the project you have open now is kept, as always`;
@@ -169,6 +227,7 @@ export function createProjectShelf({ session, onOpened = () => {}, appendLog = (
         });
         actions.appendChild(open);
         card.appendChild(actions);
+        syncAudition(card);
         return card;
     }
 
@@ -209,14 +268,26 @@ export function createProjectShelf({ session, onOpened = () => {}, appendLog = (
 
     // A switch, a rename, a new or imported project: all arrive as
     // 'project'. Edits inside the open project never change another card.
+    // A *switch* also ends an audition: the project it was heard beside is
+    // gone, and the auditioned one may be the one just opened.
+    let openId = session.getId();
     const unsubscribe = session.subscribe((e) => {
-        if (e && e.kind === 'project') refresh();
+        if (!e || e.kind !== 'project') return;
+        const now = session.getId();
+        if (now !== openId) {
+            openId = now;
+            if (audition && audition.state()) audition.stop();
+        }
+        refresh();
     });
+    const unsubscribeAudition = audition
+        ? audition.subscribe(() => { for (const card of list.querySelectorAll('.project-card')) syncAudition(card); })
+        : () => {};
 
     syncFold();
     refresh();
 
     root.refresh = refresh;
-    root.destroy = () => { unsubscribe(); generation++; };
+    root.destroy = () => { unsubscribe(); unsubscribeAudition(); generation++; };
     return root;
 }

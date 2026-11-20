@@ -395,6 +395,31 @@ export function sendFxSnapshot(tracks, globalFx) {
     }
 }
 
+// --- Guest channels (an auditioned project, synth/audition.js) ---
+
+/**
+ * Load a voice onto one of the channels outside the Mixer's eight — 8..14,
+ * where an auditioned project plays. Not cached and not part of any
+ * snapshot: the Mixer's caches cover 0..7 only, and an audition loads its
+ * voices once when it starts. Lost on an emergency stop (reinit forgets
+ * every patch), which ends the audition anyway.
+ */
+export function loadGuestVoice(channel, voiceData) {
+    if (!isReady() || !dx7Node) return false;
+    if (channel < VOICE_BANK_SLOTS || channel >= PREVIEW_SLOT) return false;
+    const patch = normalizeVoiceData(voiceData);
+    if (!patch) return false;
+    dx7Node.port.postMessage({ type: 'patch', slot: channel, data: patch.buffer });
+    return true;
+}
+
+/** Channel volume on a guest channel (8..14), 0–127. */
+export function setGuestVolume(channel, volume) {
+    if (!dx7Node || channel < VOICE_BANK_SLOTS || channel >= PREVIEW_SLOT) return false;
+    dx7Node.port.postMessage({ type: 'channel-volume', channel, volume });
+    return true;
+}
+
 // --- Channel-based playback ---
 
 /**

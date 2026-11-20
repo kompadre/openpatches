@@ -6,7 +6,7 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Projects on the Patches tab, auditioned as modules — phases agreed 2026-11-20; P0, P1 DONE
+### Projects on the Patches tab, auditioned as modules — phases agreed 2026-11-20; P0, P1, P2 DONE
 
 New task (not from TODO.md). See the other projects from the Patches tab,
 play one **together with the open project** without opening it, re-voice it,
@@ -88,10 +88,46 @@ discover:
     shelf round, the fold survives a reload). 1605 unit; e2e layout / mobile /
     visual / project / persistence / boot / collab / slot-drop / syx /
     storage-import / wav-reupload + the new spec (72) green.
-- **P2 — audition.** The module's arrangement plays on channels 8–14 beside
-  the open project, from the same transport clock: a second Player over the
-  module's sequence, its notes routed to 8+, its voices loaded into slots
-  8–14, mute/solo per card. Alone or together.
+- **P2 — audition. DONE 2026-11-20.** As built:
+  - **`synth/audition.js`** `createAudition({transport, engine, log})`,
+    pure of DOM/audio (engine and transport injected). `start(body)` plays
+    **`firstSection(body)`** — the piece's first part *with clips*, else the
+    first section with clips, else the first section (an empty first part
+    would make Play mean refuse) — through its own Player over
+    `createSectionSequence(body, section)`. **`assignChannels`**: voiced
+    tracks in slot order → channels **8..14**, at most seven; the rest are
+    `dropped` and the card says "7 of 8 voices heard". Voices via
+    `loadGuestVoice`, levels via `setGuestVolume` (new in audio-manager,
+    guarded to 8..14, uncached); a muted/unsoloed track gets its voice at
+    volume 0. Heard **dry** and **at the open project's tempo**.
+  - **The transport's guest** (`setGuest(g)` / `clearGuest(g)` /
+    `getGuest()`): `g.tick({rawCol, stale, at, hostCol, msPerCol})` after the
+    host's own `fire`, every tick; `g.stopped()` from `stop()` and when
+    replaced. **`play()` lets a guest run the clock alone** when the host has
+    nothing to play (host playhead stays -1, ticks reach only the guest; not
+    when slaved to an external clock). **`setHostMuted(on)`** drops the
+    host's note-ons in `fire` (offs pass; muting cuts what rings) — the
+    card's **Alone**, deliberately not a Mixer mute (project data);
+    `clearGuest` resets it.
+  - The guest comes in on the host's next **bar line** (`hostCol % 16`), at
+    once when the host has no playhead; stale ticks pass offs only;
+    humanize offsets are not scheduled (early notes sound on the tick).
+  - **Who stops what:** the transport stopping (Stop, emergency stop, mode
+    switch) ends the audition; stopping the audition stops the clock **only
+    if the audition started it**. A project switch ends it (the shelf
+    watches the open id; a rename does not). One audition at a time — a
+    second card replaces the first.
+  - **Shelf:** `▶ Play` / `■ Stop` per card, `Alone` on the playing card,
+    `.auditioning` outline. Play awaits `acquire()` and **re-reads** the body
+    (`session.read`) at the press. `window.__opAudition` for e2e.
+  - Tests: `audition` (12), `transport` +5 (the guest hook),
+    `project-shelf` +4; e2e `audition` (3, real audio, measured on the
+    engine's per-channel meters: the card sounds on channel 8 and not 0;
+    Alone silences 0 while 8 plays; stopping leaves the user's playback
+    running; the transport's Stop ends it). 1626 unit; e2e audition /
+    shelf / transport / playback-stall / piece / audio / meters / scope / fx
+    / layout / mobile / visual / pianoroll / tracker / project (139) green
+    but for the flake below.
 - **P3 — re-voice.** Drop a patch on a card's track to change what it sounds
   while auditioning. Proposed: it changes the **audition copy**, not the
   stored project — what is imported carries it.
@@ -668,6 +704,11 @@ yet stable enough to be an AGENTS.md rule.)_
   `mixer-tab` baseline was stale from 73d8697 to 7ab9e7d while entries
   reported every e2e test passing. Run the whole suite before claiming it.
 
+- **e2e `mobile` › "a clipped row clears by tapping its meter" is flaky**
+  (2026-11-20): ten velocity-127 notes on one voice sometimes leave the
+  meter just short of full scale, so it never latches. Measured on a clean
+  checkout of 9885f25: 1 failure in 4 full runs of the spec (passes alone).
+  Not fixed yet — it wants a louder, deterministic way to clip.
 - **A drag that starts on a Section lane never scrolls the grid** (it
   `preventDefault`s so a clip can be dragged); on a phone the grid scrolls
   from the ruler gutter or bare grid only. e2e `mobile` swipes the ruler,
@@ -719,6 +760,7 @@ OpenPatches is a browser-based DX7 patch editor and sequencer. It communicates w
 - `html/components/scope.js`: the Scope — one triggered, auto-gained trace per filled slot, in the voice's colour; cards rebuilt only when the slot set changes. A bottom-pane item beside Edit, **folded by default** (`bpaneState.items.scope = false`), and only subscribed while shown. Anything listing the bottom-pane items by name must include `scope`. Seam: `createToolbar({subscribeScope})` / `createScope({subscribeScope})`.
 - **Mixer record light** (voicebank.js, driven from toolbar.js `pushRecordTarget()`): semi-lit on `recordSlot()` while a take or step record is armed, a 260 ms blink when a note was actually written (also on Tracker entry, via `trackerRef.entrySlot()`). On a phone `.voicebank-head` and `.voicebank-fader-row` are the grid items, not the number and the fader.
 - `html/components/project-shelf.js`: the Patches tab's **shelf of the other projects**, cards above the canvas (`.dock-panel-canvas.has-shelf`; the sky is a flex item there). Read-only: bodies via `session.read(id)` (a copy, never `open`), cached by id + `modified`, not read while folded. `projectSummary(body)` is the pure card model. Open = `session.open` + `afterProjectChange`. `projectShelf` in app.js is declared near the top on purpose (TDZ: the dock is built during module evaluation).
+- `html/synth/audition.js`: a **closed project heard beside the open one** — the transport's guest, on channels 8–14, its first filled section looped at the open project's tempo, dry. `firstSection`, `assignChannels` and `createAudition` are pure; the engine is injected (`loadGuestVoice`, `setGuestVolume`, `playNoteOnChannel`). The transport's guest hook (`setGuest`/`clearGuest`/`setHostMuted`) is generic — anything else that should ride the clock can use it, one at a time.
 - `html/components/edit-panel.js`: Morph / Params / Random editing. One shared range slider: `setSliderMode()` swaps min/max/step and restores the mode's own last value from `dataset.<mode>Val` (the browser clamps on a range change, which used to destroy the other mode's setting). Params **Save** takes algorithm/feedback from the edited `currentMutation.globals` and saves offline — audition is local-synth first, `/api/play` as fallback, and neither is required.
 - `html/components/job.js`: Job class — steering object for WAV import lifecycle. Owns: probe → match → poll → complete/fail. `complete()` writes the canvas entries and `ctr.patchIds` itself and saves the container once — it must not go through `addPatchToContainer()`, whose per-patch re-read/re-save would be overwritten by the stale copy.
 - `html/components/project-model.js`: the sequencer data model, pure data — no DOM, audio, MIDI or storage. **Project** (one piece of music: tracks on one axis, an ordered sequence of sections on the other, plus patterns, patches, canvas, jobs, tags), **Section** (clips + loop + a **nullable** `bpm` override), **Track** (= Mixer strip = roll voice = Section lane: `{id, name, slot, patchId, voiceData, volume 0–127, mute, solo}`; the slot is the synth and MIDI channel), **Pattern** (reusable, monotimbral, `color` defaulted from a hash of the id over `PATTERN_COLORS`), **Clip** (a pattern on a track at `startCol`, in columns; length is *either* `lengthCols` *or* `repeats`, never both — `clipCols()` is the only resolver). `effectiveBpm(project, section)` is the **one** place tempo is decided and the seam automation grows from. `normalizeProject()` holds what no single factory can see: one track per slot (a duplicate is **dropped, not renumbered**), ≤ `MAX_SLOTS` tracks, ≥1 section, no orphan clips — and `removeTrack`/`removePattern` sweep **every** section. `setTrackSlot()` **swaps** rather than colliding. `audibleTracks()`/`effectiveVolume()` sit together so the scheduler and the mixer cannot disagree. `SCHEMA_VERSION` goes into every body. Traps: `clampInt` guards `null` explicitly (`Number(null)` is 0 and finite); `normalizeVoiceData` accepts base64 strings and the stringified-typed-array object shape.

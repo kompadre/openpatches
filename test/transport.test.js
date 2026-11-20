@@ -744,3 +744,79 @@ describe('mapRecordColumn', () => {
         assert.deepEqual(h.transport.mapRecordColumn(5, 2), { fresh: true }, 'voice 3 has no track');
     });
 });
+
+// A guest (Projects as modules, P2): an auditioned project riding this clock.
+describe('a guest on the clock', () => {
+    const guestOf = () => {
+        const g = { ticks: [], stops: 0 };
+        g.tick = (t) => g.ticks.push(t);
+        g.stopped = () => { g.stops++; };
+        return g;
+    };
+
+    test('ticked after the host, with the host column and the column length', () => {
+        const h = build({ tracks: [{ slot: 0, notes: [note(60, 0)] }] });
+        const g = guestOf();
+        h.transport.setGuest(g);
+        h.transport.play();
+        h.tickWorker.tick(0);
+        h.tickWorker.tick(1);
+        assert.deepEqual(g.ticks.map(t => t.hostCol), [0, 1]);
+        assert.ok(g.ticks[0].msPerCol > 0);
+        assert.equal(g.ticks[0].stale, false);
+        assert.equal(h.played.length, 1, 'the host still plays');
+    });
+
+    test('with nothing of the host’s, a guest may run the clock alone', () => {
+        const h = build({ tracks: [] });
+        assert.equal(h.transport.play(), false, 'no guest: refused, as ever');
+        const g = guestOf();
+        h.transport.setGuest(g);
+        assert.equal(h.transport.play(), true);
+        assert.ok(h.transport.isPlaying());
+        h.tickWorker.tick(0);
+        h.tickWorker.tick(1);
+        assert.deepEqual(g.ticks.map(t => t.hostCol), [-1, -1]);
+    });
+
+    test('host muted: the host’s note-ons are dropped, the guest still ticks', () => {
+        const h = build({ tracks: [{ slot: 0, notes: [note(60, 0), note(62, 1)] }] });
+        const g = guestOf();
+        h.transport.setGuest(g);
+        h.transport.setHostMuted(true);
+        h.transport.play();
+        h.tickWorker.tick(0);
+        h.tickWorker.tick(1);
+        assert.equal(h.played.length, 0);
+        assert.equal(g.ticks.length, 2);
+        h.transport.setHostMuted(false);
+        h.tickWorker.tick(2);
+        assert.equal(h.transport.isHostMuted(), false);
+    });
+
+    test('Stop tells the guest; clearing the guest leaves the clock and unmutes the host', () => {
+        const h = build({ tracks: [{ slot: 0, notes: [note(60, 0)] }] });
+        const g = guestOf();
+        h.transport.setGuest(g);
+        h.transport.play();
+        h.transport.stop();
+        assert.equal(g.stops, 1);
+
+        h.transport.play();
+        h.transport.setHostMuted(true);
+        h.transport.clearGuest(g);
+        assert.ok(h.transport.isPlaying());
+        assert.equal(h.transport.isHostMuted(), false);
+        assert.equal(h.transport.getGuest(), null);
+    });
+
+    test('a new guest replaces the old, which is told', () => {
+        const h = build({ tracks: [] });
+        const a = guestOf();
+        const b = guestOf();
+        h.transport.setGuest(a);
+        h.transport.setGuest(b);
+        assert.equal(a.stops, 1);
+        assert.equal(h.transport.getGuest(), b);
+    });
+});

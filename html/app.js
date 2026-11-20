@@ -3,7 +3,7 @@
 
 import { parseSyxFile, voiceRawToBase64 } from './components/syx-parser.js';
 import { batchRenderWaveforms } from './synth/dx7-synth.js';
-import { acquire, shutdownAll, extendIdle, playNoteRealtime, playNoteOnChannel, releaseAllNotes, sendVoiceSnapshot, setChannelVolume, base64ToUint8Array, renderOffline, isReady, getState, setOnStatusChange, setPianorollStop, emergencyStop, sendFxSnapshot, setFxParam, setGlobalFxParam } from './synth/audio-manager.js';
+import { acquire, loadGuestVoice, setGuestVolume, shutdownAll, extendIdle, playNoteRealtime, playNoteOnChannel, releaseAllNotes, sendVoiceSnapshot, setChannelVolume, base64ToUint8Array, renderOffline, isReady, getState, setOnStatusChange, setPianorollStop, emergencyStop, sendFxSnapshot, setFxParam, setGlobalFxParam } from './synth/audio-manager.js';
 import { FX_FIELDS, FX_GLOBAL_FIELDS, FX_ENABLE_FIELDS, FX_RANGES, FX_GLOBAL_RANGES, FxParam, FxGlobalParam } from './synth/fx-params.js';
 import { patchStore, canvasStore, jobStore, createPatch, bindProjectSession, loadPatchNames, savePatchNames } from './components/patch-model.js';
 import { initCanvas, addContainer, addPatchToContainer, refreshCanvas } from './components/canvas.js';
@@ -16,6 +16,7 @@ import * as midiManager from './synth/midi-manager.js';
 import { openMidiSettings, sendBankToDevice } from './components/midi-panel.js';
 import { openProjectsDialog } from './components/project-menu.js';
 import { createProjectShelf } from './components/project-shelf.js';
+import { createAudition } from './synth/audition.js';
 import { makeInitVoice, buildBulkDump, VOICE_COUNT } from './components/syx-builder.js';
 import { downloadBytes, downloadJson, safeFilename } from './components/download.js';
 import { exportProject, parseProjectFile, ImportError, FILE_EXTENSION, FILE_SUFFIX } from './components/project-io.js';
@@ -181,6 +182,7 @@ let pendingSnapshot = null;
 // built during module evaluation and a `let` further down is still in its
 // temporal dead zone then.
 let projectShelf = null;
+let projectAudition = null;   // window.__opAudition for the e2e suite
 
 setOnStatusChange((state) => {
     const el = document.getElementById('audio-status');
@@ -956,8 +958,22 @@ function initToolbar() {
     const canvasPanel = dock.querySelector('.dock-panel-canvas');
     if (sky && canvasPanel) {
         // The other projects, as cards above the canvas (project-shelf.js).
+        // Auditioning a card: the closed project on the engine's spare
+        // channels (8–14), riding this transport (synth/audition.js).
+        const transport = dock._pianoroll && dock._pianoroll.getTransport
+            ? dock._pianoroll.getTransport() : null;
+        projectAudition = transport ? createAudition({
+            transport,
+            engine: {
+                loadPatch: loadGuestVoice,
+                setVolume: setGuestVolume,
+                noteOn: playNoteOnChannel,
+            },
+            log: appendLog,
+        }) : null;
         projectShelf = createProjectShelf({
             session: projectSession, appendLog, onOpened: afterProjectChange,
+            audition: projectAudition, ensureAudio: acquire,
         });
         canvasPanel.classList.add('has-shelf');
         canvasPanel.appendChild(projectShelf);
@@ -1442,6 +1458,8 @@ attachSaveIndicator({ session: projectSession });
 attachSaveWarning({ session: projectSession, lost: takeLostSaveMarker() });
 // The e2e seam, as window.__opDock is for the dock.
 window.__opProject = projectSession;
+// The audition (project shelf, synth/audition.js), for the e2e suite.
+Object.defineProperty(window, '__opAudition', { get: () => projectAudition, configurable: true });
 
 // --- Collaborate (collab.js): share the open project, or watch one ---
 //

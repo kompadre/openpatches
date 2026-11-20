@@ -108,6 +108,14 @@ export function createTransport(opts) {
     let pendingStart = false; // pressed, but waiting out an autosave — see deferIfSaving()
     let startGen = 0;         // bumped by every start/stop, so a deferred start can tell it is stale
     const subscribers = new Set();
+    // A **guest**: another sequence riding this clock — an auditioned
+    // project (synth/audition.js). It is ticked after the host's own events
+    // with the same tick, staleness and due time, and told when the clock
+    // stops. `hostMuted` drops the host's note-ons (offs still pass, so
+    // nothing hangs) — hearing the guest alone without touching a Mixer
+    // mute, which is project data.
+    let guest = null;
+    let hostMuted = false;
 
     function editTarget() {
         return getEditTarget ? getEditTarget() : null;
@@ -315,6 +323,7 @@ export function createTransport(opts) {
     function fire(events, stale = false, at = Date.now(), early = []) {
         const ms = msPerColumn(playbackBpm());
         const sound = (ev) => {
+            if (hostMuted) return;
             const entry = getSlotData(ev.slot);
             output.noteOn(ev, ev.dur * ms, entry ? entry.voiceData : null);
         };
@@ -367,9 +376,24 @@ export function createTransport(opts) {
      */
     const STALE_TICK_MS = 150;
 
+    /** Hand the tick on to the guest, if there is one. `hostCol` -1: no host range. */
+    function tickGuest(rawCol, stale, at, hostCol) {
+        if (!guest) return;
+        try {
+            guest.tick({ rawCol, stale, at, hostCol, msPerCol: msPerColumn(playbackBpm()) });
+        } catch (e) {
+            log('[transport] the guest failed a tick: ' + (e && e.message));
+        }
+    }
+
     function onTick(rawCol, stale = false, at = Date.now()) {
         if (!playing && !recording) return;
-        if (!sequence || !sequence.range) return;
+        if (!sequence || !sequence.range) {
+            // Nothing of the host's to play — but a guest may have started
+            // the clock on its own (play() lets it).
+            if (playing) tickGuest(rawCol, stale, at, -1);
+            return;
+        }
         // First, before any note work: these are timestamps for the device.
         // A stale tick (see STALE_TICK_MS) moves the playhead and nothing
         // else: no clock burst to the device, no notes.
@@ -394,6 +418,7 @@ export function createTransport(opts) {
         if (sequence.kind === 'piece') followPiece(col);
         if (!stale) rampTempo();
         if (!fire(events, stale, at, step.early || [])) return;
+        tickGuest(rawCol, stale, at, col);
         notify({ col, rawCol, seam, heads });
     }
 
@@ -510,7 +535,19 @@ export function createTransport(opts) {
         if (wanted) api.setMode(wanted);
         if (playing || armed) stop();
         refresh();
-        if (!hasAnythingToPlay()) return false;
+        if (!hasAnythingToPlay()) {
+            // A guest alone may run the clock: the host's playhead stays
+            // parked (-1) and only the guest is ticked. Not under an external
+            // clock — arming for a device on a guest's behalf is a step too far.
+            if (!guest || slaved()) return false;
+            lastCol = -1;
+            consecutiveErrors = 0;
+            return deferIfSaving(() => {
+                playing = true;
+                notify({ col: -1 });
+                startWorkerAt(0);
+            });
+        }
         const { startCol, endCol } = sequence.range;
         lastCol = Number.isFinite(fromCol)
             ? Math.min(Math.max(Math.floor(fromCol), startCol), Math.max(startCol, endCol - 1))
@@ -584,6 +621,9 @@ export function createTransport(opts) {
         midiManager.clockStop();
         stopTheWorker();
         output.allOff();
+        if (guest && wasRunning) {
+            try { guest.stopped(); } catch (e) { log('[transport] the guest failed to stop: ' + (e && e.message)); }
+        }
         notify({ col: -1 });
         // Stopping the clock only stops new note-ons; whatever is ringing
         // has to be cut explicitly.
@@ -664,6 +704,28 @@ export function createTransport(opts) {
             return mode;
         },
         play, stop, refresh, getBpm,
+        /**
+         * Ride this clock: `g.tick({rawCol, stale, at, hostCol, msPerCol})`
+         * every tick while it runs, `g.stopped()` when it stops. One guest
+         * at a time; a new one replaces the old (whose `stopped()` runs).
+         */
+        setGuest(g) {
+            if (guest && guest !== g) { try { guest.stopped(); } catch { /* replaced anyway */ } }
+            guest = g || null;
+        },
+        /** Drop `g` if it is still the guest. Leaves the clock running. */
+        clearGuest(g) {
+            if (guest === g) guest = null;
+            if (!guest) hostMuted = false;
+        },
+        getGuest() { return guest; },
+        /** Silence the host's note-ons (a guest heard alone). Offs still pass. */
+        setHostMuted(on) {
+            hostMuted = !!on;
+            if (hostMuted) output.allOff();
+            return hostMuted;
+        },
+        isHostMuted() { return hostMuted; },
         startRecording, stopRecording,
         isPlaying() { return playing; },
         isRecording() { return recording; },

@@ -168,3 +168,94 @@ describe('the shelf', () => {
         assert.ok(shelf.classList.contains('empty'));
     });
 });
+
+describe('auditioning from a card', () => {
+    function fakeAudition() {
+        const subs = new Set();
+        let st = null;
+        const a = {
+            started: [],
+            start(body) { a.started.push(body.id); st = { id: body.id, name: body.name, solo: false, dropped: 0, channels: [{ slot: 0, channel: 8 }] }; emit(); return true; },
+            stop() { st = null; emit(); },
+            setSolo(on) { st.solo = on; emit(); },
+            state: () => st,
+            isAuditioning: (id) => !!st && (id == null || st.id === id),
+            subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
+            _setDropped(n) { st.dropped = n; emit(); },
+        };
+        function emit() { for (const fn of subs) fn(st); }
+        return a;
+    }
+    let session;
+    beforeEach(() => {
+        localStorage.clear();
+        session = fakeSession({
+            current: 'mine',
+            index: [{ id: 'mine', name: 'Mine', modified: 2 }, { id: 'beat', name: 'Beat', modified: 1 }, { id: 'tune', name: 'Tune', modified: 1 }],
+            bodies: {
+                mine: { id: 'mine', name: 'Mine', tracks: [], sections: [] },
+                beat: { id: 'beat', name: 'Beat', sections: [{ name: 'A' }], tracks: [{ slot: 0, voiceData: 'x' }] },
+                tune: { id: 'tune', name: 'Tune', sections: [{ name: 'A' }], tracks: [{ slot: 0, voiceData: 'x' }] },
+            },
+        });
+    });
+
+    test('Play auditions a copy: audio first, a fresh read, never an open', async () => {
+        const audition = fakeAudition();
+        let audioUp = 0;
+        const shelf = createProjectShelf({ session, audition, ensureAudio: async () => { audioUp++; } });
+        await tick();
+        session.calls.read.length = 0;
+        cardFor(shelf, 'beat').querySelector('.project-card-play').click();
+        await tick(); await tick();
+        assert.equal(audioUp, 1);
+        assert.deepEqual(session.calls.read, ['beat'], 're-read at the press, not the cached summary');
+        assert.deepEqual(audition.started, ['beat']);
+        assert.deepEqual(session.calls.open, []);
+
+        const card = cardFor(shelf, 'beat');
+        assert.ok(card.classList.contains('auditioning'));
+        assert.equal(card.querySelector('.project-card-play').textContent, '■ Stop');
+        assert.equal(card.querySelector('.project-card-alone').hidden, false);
+        assert.equal(cardFor(shelf, 'tune').querySelector('.project-card-alone').hidden, true, 'only on the playing card');
+    });
+
+    test('Alone toggles solo; Stop ends it', async () => {
+        const audition = fakeAudition();
+        const shelf = createProjectShelf({ session, audition });
+        await tick();
+        const card = cardFor(shelf, 'beat');
+        card.querySelector('.project-card-play').click();
+        await tick(); await tick();
+        card.querySelector('.project-card-alone').click();
+        assert.equal(audition.state().solo, true);
+        assert.ok(card.querySelector('.project-card-alone').classList.contains('active'));
+        card.querySelector('.project-card-play').click();
+        assert.equal(audition.state(), null);
+        assert.ok(!card.classList.contains('auditioning'));
+        assert.equal(card.querySelector('.project-card-play').textContent, '▶ Play');
+    });
+
+    test('voices past the seventh are reported on the card', async () => {
+        const audition = fakeAudition();
+        const shelf = createProjectShelf({ session, audition });
+        await tick();
+        cardFor(shelf, 'beat').querySelector('.project-card-play').click();
+        await tick(); await tick();
+        audition._setDropped(1);
+        assert.equal(cardFor(shelf, 'beat').querySelector('.project-card-note').textContent, '1 of 2 voices heard');
+    });
+
+    test('switching project ends the audition; a rename does not', async () => {
+        const audition = fakeAudition();
+        const shelf = createProjectShelf({ session, audition });
+        await tick();
+        cardFor(shelf, 'beat').querySelector('.project-card-play').click();
+        await tick(); await tick();
+        session.emit({ kind: 'project' });            // same project: a rename
+        assert.ok(audition.state());
+        await session.open('tune');
+        assert.equal(audition.state(), null);
+        assert.ok(shelf);
+    });
+});

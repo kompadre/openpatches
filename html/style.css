@@ -3021,13 +3021,29 @@ h1 {
 .project-card-slot { flex: 0 0 auto; color: #777; font-size: 0.65rem; width: 0.7rem; }
 .project-card-patch { overflow: hidden; text-overflow: ellipsis; }
 .project-card-empty { color: #777; font-style: italic; }
-.project-card-actions { display: flex; justify-content: flex-end; }
-.project-card-open {
+.project-card-actions { display: flex; justify-content: flex-end; align-items: center; }
+.project-card-actions { gap: 0.3rem; }
+.project-card-open,
+.project-card-play,
+.project-card-alone {
     background: #1a2744; color: #ddd; border: 1px solid #3a4a78;
     border-radius: 3px; padding: 0.15rem 0.6rem; font-size: 0.7rem; cursor: pointer;
 }
-.project-card-open:hover:not(:disabled) { border-color: #e94560; color: #fff; }
-.project-card-open:disabled { opacity: 0.5; cursor: default; }
+.project-card-open:hover:not(:disabled),
+.project-card-play:hover:not(:disabled),
+.project-card-alone:hover { border-color: #e94560; color: #fff; }
+.project-card-open:disabled,
+.project-card-play:disabled { opacity: 0.5; cursor: default; }
+.project-card-play { margin-right: auto; }
+.project-card-play.active { background: #2a1a2a; border-color: #e94560; color: #fff; }
+.project-card-alone[hidden] { display: none; }
+.project-card-alone.active { background: #e94560; border-color: #e94560; color: #fff; }
+.project-card.auditioning { border-color: #e94560; box-shadow: 0 0 0 1px #e9456055; }
+.project-card-note { color: #e9a045; font-size: 0.65rem; }
+.project-card-note:empty { display: none; }
+/* In a height-capped card only the track list gives way (it scrolls);
+   the name, meta, note and buttons keep their height. */
+.project-card-name, .project-card-meta, .project-card-note, .project-card-actions { flex-shrink: 0; }
 
 /* ============================================================
    Bottom pane (desktop) — Mixer | Edit | Log
