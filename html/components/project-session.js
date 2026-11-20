@@ -373,6 +373,21 @@ export function createProjectSession(store) {
          * its body is read straight from the store. The copy gets a fresh
          * id and a free name, like any other arrival.
          */
+        /**
+         * Another project's body, **without opening it** — a copy, so a
+         * reader can do what it likes with it and nothing is ever written
+         * back. The Patches tab's project shelf reads its cards this way.
+         * Null when the body is missing or the backend throws.
+         */
+        async read(id) {
+            try {
+                return (await store.read(id)) || null;
+            } catch (e) {
+                console.warn('[project-session] could not read project ' + id + ':', e);
+                return null;
+            }
+        },
+
         async duplicate(id, source) {
             const body = await store.read(id);
             if (!body) return null;

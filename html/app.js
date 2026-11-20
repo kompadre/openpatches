@@ -15,6 +15,7 @@ import { initTutorial, startTutorial, restartTutorial, isTutorialActive } from '
 import * as midiManager from './synth/midi-manager.js';
 import { openMidiSettings, sendBankToDevice } from './components/midi-panel.js';
 import { openProjectsDialog } from './components/project-menu.js';
+import { createProjectShelf } from './components/project-shelf.js';
 import { makeInitVoice, buildBulkDump, VOICE_COUNT } from './components/syx-builder.js';
 import { downloadBytes, downloadJson, safeFilename } from './components/download.js';
 import { exportProject, parseProjectFile, ImportError, FILE_EXTENSION, FILE_SUFFIX } from './components/project-io.js';
@@ -174,6 +175,12 @@ window._dbDelete = dbDelete;
 // --- Audio status indicator ---
 
 let pendingSnapshot = null;
+
+// The Patches tab's shelf of other projects (project-shelf.js), built with
+// the dock. Declared up here, not beside afterProjectChange: the dock is
+// built during module evaluation and a `let` further down is still in its
+// temporal dead zone then.
+let projectShelf = null;
 
 setOnStatusChange((state) => {
     const el = document.getElementById('audio-status');
@@ -947,7 +954,15 @@ function initToolbar() {
     // to be a permanent half of the desktop page, above the dock.
     const sky = document.getElementById('night-sky');
     const canvasPanel = dock.querySelector('.dock-panel-canvas');
-    if (sky && canvasPanel) canvasPanel.appendChild(sky);
+    if (sky && canvasPanel) {
+        // The other projects, as cards above the canvas (project-shelf.js).
+        projectShelf = createProjectShelf({
+            session: projectSession, appendLog, onOpened: afterProjectChange,
+        });
+        canvasPanel.classList.add('has-shelf');
+        canvasPanel.appendChild(projectShelf);
+        canvasPanel.appendChild(sky);
+    }
 
     // Register pianoroll stop for audio-manager shutdown
     if (dock._pianoroll && dock._pianoroll.stopPlayback) {
@@ -1090,6 +1105,9 @@ document.querySelectorAll('.menu-dropdown button').forEach(btn => {
 function afterProjectChange() {
     renderProjectName();
     initCanvas(getCanvasOpts());
+    // Delete and Duplicate in the Projects dialog change the set of projects
+    // without always switching the open one.
+    if (projectShelf) projectShelf.refresh();
 }
 
 function renderProjectName() {

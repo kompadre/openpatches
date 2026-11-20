@@ -1,0 +1,170 @@
+// The project shelf (Projects as modules, P1): the other projects as cards
+// above the Patches canvas, read-only, with Open.
+
+import { test, describe, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { installBrowserEnv } from './harness.js';
+
+installBrowserEnv();
+const { createProjectShelf, projectSummary } = await import('../html/components/project-shelf.js');
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe('projectSummary', () => {
+    test('voiced tracks in slot order, with the patch’s display name', () => {
+        const s = projectSummary({
+            id: 'a', name: 'Drums', bpm: 128,
+            sections: [{ name: 'Intro' }, { name: 'Verse' }],
+            tracks: [
+                { slot: 3, name: 'Hat', voiceData: 'x', patchId: 'p3', volume: 80 },
+                { slot: 0, name: 'Kick', voiceData: 'x', patchId: 'p0', mute: true },
+                { slot: 1, name: 'Bare' },                       // no voice: not shown
+                { slot: 2, name: 'Snare', voiceData: 'x' },      // no patch record
+            ],
+            patches: { p0: { name: 'BD 909' }, p3: { name: 'HH closed' } },
+            patchNames: { p3: 'Hat (mine)' },
+        });
+        assert.equal(s.name, 'Drums');
+        assert.equal(s.bpm, 128);
+        assert.deepEqual(s.sections, ['Intro', 'Verse']);
+        assert.deepEqual(s.tracks.map(t => [t.slot, t.patch, t.mute]), [
+            [0, 'BD 909', true],
+            [2, 'Snare', false],
+            [3, 'Hat (mine)', false],
+        ]);
+        assert.equal(s.tracks[2].volume, 80);
+    });
+
+    test('total over junk', () => {
+        const s = projectSummary(null);
+        assert.equal(s.name, 'Untitled project');
+        assert.deepEqual(s.tracks, []);
+        assert.deepEqual(s.sections, []);
+    });
+});
+
+/** A session stub: an index, stored bodies, and a record of what was asked. */
+function fakeSession({ index, bodies, current }) {
+    const subs = new Set();
+    const calls = { read: [], open: [] };
+    const session = {
+        calls,
+        currentId: current,
+        list: () => index.slice(),
+        getId: () => session.currentId,
+        read: async (id) => { calls.read.push(id); return bodies[id] ? structuredClone(bodies[id]) : null; },
+        open: async (id) => {
+            calls.open.push(id);
+            if (!bodies[id]) return null;
+            session.currentId = id;
+            for (const fn of subs) fn({ kind: 'project', projectId: id });
+            return bodies[id];
+        },
+        subscribe: (fn) => { subs.add(fn); return () => subs.delete(fn); },
+        emit: (e) => { for (const fn of subs) fn(e); },
+    };
+    return session;
+}
+
+const cards = (shelf) => shelf.querySelectorAll('.project-card');
+const cardFor = (shelf, id) => cards(shelf).find(c => c.dataset.projectId === id);
+
+describe('the shelf', () => {
+    let session;
+    beforeEach(() => {
+        localStorage.clear();
+        session = fakeSession({
+            current: 'mine',
+            index: [
+                { id: 'mine', name: 'Mine', modified: 3 },
+                { id: 'beat', name: 'Beat', modified: 2 },
+                { id: 'tune', name: 'Tune', modified: 1 },
+            ],
+            bodies: {
+                mine: { id: 'mine', name: 'Mine', tracks: [], sections: [{ name: 'S' }] },
+                beat: {
+                    id: 'beat', name: 'Beat', bpm: 100, sections: [{ name: 'A' }],
+                    tracks: [{ slot: 0, name: 'Kick', voiceData: 'x' }],
+                },
+                tune: { id: 'tune', name: 'Tune', sections: [{ name: 'A' }, { name: 'B' }], tracks: [] },
+            },
+        });
+    });
+
+    test('a card per other project — not the open one — filled from a read, never an open', async () => {
+        const shelf = createProjectShelf({ session });
+        assert.deepEqual(cards(shelf).map(c => c.dataset.projectId), ['beat', 'tune']);
+        await tick();
+        assert.deepEqual(session.calls.read.sort(), ['beat', 'tune']);
+        assert.deepEqual(session.calls.open, [], 'drawing a card opens nothing');
+
+        const beat = cardFor(shelf, 'beat');
+        assert.equal(beat.querySelector('.project-card-meta').textContent, '1 section · 100 BPM');
+        assert.equal(beat.querySelectorAll('.project-card-track').length, 1);
+        assert.equal(beat.querySelector('.project-card-patch').textContent, 'Kick');
+        const tune = cardFor(shelf, 'tune');
+        assert.equal(tune.querySelector('.project-card-meta').textContent, '2 sections');
+        assert.ok(tune.querySelector('.project-card-empty'), 'a project with no voices says so');
+    });
+
+    test('an unchanged project is not read again', async () => {
+        const shelf = createProjectShelf({ session });
+        await tick();
+        session.calls.read.length = 0;
+        shelf.refresh();
+        await tick();
+        assert.deepEqual(session.calls.read, []);
+        assert.ok(cardFor(shelf, 'beat').querySelector('.project-card-track'), 'drawn from the cache');
+    });
+
+    test('Open switches project; the shelf then shows the one that was open', async () => {
+        let opened = null;
+        const shelf = createProjectShelf({ session, onOpened: (p) => { opened = p; } });
+        await tick();
+        cardFor(shelf, 'beat').querySelector('.project-card-open').click();
+        await tick();
+        assert.deepEqual(session.calls.open, ['beat']);
+        assert.equal(opened && opened.id, 'beat');
+        assert.deepEqual(cards(shelf).map(c => c.dataset.projectId), ['mine', 'tune']);
+    });
+
+    test('a body that is gone marks its card and disables Open', async () => {
+        session.list = () => [{ id: 'mine', name: 'Mine', modified: 1 }, { id: 'ghost', name: 'Ghost', modified: 1 }];
+        const shelf = createProjectShelf({ session });
+        await tick();
+        const ghost = cardFor(shelf, 'ghost');
+        assert.ok(ghost.classList.contains('missing'));
+        assert.equal(ghost.querySelector('.project-card-open').disabled, true);
+    });
+
+    test('folded, it reads no bodies; the fold persists', async () => {
+        const shelf = createProjectShelf({ session });
+        await tick();
+        shelf.querySelector('.project-shelf-fold').click();
+        assert.ok(shelf.classList.contains('folded'));
+        session.calls.read.length = 0;
+        const again = createProjectShelf({ session });
+        await tick();
+        assert.ok(again.classList.contains('folded'), 'remembered');
+        assert.deepEqual(session.calls.read, []);
+        assert.equal(again.querySelector('.project-shelf-count').textContent, '2', 'the count still shows');
+    });
+
+    test('only project events redraw it', async () => {
+        const shelf = createProjectShelf({ session });
+        await tick();
+        const before = cards(shelf)[0];
+        session.emit({ kind: 'pattern' });
+        assert.equal(cards(shelf)[0], before);
+        session.emit({ kind: 'project' });
+        assert.notEqual(cards(shelf)[0], before);
+    });
+
+    test('no other projects: a line saying so', () => {
+        session.list = () => [{ id: 'mine', name: 'Mine', modified: 1 }];
+        const shelf = createProjectShelf({ session });
+        assert.equal(cards(shelf).length, 0);
+        assert.ok(shelf.querySelector('.project-shelf-none'));
+        assert.ok(shelf.classList.contains('empty'));
+    });
+});

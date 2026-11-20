@@ -2952,6 +2952,84 @@ h1 {
 }
 
 /* ============================================================
+   Project shelf — the other projects, above the Patches canvas
+   (project-shelf.js). The panel is a flex column: the shelf takes its
+   own height, the sky the rest — it no longer gets 100% of the panel.
+   ============================================================ */
+.dock-panel-canvas.has-shelf #night-sky {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+}
+.project-shelf {
+    flex: 0 0 auto;
+    width: 100%;
+    box-sizing: border-box;
+    background: #0d0d1a;
+    border-bottom: 1px solid #333;
+    color: #ccc;
+    font-size: 0.75rem;
+}
+.project-shelf-head { display: flex; align-items: center; padding: 0.2rem 0.5rem; }
+.project-shelf-fold {
+    display: flex; align-items: center; gap: 0.4rem;
+    background: transparent; border: none; color: #aaa;
+    font-size: 0.75rem; cursor: pointer; padding: 0.1rem 0.2rem;
+}
+.project-shelf-fold:hover { color: #fff; }
+.project-shelf-caret::before { content: '\25BE'; display: inline-block; transition: transform 0.15s; }
+.project-shelf.folded .project-shelf-caret::before { transform: rotate(-90deg); }
+.project-shelf-title { text-transform: uppercase; letter-spacing: 0.06em; }
+.project-shelf-count { color: #777; }
+.project-shelf.folded .project-shelf-list { display: none; }
+.project-shelf-list {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    padding: 0 0.5rem 0.5rem;
+}
+.project-shelf-none { margin: 0; color: #777; font-style: italic; }
+.project-card {
+    flex: 0 0 13rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    background: #16213e;
+    border: 1px solid #2a3558;
+    border-radius: 5px;
+    padding: 0.4rem 0.5rem;
+    max-height: 9.5rem;
+    box-sizing: border-box;
+}
+.project-card.loading { opacity: 0.6; }
+.project-card.missing { opacity: 0.5; border-style: dashed; }
+.project-card-name {
+    margin: 0; font-size: 0.8rem; color: #fff; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.project-card-meta { color: #888; font-size: 0.68rem; }
+.project-card-tracks {
+    list-style: none; margin: 0; padding: 0;
+    flex: 1 1 auto; min-height: 0; overflow-y: auto;
+}
+.project-card-track {
+    display: flex; align-items: center; gap: 0.35rem;
+    line-height: 1.35; white-space: nowrap;
+}
+.project-card-track.muted { opacity: 0.45; }
+.project-card-dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; }
+.project-card-slot { flex: 0 0 auto; color: #777; font-size: 0.65rem; width: 0.7rem; }
+.project-card-patch { overflow: hidden; text-overflow: ellipsis; }
+.project-card-empty { color: #777; font-style: italic; }
+.project-card-actions { display: flex; justify-content: flex-end; }
+.project-card-open {
+    background: #1a2744; color: #ddd; border: 1px solid #3a4a78;
+    border-radius: 3px; padding: 0.15rem 0.6rem; font-size: 0.7rem; cursor: pointer;
+}
+.project-card-open:hover:not(:disabled) { border-color: #e94560; color: #fff; }
+.project-card-open:disabled { opacity: 0.5; cursor: default; }
+
+/* ============================================================
    Bottom pane (desktop) — Mixer | Edit | Log
    The three tabs that were mostly empty as full pages live here
    instead: side by side in a resizable strip under the main panel.
@@ -5242,6 +5320,17 @@ footer {
         z-index: 1;
         overflow: auto !important;
     }
+    /* With the shelf above it the sky is a flex item, not a fill of the
+       whole panel — absolute would slide it under the shelf. */
+    .dock-panel-canvas.has-shelf #night-sky {
+        position: relative !important;
+        top: auto !important;
+        bottom: auto !important;
+        height: auto !important;
+        flex: 1 1 0;
+        min-height: 0;
+    }
+    .project-card { flex-basis: 11rem; max-height: 8rem; }
     
     /* The top strip stacks: the icon tabs, then the transport bar as a
        full-width row under them. */

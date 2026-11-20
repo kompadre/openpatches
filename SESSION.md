@@ -6,7 +6,7 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Projects on the Patches tab, auditioned as modules — phases agreed 2026-11-20; P0 DONE
+### Projects on the Patches tab, auditioned as modules — phases agreed 2026-11-20; P0, P1 DONE
 
 New task (not from TODO.md). See the other projects from the Patches tab,
 play one **together with the open project** without opening it, re-voice it,
@@ -37,8 +37,16 @@ discover:
   heard dry.
 - **Polyphony is shared** — a dense module steals voices from the project.
 
-**The phases** (agreed 2026-11-20: "if you can find it, fix it as P0"; P3's
-"audition copy" is still the agent's proposal, unconfirmed):
+**The user's answers (2026-11-20):**
+
+- **Re-voicing a closed project is not destructive** — it changes the
+  audition copy only; the stored project is never written from a card.
+- **A closed project starts playing at its first section.**
+- **Importing is the existing Import into This Project** (pick patches and
+  patterns) — "if it imported all it would be *open another project*". P4
+  is that dialog fed from a card instead of a file.
+
+**The phases** (agreed 2026-11-20):
 
 - **P0 — the project-saving bug. DONE 2026-11-20.** `exportProject()`
   (project-io.js) lists the body's fields one by one and **`fx` was not
@@ -52,9 +60,34 @@ discover:
   fields instead of copying the body. Tests: `project-io` +2 (the project
   effects round-trip — fails against the old export — and the track
   effects); e2e `project` / `storage-import` / `fx` (34) green.
-- **P1 — project cards on the Patches tab.** One card per other project:
-  name, tracks (slot, patch, volume), sections. Read-only — bodies via
-  `store.read(id)`, never `open`. An **Open** button = the File menu's switch.
+- **P1 — project cards on the Patches tab. DONE 2026-11-20.** As built:
+  - **`components/project-shelf.js`**: `createProjectShelf({session,
+    onOpened, appendLog})` → a `.project-shelf` strip, **above** the canvas
+    in the Patches panel (app.js mounts it beside `#night-sky`; the panel
+    gets `has-shelf`, which makes the sky a `flex: 1` item — on a phone too,
+    where it was `position: absolute` filling the panel). Placement was the
+    agent's call (the user did not pick one): cards on the canvas itself
+    would have to store their positions in the *open* project.
+  - One `.project-card[data-project-id]` per **other** project (the open one
+    is the canvas): name, `n sections · BPM`, the **voiced** tracks in slot
+    order with the Mixer's slot colour and the patch's display name
+    (`patchNames` › patch record › track name), muted ones dimmed, and
+    **Open** (= `session.open`, then app.js's `afterProjectChange`). A body
+    that cannot be read marks the card `missing` and disables Open.
+  - **Read-only by construction:** bodies come from the new
+    **`session.read(id)`** (a copy from `store.read`, null on a throw), never
+    `open`. Cached by id + the index's `modified`, so an unchanged project is
+    not read twice; nothing is read while the shelf is **folded** (the fold
+    persists in `openpatches_project_shelf_folded`; the count still shows).
+  - Redraws on session `project` events and from `afterProjectChange` (the
+    Projects dialog's Delete/Duplicate). With no other project it is one
+    line: "No other projects…".
+  - `projectSummary(body)` is the pure part, and what P2–P5 should read.
+  - Tests: `project-shelf` (9); e2e `project-shelf` (3: a card read from
+    IndexedDB without opening, the canvas below the shelf, Open turns the
+    shelf round, the fold survives a reload). 1605 unit; e2e layout / mobile /
+    visual / project / persistence / boot / collab / slot-drop / syx /
+    storage-import / wav-reupload + the new spec (72) green.
 - **P2 — audition.** The module's arrangement plays on channels 8–14 beside
   the open project, from the same transport clock: a second Player over the
   module's sequence, its notes routed to 8+, its voices loaded into slots
@@ -685,6 +718,7 @@ OpenPatches is a browser-based DX7 patch editor and sequencer. It communicates w
 - `html/components/meters.js`: everything about showing a level, so the Mixer strips and the transport bar cannot drift: `meterFraction(peak)` (dB scale, −60 dBFS floor), `createMeterBar({horizontal, label, onClipClear})` (instant attack, 1.7 bars/s fall, a 1.1 s peak hold), `watchMeters` / the general `watchWhileShown(el, {onFrame, onIdle}, {subscribe})`, which subscribes only while the element is on screen (IntersectionObserver). **The clip latch belongs to the owner, not the bar** — voicebank.js re-renders every strip on any edit, so it keeps `clipped[16]` itself; transport-bar.js keeps the master's. The master meter is in the always-visible transport bar, so on desktop metering is never actually off. Test seams: `createVoiceBank({subscribeMeters})`, `createTransportBar({subscribeMeters})`.
 - `html/components/scope.js`: the Scope — one triggered, auto-gained trace per filled slot, in the voice's colour; cards rebuilt only when the slot set changes. A bottom-pane item beside Edit, **folded by default** (`bpaneState.items.scope = false`), and only subscribed while shown. Anything listing the bottom-pane items by name must include `scope`. Seam: `createToolbar({subscribeScope})` / `createScope({subscribeScope})`.
 - **Mixer record light** (voicebank.js, driven from toolbar.js `pushRecordTarget()`): semi-lit on `recordSlot()` while a take or step record is armed, a 260 ms blink when a note was actually written (also on Tracker entry, via `trackerRef.entrySlot()`). On a phone `.voicebank-head` and `.voicebank-fader-row` are the grid items, not the number and the fader.
+- `html/components/project-shelf.js`: the Patches tab's **shelf of the other projects**, cards above the canvas (`.dock-panel-canvas.has-shelf`; the sky is a flex item there). Read-only: bodies via `session.read(id)` (a copy, never `open`), cached by id + `modified`, not read while folded. `projectSummary(body)` is the pure card model. Open = `session.open` + `afterProjectChange`. `projectShelf` in app.js is declared near the top on purpose (TDZ: the dock is built during module evaluation).
 - `html/components/edit-panel.js`: Morph / Params / Random editing. One shared range slider: `setSliderMode()` swaps min/max/step and restores the mode's own last value from `dataset.<mode>Val` (the browser clamps on a range change, which used to destroy the other mode's setting). Params **Save** takes algorithm/feedback from the edited `currentMutation.globals` and saves offline — audition is local-synth first, `/api/play` as fallback, and neither is required.
 - `html/components/job.js`: Job class — steering object for WAV import lifecycle. Owns: probe → match → poll → complete/fail. `complete()` writes the canvas entries and `ctr.patchIds` itself and saves the container once — it must not go through `addPatchToContainer()`, whose per-patch re-read/re-save would be overwritten by the stale copy.
 - `html/components/project-model.js`: the sequencer data model, pure data — no DOM, audio, MIDI or storage. **Project** (one piece of music: tracks on one axis, an ordered sequence of sections on the other, plus patterns, patches, canvas, jobs, tags), **Section** (clips + loop + a **nullable** `bpm` override), **Track** (= Mixer strip = roll voice = Section lane: `{id, name, slot, patchId, voiceData, volume 0–127, mute, solo}`; the slot is the synth and MIDI channel), **Pattern** (reusable, monotimbral, `color` defaulted from a hash of the id over `PATTERN_COLORS`), **Clip** (a pattern on a track at `startCol`, in columns; length is *either* `lengthCols` *or* `repeats`, never both — `clipCols()` is the only resolver). `effectiveBpm(project, section)` is the **one** place tempo is decided and the seam automation grows from. `normalizeProject()` holds what no single factory can see: one track per slot (a duplicate is **dropped, not renumbered**), ≤ `MAX_SLOTS` tracks, ≥1 section, no orphan clips — and `removeTrack`/`removePattern` sweep **every** section. `setTrackSlot()` **swaps** rather than colliding. `audibleTracks()`/`effectiveVolume()` sit together so the scheduler and the mixer cannot disagree. `SCHEMA_VERSION` goes into every body. Traps: `clampInt` guards `null` explicitly (`Number(null)` is 0 and finite); `normalizeVoiceData` accepts base64 strings and the stringified-typed-array object shape.
