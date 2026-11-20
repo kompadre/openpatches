@@ -121,6 +121,12 @@ class H(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
         self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
+        # Revalidate every time (a cheap 304 when unchanged). Without it the
+        # browser picks its own freshness from Last-Modified and serves stale
+        # copies without asking — and the AudioWorklet module fetch ignores
+        # even a hard reload or DevTools' "Disable cache", so a new page ends
+        # up driving an old dx7-processor.js. Same rule as deploy/Caddyfile.
+        self.send_header('Cache-Control', 'no-cache')
         super().end_headers()
 
     def do_GET(self):

@@ -16,6 +16,18 @@ const PREVIEW_SLOT = 15;      // Dedicated WASM patch slot for preview
 const PREVIEW_CHANNEL = 15;   // Dedicated MIDI channel for preview
 const DEFAULT_VOLUME = 100;   // Must match voicebank.js DEFAULT_VOLUME
 
+// The worklet message protocol; MUST equal ENGINE_PROTOCOL in
+// dx7-processor.js, which echoes it in 'ready'. Bump both whenever either
+// side's messages change.
+//
+// It is also in the processor and wasm URLs, so a bump gives them a new HTTP
+// cache key. That is the only thing that reaches a browser already holding a
+// stale copy: with no Cache-Control the browser decides freshness itself,
+// and Chrome's AudioWorklet module fetch ignores both a hard reload and
+// DevTools' "Disable cache". The server sends no-cache now (deploy/Caddyfile,
+// server.py), but copies cached before that are never revalidated.
+const ENGINE_PROTOCOL = 2;
+
 let ctx = null;
 let dx7Node = null;
 let initialized = false;
@@ -62,10 +74,11 @@ async function initAudio() {
 
         // Load processor module ONCE — static file path, browser caches it
         const base = new URL('./wasm/', import.meta.url).pathname;
-        await ctx.audioWorklet.addModule(new URL('./dx7-processor.js', import.meta.url));
+        const v = `?v=${ENGINE_PROTOCOL}`;
+        await ctx.audioWorklet.addModule(new URL('./dx7-processor.js' + v, import.meta.url));
 
         // Fetch raw WASM binary on main thread (AudioWorklet has no fetch)
-        const wasmResp = await fetch(base + 'msfa.wasm');
+        const wasmResp = await fetch(base + 'msfa.wasm' + v);
         cachedWasmBytes = await wasmResp.arrayBuffer();
 
         // Create ONE persistent worklet node, pass WASM via processorOptions
@@ -80,7 +93,18 @@ async function initAudio() {
         // Wait for WASM ready (or error)
         await new Promise((resolve, reject) => {
             dx7Node.port.onmessage = (e) => {
-                if (e.data.type === 'ready') resolve();
+                if (e.data.type === 'ready') {
+                    // A different build answering — almost always a stale
+                    // cached dx7-processor.js. It still plays, but drops
+                    // every message it doesn't know (meters, the scope)
+                    // without a word, so say so here.
+                    if (e.data.protocol !== ENGINE_PROTOCOL) {
+                        console.warn(`[DX7] worklet protocol ${e.data.protocol ?? '(none)'}, `
+                            + `expected ${ENGINE_PROTOCOL}: stale dx7-processor.js? `
+                            + 'Meters and the scope may not work.');
+                    }
+                    resolve();
+                }
                 if (e.data.type === 'error') reject(new Error(e.data.error));
             };
             setTimeout(resolve, 2000);

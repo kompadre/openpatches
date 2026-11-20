@@ -3,6 +3,13 @@
 
 const logMidi = () => {};
 
+// The main-thread/worklet message protocol. Sent back in 'ready' so
+// audio-manager.js can tell when it is talking to a different build of this
+// file (a stale cached copy: an old processor silently ignores messages it
+// does not know, e.g. 'meters'). MUST equal ENGINE_PROTOCOL in
+// audio-manager.js; bump both whenever either side's messages change.
+const ENGINE_PROTOCOL = 2;
+
 // Full scale in the engine's render units: its output stage does `>> 4` and
 // clips against 1 << 24, so 1 << 28 is exactly where the master clips.
 // read_channel_meters() reports peaks in these units; the UI wants 0..1.
@@ -101,7 +108,7 @@ class DX7Processor extends AudioWorkletProcessor {
       this.patchView = new Uint8Array(this.exp.memory.buffer, this.patchPtr, 128);
 
       this.ready = true;
-      this.port.postMessage({ type: 'ready' });
+      this.port.postMessage({ type: 'ready', protocol: ENGINE_PROTOCOL });
       this.fillRingBuffer();
 
       if (this._pending) {

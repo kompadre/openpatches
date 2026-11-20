@@ -10,6 +10,14 @@
 		Cross-Origin-Opener-Policy "same-origin"
 		Cross-Origin-Embedder-Policy "require-corp"
 		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' blob:; media-src 'self' blob:; object-src 'none';"
+		# Revalidate on every load (304 when unchanged, via the ETag). With
+		# no Cache-Control the browser guesses freshness from Last-Modified —
+		# days, for a file that sat unchanged for weeks — and serves the old
+		# copy without asking. The AudioWorklet module fetch ignores even a
+		# hard reload, so after a deploy returning users ran the new page
+		# against the old dx7-processor.js: sound, but no meters. `?` keeps
+		# any Cache-Control the API sets itself.
+		?Cache-Control "no-cache"
 	}
 
 	handle /exports/* {
