@@ -111,7 +111,7 @@ import {
 import {
     COLS_PER_MEASURE, updateClip, removeClip, clipRepeats, sectionLength, addClip, patternCols,
     dividerOf, defaultPatternName, DEFAULT_VELOCITY, MAX_FX_ARG, sectionFx, fxAt, setSectionFx,
-    HUMANIZE_LEVELS, humanizeOf,
+    HUMANIZE_LEVELS, humanizeOf, planPush, applyPush,
 } from './project-model.js';
 import { presenceOn, markPresence, onPresence } from './presence.js';
 import { describeCommand, commandByLetter } from '../synth/tracker-commands.js';
@@ -319,8 +319,9 @@ export function createTracker(opts) {
     const bySlot = (slot) => layout.find(t => t.track.slot === slot) || null;
 
     /** The ✎ hotspots: one per clip block, in the gap right of its track. */
-    let pencils = [];   // margin buttons: { x, y, w, h, track, block, kind: 'edit' | 'grow' | 'rest' | 'knob' }
+    let pencils = [];   // margin buttons: { x, y, w, h, track, block, kind: 'edit' | 'grow' | 'capTop' | 'capBottom' | 'rest' | 'knob' }
     let restDrag = null;   // the final rest being resized: { clip, y0, len }
+    let capDrag = null;    // a clip's top/bottom cap being resized: { block, cap, y0, startCol, endCol }
 
     // --- Layout + draw ---
 
@@ -542,17 +543,35 @@ export function createTracker(opts) {
                 ctx.beginPath(); ctx.moveTo(t.x, c * ROW_H + 0.5); ctx.lineTo(t.x + t.w, c * ROW_H + 0.5); ctx.stroke();
             }
 
-            // The margin: ✎ on the first row, the name reading down under it.
+            // The margin, top→bottom: ⤒ cap, ✎ edit, name, + add, ⤓ cap.
             const gx = t.x + t.w;
             ctx.fillStyle = tint(b.pattern.color, 0.22);
             ctx.fillRect(gx + 2, y, GAP_W - 4, bh);
-            ctx.fillStyle = '#cdd';
-            ctx.fillText('✎', gx + 3, y + ROW_H / 2);
-            pencils.push({ x: gx, y, w: GAP_W, h: ROW_H, track: t, block: b, kind: 'edit' });
-            // + on the last row: one more bar for the pattern, where it ends.
-            const grow = b.clip.repeats != null && bh >= 2 * ROW_H;
+
+            const drawCap = (cy, kind, glyph) => {
+                const active = capDrag && capDrag.block === b && capDrag.cap === kind;
+                ctx.fillStyle = active ? 'rgba(255,255,255,0.25)' : tint(b.pattern.color, 0.35);
+                ctx.fillRect(gx + 3, cy + 2, GAP_W - 6, ROW_H - 4);
+                ctx.fillStyle = '#cdd';
+                ctx.font = 'bold 9px sans-serif';
+                ctx.fillText(glyph, gx + 4, cy + ROW_H / 2 + 2);
+                ctx.font = '10px monospace';
+                pencils.push({ x: gx, y: cy, w: GAP_W, h: ROW_H, track: t, block: b, kind });
+            };
+
+            // 1. Top cap.
+            drawCap(y, 'capTop', '⤒');
+            // 2. Edit.
+            if (bh >= 2 * ROW_H) {
+                ctx.fillStyle = '#cdd';
+                ctx.fillText('✎', gx + 3, y + ROW_H + ROW_H / 2);
+                pencils.push({ x: gx, y: y + ROW_H, w: GAP_W, h: ROW_H, track: t, block: b, kind: 'edit' });
+            }
+            // 4. + (second-to-last row) and 5. bottom cap (last row).
+            const grow = bh >= 4 * ROW_H;
+            const hasBottom = bh >= 3 * ROW_H;
             if (grow) {
-                const gy = y + bh - ROW_H;
+                const gy = y + bh - 2 * ROW_H;
                 ctx.fillStyle = tint(b.pattern.color, 0.5);
                 ctx.fillRect(gx + 3, gy + 2, GAP_W - 6, ROW_H - 4);
                 ctx.fillStyle = '#fff';
@@ -561,10 +580,14 @@ export function createTracker(opts) {
                 ctx.font = '10px monospace';
                 pencils.push({ x: gx, y: gy, w: GAP_W, h: ROW_H, track: t, block: b, kind: 'grow' });
             }
-            const room = bh - ROW_H - 4 - (grow ? ROW_H : 0);
+            if (hasBottom) {
+                drawCap(y + bh - ROW_H, 'capBottom', '⤓');
+            }
+            // 3. Name between edit and the bottom cluster.
+            const room = y + bh - (grow ? 2 * ROW_H : (hasBottom ? ROW_H : 0)) - (y + 2 * ROW_H) - 6;
             if (room > 12) {
                 ctx.save();
-                ctx.translate(gx + GAP_W / 2, y + ROW_H + 2);
+                ctx.translate(gx + GAP_W / 2, y + 2 * ROW_H + 2);
                 ctx.rotate(Math.PI / 2);
                 ctx.font = 'bold 9px sans-serif';
                 ctx.textBaseline = 'middle';
@@ -573,6 +596,51 @@ export function createTracker(opts) {
                 ctx.restore();
                 ctx.font = '10px monospace';
             }
+        }
+
+        // Ghost: the block the loop-point drag is about to shrink.
+        if (restDrag && restDrag.shrink && restDrag.shrink.block) {
+            const sb = restDrag.shrink.block;
+            if (t.blocks.includes(sb)) {
+                const y = sb.startCol * ROW_H;
+                const oldH = (sb.endCol - sb.startCol) * ROW_H;
+                const newRows = restDrag.shrink.newMeasures != null
+                    ? restDrag.shrink.newMeasures * COLS_PER_MEASURE
+                    : restDrag.shrink.newLengthCols;
+                const newH = newRows * ROW_H;
+                // Dim the portion that will be removed.
+                ctx.fillStyle = 'rgba(0,0,0,0.45)';
+                ctx.fillRect(t.x, y + newH, t.w, oldH - newH);
+                // Dashed outline at the new end.
+                ctx.save();
+                ctx.setLineDash([4, 3]);
+                ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+                ctx.strokeRect(t.x + 1.5, y + 1.5, t.w + GAP_W - 3, newH - 3);
+                ctx.restore();
+            }
+        }
+
+        // Ghost: a cap drag shows where the clip's edge will land.
+        if (capDrag && capDrag.block && t.blocks.includes(capDrag.block)) {
+            const cb = capDrag.block;
+            const ns = capDrag.cap === 'capTop' ? capDrag.startCol : cb.startCol;
+            const ne = capDrag.cap === 'capBottom' ? capDrag.endCol : cb.endCol;
+            const y = ns * ROW_H;
+            const h = (ne - ns) * ROW_H;
+            // Dim the portion that will be trimmed.
+            if (capDrag.cap === 'capTop' && ns > cb.startCol) {
+                ctx.fillStyle = 'rgba(0,0,0,0.45)';
+                ctx.fillRect(t.x, cb.startCol * ROW_H, t.w, (ns - cb.startCol) * ROW_H);
+            }
+            if (capDrag.cap === 'capBottom' && ne < cb.endCol) {
+                ctx.fillStyle = 'rgba(0,0,0,0.45)';
+                ctx.fillRect(t.x, ne * ROW_H, t.w, (cb.endCol - ne) * ROW_H);
+            }
+            ctx.save();
+            ctx.setLineDash([4, 3]);
+            ctx.strokeStyle = 'rgba(100,181,246,0.8)';
+            ctx.strokeRect(t.x + 1.5, y + 1.5, t.w + GAP_W - 3, h - 3);
+            ctx.restore();
         }
 
         drawRests(ctx, t);
@@ -601,7 +669,17 @@ export function createTracker(opts) {
                 ctx.restore();
             }
             if (!r.final) continue;
-            const hy = (r.startCol + Math.max(len, 1) - 1) * ROW_H;
+            // Rest consumed mid-drag: the knob rides the block's new end.
+            let hy;
+            if (dragging && len <= 0 && restDrag.shrink) {
+                const sb = restDrag.shrink.block;
+                const newRows = restDrag.shrink.newMeasures != null
+                    ? restDrag.shrink.newMeasures * COLS_PER_MEASURE
+                    : restDrag.shrink.newLengthCols;
+                hy = (sb.startCol + newRows - 1) * ROW_H;
+            } else {
+                hy = (r.startCol + Math.max(len, 1) - 1) * ROW_H;
+            }
             drawKnob(ctx, gx, hy, dragging);
             pencils.push({ x: gx, y: hy, w: GAP_W, h: ROW_H, track: t, rest: r, kind: 'rest' });
         }
@@ -651,6 +729,71 @@ export function createTracker(opts) {
         draw();
     }
 
+    // --- The cap handles: drag the clip's top or bottom edge ---
+
+    function startCapDrag(hit, p) {
+        const b = hit.block;
+        capDrag = { block: b, cap: hit.kind, y0: p.y, startCol: b.startCol, endCol: b.endCol };
+        say(hit.kind === 'capTop' ? 'Top cap — drag up to extend, down to trim' : 'Bottom cap — drag down to extend, up to trim');
+        document.addEventListener('mousemove', onCapMove);
+        document.addEventListener('mouseup', onCapEnd);
+    }
+
+    function onCapMove(e) {
+        if (!capDrag) return;
+        const p = pointAt(e);
+        const delta = Math.round((p.y - capDrag.y0) / ROW_H);
+        const b = capDrag.block;
+        if (capDrag.cap === 'capTop') {
+            // Top edge follows the mouse; bottom stays fixed.
+            let ns = Math.max(0, b.startCol + delta);
+            if (ns >= capDrag.endCol - 4) ns = capDrag.endCol - 4; // ≥ 1 beat
+            if (ns !== capDrag.startCol) {
+                capDrag.startCol = ns;
+                say('Top at row ' + ns);
+                draw();
+            }
+        } else {
+            // Bottom edge follows the mouse; top stays fixed.
+            // b.endCol is the immutable original — capDrag.endCol mutates each move.
+            let ne = b.endCol + delta;
+            ne = Math.max(b.startCol + 4, ne); // ≥ 1 beat
+            if (ne !== capDrag.endCol) {
+                capDrag.endCol = ne;
+                say('Bottom at row ' + ne);
+                draw();
+            }
+        }
+    }
+
+    function onCapEnd(e) {
+        document.removeEventListener('mousemove', onCapMove);
+        document.removeEventListener('mouseup', onCapEnd);
+        if (!capDrag) return;
+        onCapMove(e);
+        const { block, cap, startCol, endCol } = capDrag;
+        capDrag = null;
+        const b = block;
+        if (cap === 'capTop' && startCol === b.startCol) { say(''); draw(); return; }
+        if (cap === 'capBottom' && endCol === b.endCol) { say(''); draw(); return; }
+        if (session.beginEdit) session.beginEdit({ sectionId: session.getSectionId() }, 'tracker');
+        try {
+            session.update((project, section) => {
+                if (cap === 'capTop') {
+                    const plan = planPush(project, section, b.clip.id, { startCol });
+                    if (plan) applyPush(project, section, b.clip.id, plan, { startCol: plan.startCol });
+                } else {
+                    const len = endCol - b.startCol;
+                    updateClip(project, section, b.clip.id, { lengthCols: len });
+                }
+            }, 'tracker');
+            say('');
+        } catch (err) {
+            say(err.message === 'Clip overlaps' ? 'No room: something is in the way' : err.message);
+            render();
+        }
+    }
+
     // The canvas does not load a web font by itself: ask once, redraw when it is in.
     if (typeof document !== 'undefined' && document.fonts && document.fonts.load) {
         document.fonts.load(LOOP_FONT, LOOP_GLYPH).then(() => { if (shown) draw(); }, () => {});
@@ -659,7 +802,18 @@ export function createTracker(opts) {
     // --- The final rest's handle: drag to resize, to its start to remove ---
 
     function startRestDrag(hit, p) {
-        restDrag = { clip: hit.rest.clip, y0: p.y, len: hit.rest.clip.lengthCols };
+        restDrag = { clip: hit.rest.clip, y0: p.y, len: hit.rest.clip.lengthCols, shrink: null };
+        // The block directly above the rest — dragging past the rest's start
+        // consumes it from the bottom. (startLoneKnob passes no track.)
+        restDrag.blockAbove = null;
+        if (hit.track && hit.rest.startCol != null) {
+            const restStart = hit.rest.startCol;
+            let above = null;
+            for (const b of hit.track.blocks || []) {
+                if (b.endCol <= restStart && (!above || b.endCol > above.endCol)) above = b;
+            }
+            restDrag.blockAbove = above;
+        }
         say('Rest: ' + restDrag.len + ' rows — drag up to its first row to remove it');
         document.addEventListener('mousemove', onRestMove);
         document.addEventListener('mouseup', onRestEnd);
@@ -668,10 +822,42 @@ export function createTracker(opts) {
     function onRestMove(e) {
         if (!restDrag) return;
         const p = pointAt(e);   // its y is not clamped to the grid
-        const len = Math.max(0, restDrag.clip.lengthCols + Math.round((p.y - restDrag.y0) / ROW_H));
-        if (len === restDrag.len) return;
+        const raw = restDrag.clip.lengthCols + Math.round((p.y - restDrag.y0) / ROW_H);
+        const len = Math.max(0, raw);
+        const excess = Math.max(0, -raw);
+
+        // Past the rest's start: the excess consumes the pattern above.
+        // First try reducing measures; at 1 bar, shrink the clip instead
+        // (a clip may be shorter than its pattern).
+        let shrink = null;
+        if (excess > 0 && restDrag.blockAbove) {
+            const b = restDrag.blockAbove;
+            const blockRows = b.endCol - b.startCol;
+            const targetRows = Math.max(4, blockRows - excess); // ≥ 1 beat
+            if (targetRows < blockRows) {
+                const targetMeasures = Math.ceil(targetRows / COLS_PER_MEASURE);
+                if (targetMeasures < b.pattern.measures) {
+                    shrink = { block: b, newMeasures: targetMeasures };
+                } else {
+                    shrink = { block: b, newLengthCols: targetRows };
+                }
+            }
+        }
+
+        if (len === restDrag.len && JSON.stringify(shrink) === JSON.stringify(restDrag.shrink)) return;
         restDrag.len = len;
-        say(len > 0 ? 'Rest: ' + len + ' rows' : 'Release to remove the rest');
+        restDrag.shrink = shrink;
+        if (shrink) {
+            if (shrink.newMeasures != null) {
+                say('Pattern: ' + shrink.block.pattern.measures + ' → ' + shrink.newMeasures + ' bars — release to shrink');
+            } else {
+                say('Clip: ' + (shrink.block.endCol - shrink.block.startCol) + ' → ' + shrink.newLengthCols + ' rows — release to shrink');
+            }
+        } else if (len > 0) {
+            say('Rest: ' + len + ' rows');
+        } else {
+            say('Release to remove the rest');
+        }
         rebuild();
         draw();
     }
@@ -681,16 +867,30 @@ export function createTracker(opts) {
         document.removeEventListener('mouseup', onRestEnd);
         if (!restDrag) return;
         onRestMove(e);
-        const { clip, len } = restDrag;
+        const { clip, len, shrink } = restDrag;
         restDrag = null;
-        if (len === clip.lengthCols) { say(''); render(); return; }
+        if (len === clip.lengthCols && !shrink) { say(''); render(); return; }
         if (session.beginEdit) session.beginEdit({ sectionId: session.getSectionId() }, 'tracker');
         try {
             session.update((project, section) => {
                 if (len > 0) updateClip(project, section, clip.id, { lengthCols: len });
                 else removeClip(section, clip.id);
             }, 'tracker');
-            say(len > 0 ? '' : 'Rest removed');
+            if (shrink) {
+                if (shrink.newMeasures != null) {
+                    session.updatePattern(shrink.block.pattern.id,
+                        { measures: shrink.newMeasures }, 'tracker');
+                    say('Pattern shrunk to ' + shrink.newMeasures + ' bar' + (shrink.newMeasures > 1 ? 's' : ''));
+                } else {
+                    session.update((project, section) => {
+                        updateClip(project, section, shrink.block.clip.id,
+                            { lengthCols: shrink.newLengthCols });
+                    }, 'tracker');
+                    say('Clip shortened to ' + shrink.newLengthCols + ' rows');
+                }
+            } else {
+                say(len > 0 ? '' : 'Rest removed');
+            }
         } catch (err) {
             say(err.message === 'Clip overlaps' ? 'No room: the next clip is in the way' : err.message);
             render();
@@ -896,6 +1096,13 @@ export function createTracker(opts) {
         if (why) { say('No room: ' + why); return; }
         makeWay(block.pattern.id, measures);
         session.updatePattern(block.pattern.id, { measures }, 'tracker');
+        // A cut clip (lengthCols) grows alongside its pattern.
+        if (block.clip.lengthCols != null) {
+            session.update((project, section) => {
+                updateClip(project, section, block.clip.id,
+                    { lengthCols: block.clip.lengthCols + COLS_PER_MEASURE });
+            }, 'tracker');
+        }
     }
 
     /** Rests in the way of a pattern growing to `measures` shrink first. */
@@ -1576,6 +1783,7 @@ export function createTracker(opts) {
         }
         const hit = pencils.find(h => p.x >= h.x && p.x < h.x + h.w && p.y >= h.y && p.y < h.y + h.h);
         if (hit && hit.kind === 'grow') { closePopover(); growPattern(hit.block); return; }
+        if (hit && (hit.kind === 'capTop' || hit.kind === 'capBottom')) { closePopover(); startCapDrag(hit, p); return; }
         if (hit && hit.kind === 'rest') { closePopover(); startRestDrag(hit, p); return; }
         if (hit && hit.kind === 'knob') { closePopover(); startLoneKnob(hit, p); return; }
         if (hit) { openPopover(hit); return; }
@@ -2139,6 +2347,10 @@ export function createTracker(opts) {
                 ? `Loop point — the rest ends here (${button.rest.endCol - button.rest.startCol} rows); drag to resize, up to its first row to remove`
                 : button.kind === 'grow'
                 ? `Add a bar to ${button.block.pattern.name} (${button.block.pattern.measures} → ${button.block.pattern.measures + 1}) — every clip playing it follows`
+                : button.kind === 'capTop'
+                ? `Top cap of ${button.block.pattern.name} — drag up to extend, down to trim`
+                : button.kind === 'capBottom'
+                ? `Bottom cap of ${button.block.pattern.name} — drag down to extend, up to trim`
                 : `${button.block.pattern.name}: Edit, repeats, + Bar`;
         } else if (t && t.track.compact && t.cells) {
             const cell = t.cells.get(p.row);

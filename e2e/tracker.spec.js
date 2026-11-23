@@ -136,10 +136,10 @@ test('✎ → Edit opens the clip in the Pattern editor', async ({ page }) => {
     await seed(page);
     await page.locator('.dock-tab-tracker').click();
 
-    // The ✎ sits in the gap right of the track, on the clip's first row.
+    // The ✎ sits in the gap right of the track, on the clip's second row (below ↕ cap).
     const { left, width } = await page.locator('.tracker-head').evaluate((el) =>
         ({ left: parseFloat(el.style.left), width: parseFloat(el.style.width) }));
-    await page.locator('.tracker-canvas').click({ position: { x: left + width + 4, y: 4 } });
+    await page.locator('.tracker-canvas').click({ position: { x: left + width + 4, y: 16 + 4 } });
     await page.locator('.tracker-popover-edit').click();
 
     await expect(page.locator('.dock-tab-pianoroll')).toHaveClass(/active/);
@@ -511,7 +511,7 @@ test('the + where a clip ends adds a bar to its pattern', async ({ page }) => {
     const at = await page.evaluate(() => {
         const c = document.querySelector('.tracker-canvas').getBoundingClientRect();
         const h = document.querySelector('.tracker-head').getBoundingClientRect();
-        return { x: h.right - c.left + 6, y: 15 * 16 + 8 };      // the margin, row 15: the clip's last
+        return { x: h.right - c.left + 6, y: 14 * 16 + 8 };      // the margin, row 14: second-to-last (the +)
     });
     await canvas.hover({ position: at });
     await expect(canvas).toHaveAttribute('title', /Add a bar to Riff \(1 → 2\)/);

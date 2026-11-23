@@ -133,8 +133,8 @@ describe('tracker view', () => {
         const { pattern, clip } = seedPattern(session, { notes: [{ midi: 60, start: 0, dur: 4 }] });
         const { tracker, q, head, press } = build();
 
-        // ✎ sits in the gap right of the track's column, on the clip's first row.
-        const pencil = () => press(head(0).x + head(0).w + 4, 4);
+        // ✎ sits in the gap right of the track's column, on the clip's second row (below ↕ Move).
+        const pencil = () => press(head(0).x + head(0).w + 4, ROW + 4);
         pencil();
         const pop = q('.tracker-popover');
         assert.ok(pop, 'the popover is open');
@@ -152,24 +152,24 @@ describe('tracker view', () => {
         void tracker;
     });
 
-    test('the + on a clip\'s last row adds a bar to the pattern, where it ends', () => {
+    test('the + adds a bar to the pattern, on the row above the bottom cap', () => {
         const { pattern, clip } = seedPattern(session, { notes: [{ midi: 60, start: 0, dur: 4 }] });
         const { q, head, press, canvas } = build();
         const margin = () => head(0).x + head(0).w + 4;
-        press(margin(), ROW * 14 + 4);
-        assert.equal(session.getPattern(pattern.id).measures, 1, 'the row above the end is not the button');
-        canvas.dispatch('mousemove', { clientX: margin(), clientY: ROW * 15 + 4 });
+        press(margin(), ROW * 13 + 4);
+        assert.equal(session.getPattern(pattern.id).measures, 1, 'the row above + is not the button');
+        canvas.dispatch('mousemove', { clientX: margin(), clientY: ROW * 14 + 4 });
         assert.match(canvas.title, /Add a bar to Seed \(1 → 2\)/, 'the tooltip says what it does');
-        press(margin(), ROW * 15 + 4);                                // row 15: the clip's last
+        press(margin(), ROW * 14 + 4);                                // second-to-last row: the +
         assert.equal(session.getPattern(pattern.id).measures, 2);
         assert.equal(q('.tracker-popover'), null, 'a click, no popover');
-        press(margin(), ROW * 31 + 4);                                // the + followed the end
+        press(margin(), ROW * 30 + 4);                                // the + followed the end
         assert.equal(session.getPattern(pattern.id).measures, 3);
         // Two repeats: the + is at the end of the last pass, and the clip grows by a bar per pass.
         session.update((project, section) => {
             section.clips.find(c => c.id === clip.id).repeats = 2;
         }, 'test');
-        press(margin(), ROW * 95 + 4);
+        press(margin(), ROW * 94 + 4);
         assert.equal(session.getPattern(pattern.id).measures, 4);
     });
 
@@ -180,11 +180,10 @@ describe('tracker view', () => {
         }, 'test');
         const { q, head, press } = build();
         const margin = head(0).x + head(0).w + 4;
-        press(margin, ROW * 15 + 4);
+        press(margin, ROW * 14 + 4);                                 // the + (second-to-last row)
         assert.equal(session.getPattern(pattern.id).measures, 1);
         assert.match(q('.tracker-status').textContent, /No room/);
-        // The cut clip (rows 16–23) ends where its 8 columns do, not its pattern: no +, so
-        // its last row is just margin.
+        // The cut clip's last row is the bottom cap now — a click does nothing.
         press(margin, ROW * 23 + 4);
         assert.equal(session.getPattern(pattern.id).measures, 1);
         assert.equal(q('.tracker-popover'), null);
@@ -202,7 +201,7 @@ describe('tracker view', () => {
         // A pending (uncommitted) edit, then ✎ → Edit.
         press(head(0).x + 4, ROW * 2 + 4);
         key('KeyZ');
-        press(head(0).x + head(0).w + 4, 4);
+        press(head(0).x + head(0).w + 4, ROW + 4);
         q('.tracker-popover').querySelectorAll('button')
             .find(b => b.textContent === 'Edit').dispatch('click');
 
@@ -216,7 +215,7 @@ describe('tracker view', () => {
     test('the ✎ popover has no Edit without an onOpenPattern', () => {
         seedPattern(session, { notes: [{ midi: 60, start: 0, dur: 4 }] });
         const { q, head, press } = build();
-        press(head(0).x + head(0).w + 4, 4);
+        press(head(0).x + head(0).w + 4, ROW + 4);
         assert.equal(q('.tracker-popover').querySelectorAll('button').find(b => b.textContent === 'Edit'), undefined);
     });
 
@@ -1279,9 +1278,13 @@ describe('the final rest in the Tracker', () => {
 
         press(margin, 35 * ROW + 4);                                    // the handle followed
         docFire('mousemove', { clientX: margin, clientY: 10 * ROW });
-        assert.match(q('.tracker-status').textContent, /Release to remove/);
+        assert.match(q('.tracker-status').textContent, /release to shrink/);
         docFire('mouseup', { clientX: margin, clientY: 10 * ROW });
-        assert.equal(rest(), null);
+        assert.equal(rest(), null, 'the rest is gone');
+        // The pattern above shrank too: rest was 20 rows, dragged 25 rows up
+        // → excess 5 past the rest's start → clip 16 → 11 rows.
+        const clip = session.getSection().clips.find(c => !c.rest);
+        assert.equal(clip.lengthCols, 11, 'the clip was shortened');
     });
 
     test('a rest that is not the last clip has no handle', () => {
@@ -1301,7 +1304,7 @@ describe('the final rest in the Tracker', () => {
         const { pattern } = withRest();
         const { head, press, q } = build();
         const margin = head(0).x + head(0).w + 4;
-        press(margin, 15 * ROW + 4);                                    // the + on the clip's last row
+        press(margin, 14 * ROW + 4);                                    // the + (second-to-last row)
         assert.equal(session.getPattern(pattern.id).measures, 2);
         assert.doesNotMatch(q('.tracker-status').textContent, /No room/);
         assert.equal(rest(), null, 'a one-bar rest is passed by a bar');
