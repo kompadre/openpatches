@@ -2,6 +2,16 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-11-23: One selection across three editors — the Tracker joins the bus
+
+Selecting a clip in the Section and pressing Delete did nothing: the "active pane" was never a real system. What existed was `selection-bus.js` (roll ↔ Section mutual deselection) plus the Tracker's canvas DOM focus — and the Tracker was **off the bus**. Worse, a Section clip's mousedown `preventDefault`s (drag/marquee), so clicking a clip never blurred the tracker canvas; it went on eating Delete/Escape/Ctrl+C through `stopPropagation` while a clip looked selected. The predecessor of the bus, `key-owner.js` ("the editor pressed last owns the keys"), was removed in 2026-11 without replacing this case.
+
+- **The Tracker subscribes**: when roll or Section claims the keys it drops its selection and armed stamp, and **blur its canvas** — focus alone would never leave it.
+- **The Tracker publishes** on any press in its grid, on `extendFromCursor` (Shift/arrow selection) and on `armStamp` (Ctrl+C/X) — so a clip pick or note selection elsewhere drops the tracker's block and cursor highlight.
+- The bus header now documents three editors. With exactly one selection alive, Delete is never ambiguous: it goes to whoever holds it.
+
+Files: `html/components/selection-bus.js`, `html/components/tracker.js`. Tests: e2e `tracker` +1 (focus starts in the tracker → clip pick steals the keys and Delete takes the clip, notes untouched; the reverse direction drops the pick) — navigates the Section's 400 ms double-tap-to-delete window. 1626 unit; e2e `tracker` (26), `section-select` / `pianoroll` / `section-loop-knob` / `section-push` (20) green.
+
 ## 2026-11-20: Mobile — Edit, Scope, Device and Log under one Misc tab
 
 Ten icons overflowed a phone's width and wrapped Mute onto a second line (the user's Android). The bar is now Patches, Pattern, Tracker, Section, Mixer, **⋯ Misc**, Mute; Misc drops a menu under the bar with Edit, Scope, Device and Log, labelled. They are **the same buttons**, moved into `.dock-misc-menu` — classes, handlers, the tutorial's programmatic clicks and `showBottom()` are untouched — and `activateTab` lights Misc while one of their panels shows. Picking an item or tapping elsewhere closes the menu. Desktop is unchanged.

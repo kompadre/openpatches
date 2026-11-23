@@ -116,6 +116,7 @@ import {
 import { presenceOn, markPresence, onPresence } from './presence.js';
 import { describeCommand, commandByLetter } from '../synth/tracker-commands.js';
 import { reportCursor, cursorsIn, onCursors } from './cursors.js';
+import { selectionMade, onSelectionElsewhere } from './selection-bus.js';
 
 const ROW_H = 16;
 const LANE_W = 46;       // the note sub-cell of a lane
@@ -1271,6 +1272,7 @@ export function createTracker(opts) {
         if (!sel && !startSelection(cursor.slot, cursor.lane, cursor.col)) return false;
         if (sel.slot !== cursor.slot) return false;
         extendSelection(lane, col);
+        selectionMade('tracker');
         return true;
     }
 
@@ -1764,6 +1766,19 @@ export function createTracker(opts) {
     canvas.addEventListener('focus', () => { focused = true; draw(); });
     canvas.addEventListener('blur', () => { focused = false; draw(); });
 
+    // One selection on screen at a time (selection-bus.js). The tracker was
+    // off the bus: its canvas keeps DOM focus when a Section clip is pressed
+    // (that mousedown preventDefaults), so it went on eating Delete while a
+    // clip looked selected. Now it drops its selection, stamp and focus
+    // whenever another editor claims the keys.
+    onSelectionElsewhere('tracker', () => {
+        const hadSel = !!sel;
+        if (stamp) cancelStamp();
+        clearSelection();
+        if (document.activeElement === canvas && canvas.blur) canvas.blur();
+        if (hadSel) draw();
+    });
+
     // --- Pointer: ✎, cursor placement, and note drags ---
 
     function pointAt(e) {
@@ -1774,6 +1789,9 @@ export function createTracker(opts) {
     }
 
     canvas.addEventListener('mousedown', (e) => {
+        // Any press here makes the tracker the active editor: the Section's
+        // clips and the roll's notes drop theirs (selection-bus.js).
+        selectionMade('tracker');
         const p = pointAt(e);
         // An armed stamp: the press is where the copy goes, nothing else.
         if (stamp) {
@@ -1933,6 +1951,7 @@ export function createTracker(opts) {
         stamp.at = stampTargetAt(bySlot(st.slot), st.l0, st.c0);
         sayStamp();
         draw();
+        selectionMade('tracker');
         return true;
     }
 

@@ -756,6 +756,14 @@ npx playwright show-trace test-results/<dir>/trace.zip
 _(Things discovered mid-task that the next agent needs to know, but that aren't
 yet stable enough to be an AGENTS.md rule.)_
 
+- **One selection at a time spans three editors** (2026-11-23, CHANGELOG):
+  `selection-bus.js` carries roll, Section **and** the Tracker. The Tracker
+  publishes on any canvas mousedown, on `extendFromCursor` and on `armStamp`,
+  and subscribes to drop its `sel`/stamp and **blur its canvas** — a Section
+  clip's mousedown preventDefaults, so without that blur the canvas kept the
+  keys and Delete went to the grid while a clip looked selected. Anything new
+  that answers Delete/Escape/Ctrl+C must join the bus or the ambiguity is
+  back.
 - **Limits kept on purpose:** a Section loop is whole bars only; dragging
   a multi-selection of clips moves only the clip grabbed.
 - **The e2e counts in CHANGELOG were not always a full green run:** the

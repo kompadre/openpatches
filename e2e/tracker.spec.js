@@ -1,7 +1,7 @@
 // The Tracker tab: lives after Pattern, renders the section row by row,
 // syncs the active voice, and outlines its viewport in the Section pane.
 
-import { test, expect, openApp } from './fixtures.js';
+import { test, expect, openApp, openSectionPane } from './fixtures.js';
 
 async function seed(page) {
     await page.evaluate(async () => {
@@ -121,6 +121,42 @@ test('typing does not leak to the page shortcuts (Delete keeps the Section clip)
         Object.values(window.__opProject.get().patterns)[0].notes.map((n) => [n.midi, n.start]));
     expect(notes).not.toContainEqual([60, 0]);
     expect(notes).toContainEqual([64, 0]);
+});
+
+test('selecting a Section clip takes the keys from a focused Tracker', async ({ page }) => {
+    await openApp(page);
+    await seed(page);
+    await page.locator('.dock-tab-tracker').click();
+    await openSectionPane(page);    // on desktop the Section sits beside the Tracker
+    const canvasFocused = () => page.evaluate(() =>
+        !!document.activeElement && document.activeElement.classList.contains('tracker-canvas'));
+
+    // Focus the tracker first — its canvas would otherwise eat Delete.
+    await page.locator('.tracker-canvas').click({ position: { x: 40, y: 8 } });
+    expect(await canvasFocused()).toBe(true);
+
+    // Select a clip in the Section: the clip's mousedown preventDefaults, so
+    // focus alone would not leave the tracker — the bus has to blur it.
+    await page.locator('.section-clip').first().click();
+    await expect(page.locator('.section-clip.selected')).toHaveCount(1);
+    expect(await canvasFocused()).toBe(false);
+
+    // The other way round: pressing into the tracker drops the Section's pick.
+    await page.locator('.tracker-canvas').click({ position: { x: 40, y: 8 } });
+    await expect(page.locator('.section-clip.selected')).toHaveCount(0);
+
+    // With the clip picked again, Delete belongs to the Section. (Past the
+    // double-tap window: two presses on one clip within 400 ms delete it.)
+    await page.waitForTimeout(500);
+    await page.locator('.section-clip').first().click();
+    await expect(page.locator('.section-clip.selected')).toHaveCount(1);
+    await page.keyboard.press('Delete');
+    await expect.poll(() => page.evaluate(() => window.__opProject.getSection().clips.length)).toBe(0);
+    // The track's notes are untouched: Delete went to the clip, not the grid.
+    await page.evaluate(() => window.__opDock._tracker.flush());
+    const notes = await page.evaluate(() =>
+        Object.values(window.__opProject.get().patterns)[0].notes.length);
+    expect(notes).toBe(3);
 });
 
 test('clicking the grid does not scroll it (focus would tuck rows under the heads)', async ({ page }) => {
