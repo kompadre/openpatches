@@ -1,12 +1,17 @@
 # MSFA DX7 WASM build (AudioWorklet version)
-# Uses msfa_bridge.cpp from external/msfa-wasm/
+# Uses msfa_bridge.cpp from the shared engine repo (targets/wasm/) — openpatches
+# and the FM-1 firmware build the same src/, so a change to the engine is made
+# once and heard by both.
 # Requires: zig c++
 
-MSFA = ../../../external/msfa-wasm
+ENGINE   = ../../../../msfa-engine
+MSFA     = $(ENGINE)/src
+BRIDGE   = $(ENGINE)/targets/wasm/msfa_bridge.cpp
 
-SRC = $(MSFA)/msfa_bridge.cpp \
+SRC = $(BRIDGE) \
       $(MSFA)/synth_unit.cc \
       $(MSFA)/fx.cc \
+      $(MSFA)/detmath.cc \
       $(MSFA)/ringbuffer.cc \
       $(MSFA)/patch.cc \
       $(MSFA)/lfo.cc \
@@ -19,7 +24,6 @@ SRC = $(MSFA)/msfa_bridge.cpp \
       $(MSFA)/pitchenv.cc \
       $(MSFA)/env.cc \
       $(MSFA)/resofilter.cc \
-      $(MSFA)/fir.cc \
       $(MSFA)/log2.cc
 
 TARGET = msfa.wasm
@@ -28,10 +32,12 @@ TARGET = msfa.wasm
 
 all: $(TARGET)
 
+# -ffp-contract=off is not cosmetic: the engine's own tests hold this build
+# byte-identical to the native and device builds, and an FMA fused here but
+# not there would break that silently. See msfa-engine/README.md.
 $(TARGET): $(SRC)
-	zig c++ -target wasm32-wasi -O2 \
+	zig c++ -target wasm32-wasi -O2 -fno-exceptions -ffp-contract=off \
 		-I$(MSFA) \
-		-fno-exceptions \
 		-Wl,--no-entry \
 		-Wl,--export-table \
 		-Wl,--export=init_engine \

@@ -34,32 +34,35 @@ describe('createTrackFx', () => {
     });
 
     test('fractional parameters are NOT rounded away', () => {
-        const fx = createTrackFx({ delayFeedback: 0.35, delayMix: 0.3, sendLevel: 0.45 });
-        assert.equal(fx.delayFeedback, 0.35);
+        const fx = createTrackFx({ delayMix: 0.3, sendLevel: 0.45 });
         assert.equal(fx.delayMix, 0.3);
         assert.equal(fx.sendLevel, 0.45);
+        const g = createProjectFx({ delayFeedback: 0.35 });
+        assert.equal(g.delayFeedback, 0.35);
     });
 
     test('null and nonsense fall back to the default, not to zero', () => {
         // Number(null) is 0 and finite — a null mix would read as a
         // deliberate "fully dry", a null threshold as -60 dB.
         const fx = createTrackFx({
-            delayMix: null, compThreshold: null, delayTime: undefined,
+            delayMix: null, compThreshold: null,
             driveAmount: 'loud', compRatio: NaN, compRelease: Infinity,
         });
         assert.equal(fx.delayMix, FX_RANGES.FX_DELAY_MIX.def);
         assert.equal(fx.compThreshold, FX_RANGES.FX_COMP_THRESHOLD.def);
-        assert.equal(fx.delayTime, FX_RANGES.FX_DELAY_TIME.def);
         assert.equal(fx.driveAmount, FX_RANGES.FX_DRIVE_AMOUNT.def);
         assert.equal(fx.compRatio, FX_RANGES.FX_COMP_RATIO.def);
         assert.equal(fx.compRelease, FX_RANGES.FX_COMP_RELEASE.def);
+        const g = createProjectFx({ delayTime: undefined });
+        assert.equal(g.delayTime, FX_GLOBAL_RANGES.FX_G_DELAY_TIME.def);
     });
 
     test('out-of-range values are clamped to the engine’s own bounds', () => {
-        const fx = createTrackFx({ delayTime: 99999, delayFeedback: 5, compThreshold: -500 });
-        assert.equal(fx.delayTime, FX_RANGES.FX_DELAY_TIME.max);
-        assert.equal(fx.delayFeedback, FX_RANGES.FX_DELAY_FEEDBACK.max);
+        const fx = createTrackFx({ compThreshold: -500 });
         assert.equal(fx.compThreshold, FX_RANGES.FX_COMP_THRESHOLD.min);
+        const g = createProjectFx({ delayTime: 99999, delayFeedback: 5 });
+        assert.equal(g.delayTime, FX_GLOBAL_RANGES.FX_G_DELAY_TIME.max);
+        assert.equal(g.delayFeedback, FX_GLOBAL_RANGES.FX_G_DELAY_FEEDBACK.max);
     });
 
     test('only a real `true` switches an effect on', () => {
@@ -71,16 +74,15 @@ describe('createTrackFx', () => {
     });
 
     test('switching off keeps the settings — bypass, not reset', () => {
-        const configured = createTrackFx({ delay: true, delayTime: 125, delayMix: 0.8 });
+        const configured = createTrackFx({ delay: true, delayMix: 0.8 });
         const bypassed = createTrackFx({ ...configured, delay: false });
         assert.equal(bypassed.delay, false);
-        assert.equal(bypassed.delayTime, 125);
         assert.equal(bypassed.delayMix, 0.8);
     });
 
     test('a non-object partial is a default rack, not a crash', () => {
         for (const bad of [null, undefined, 'delay', 42, []]) {
-            assert.equal(createTrackFx(bad).delayTime, FX_RANGES.FX_DELAY_TIME.def);
+            assert.equal(createTrackFx(bad).delayMix, FX_RANGES.FX_DELAY_MIX.def);
         }
     });
 });
@@ -114,7 +116,7 @@ describe('normalizeProject and the rack', () => {
             sections: [], patterns: {},
         });
         assert.equal(project.fx.reverbLevel, FX_GLOBAL_RANGES.FX_G_REVERB_LEVEL.def);
-        assert.equal(project.tracks[0].fx.delayTime, FX_RANGES.FX_DELAY_TIME.def);
+        assert.equal(project.fx.delayTime, FX_GLOBAL_RANGES.FX_G_DELAY_TIME.def);
         assert.equal(project.tracks[0].fx.delay, false);
     });
 
@@ -151,14 +153,14 @@ describe('the rack survives a save/load round trip', () => {
     test('JSON out and back is the same rack', () => {
         const project = createProject({
             name: 'Round trip',
-            tracks: [{ slot: 0, name: 'Lead', fx: { delay: true, delayTime: 125, delayFeedback: 0.6 } }],
-            fx: { reverbLevel: 0.75, duckSource: 0, duckAmount: 18 },
+            tracks: [{ slot: 0, name: 'Lead', fx: { delay: true, delayMix: 0.6 } }],
+            fx: { reverbLevel: 0.75, duckSource: 0, duckAmount: 18, delayFeedback: 0.6 },
         });
         const back = createProject(JSON.parse(JSON.stringify(project)));
 
         assert.deepEqual(back.tracks[0].fx, project.tracks[0].fx);
         assert.deepEqual(back.fx, project.fx);
-        assert.equal(back.tracks[0].fx.delayFeedback, 0.6, 'not rounded on the way back');
+        assert.equal(back.fx.delayFeedback, 0.6, 'not rounded on the way back');
         assert.equal(back.fx.duckSource, 0);
     });
 

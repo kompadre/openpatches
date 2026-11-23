@@ -89,9 +89,11 @@ describe('what survives the round trip', () => {
 
     test('the track effects, on and off', () => {
         const before = build();
-        Object.assign(before.tracks[0].fx, { delay: true, comp: true, delayTime: 300, compRatio: 6 });
+        Object.assign(before.tracks[0].fx, { delay: true, comp: true, delayMix: 0.3, compRatio: 6 });
+        before.fx.delayTime = 300;
         const after = roundTrip(before);
         assert.deepEqual(after.tracks.map(t => t.fx), before.tracks.map(t => t.fx));
+        assert.equal(after.fx.delayTime, 300);
     });
 
     test('the music: sections, their clips, the patterns and the tempos', () => {

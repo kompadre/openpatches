@@ -619,6 +619,24 @@ export function normalizeProject(project) {
 
     // Reached by callers that mutate a project in place as well as by
     // createProject, so neither record can be assumed complete here.
+
+    // Rack-delay rescue: `delayTime`/`delayFeedback` left `FX_FIELDS` and
+    // now live on `project.fx` (FX_GLOBAL_FIELDS). A project saved before
+    // that move carries them per-track; `createTrackFx` below would wipe
+    // them. Read them first — the lowest-numbered track's values seed the
+    // rack bus.
+    if (!project.fx || project.fx.delayTime === undefined) {
+        for (const track of project.tracks) {
+            if (track.fx && track.fx.delayTime !== undefined) {
+                project.fx = { ...(project.fx || {}), delayTime: track.fx.delayTime };
+                if (track.fx.delayFeedback !== undefined) {
+                    project.fx.delayFeedback = track.fx.delayFeedback;
+                }
+                break;
+            }
+        }
+    }
+
     project.fx = createProjectFx(project.fx);
     for (const track of project.tracks) track.fx = createTrackFx(track.fx);
 

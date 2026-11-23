@@ -1,5 +1,5 @@
 // The effect parameter IDs are a contract between two files in two
-// languages: external/msfa-wasm/fx_params.h and html/synth/fx-params.js.
+// languages: msfa-engine/src/fx_params.h and html/synth/fx-params.js.
 // Nothing at runtime notices when they drift — a renumbered enum just
 // quietly points every saved project's "delay time" at something else.
 //
@@ -17,7 +17,7 @@ import {
 } from '../html/synth/fx-params.js';
 
 const HEADER = readFileSync(
-    new URL('../external/msfa-wasm/fx_params.h', import.meta.url), 'utf8');
+    new URL('../../msfa-engine/src/fx_params.h', import.meta.url), 'utf8');
 
 /**
  * Pull one `enum Name { ... }` out of the header as an ordered
@@ -107,10 +107,16 @@ describe('fx params: persisted field names', () => {
     // that silently never reaches the engine and never persists.
     const sorted = o => Object.values(o).slice().sort();
 
+    // Delay time/feedback are per-channel IDs in the engine (they write to
+    // the shared bus), but their persisted field names live in
+    // FX_GLOBAL_FIELDS — they are project-level, not track-level.
+    const DELAY_BUS = ['FX_DELAY_TIME', 'FX_DELAY_FEEDBACK'];
+
     test('every FxParam has exactly one field', () => {
-        assert.deepEqual(
-            sorted(FX_FIELDS),
-            Object.keys(FX_RANGES).slice().sort());
+        const expected = Object.keys(FX_RANGES)
+            .filter(k => k !== 'FX_PARAM_COUNT' && !DELAY_BUS.includes(k))
+            .sort();
+        assert.deepEqual(sorted(FX_FIELDS), expected);
         assert.equal(new Set(Object.values(FX_FIELDS)).size,
             Object.keys(FX_FIELDS).length, 'two fields point at one param');
     });

@@ -1,12 +1,17 @@
 // Per-track effect parameter IDs — the JS side of the WASM contract.
 //
-// MIRRORS external/msfa-wasm/fx_params.h. The two are kept in step by
+// MIRRORS msfa-engine/src/fx_params.h. The two are kept in step by
 // test/fx-params-sync.test.js, which parses the header and compares it to
 // the tables here. Append new entries at the END; renumbering silently
 // repoints every saved project's parameters.
 //
-// The chain is delay -> drive -> compressor -> reverb send. Drive sits
-// AFTER the delay on purpose: the repeats come out dirty.
+// The chain is delay -> drive -> bitcrush -> compressor -> reverb send.
+// Drive sits before the crush on purpose — what gets degraded is the dirty
+// signal, and the compressor then glues the crushed one.
+//
+// The delay's time and feedback set the rack's ONE shared bus (the engine
+// has a single delay line, like it has a single reverb); only delayMix is a
+// per-track value, and it is how a track says whether it takes part at all.
 
 /** Channels carrying effects. 8..15 (preview is 15) bypass the stage. */
 export const FX_CHANNELS = 8;
@@ -17,6 +22,7 @@ export const FxEnable = {
     FX_EN_DRIVE: 1 << 1,
     FX_EN_COMP: 1 << 2,
     FX_EN_SEND: 1 << 3,
+    FX_EN_BITCRUSH: 1 << 4,
 };
 
 /** Per-channel parameter IDs for setFxParam(channel, param, value). */
@@ -32,7 +38,9 @@ export const FxParam = {
     FX_COMP_RELEASE: 8,
     FX_COMP_MAKEUP: 9,
     FX_SEND_LEVEL: 10,
-    FX_PARAM_COUNT: 11,
+    FX_CRUSH_BITS: 11,
+    FX_CRUSH_RATE: 12,
+    FX_PARAM_COUNT: 13,
 };
 
 /** Global parameter IDs for setGlobalFxParam(param, value). */
@@ -45,7 +53,9 @@ export const FxGlobalParam = {
     FX_G_DUCK_THRESHOLD: 5,
     FX_G_DUCK_ATTACK: 6,
     FX_G_DUCK_RELEASE: 7,
-    FX_G_PARAM_COUNT: 8,
+    FX_G_DELAY_TIME: 8,
+    FX_G_DELAY_FEEDBACK: 9,
+    FX_G_PARAM_COUNT: 10,
 };
 
 /**
@@ -68,6 +78,8 @@ export const FX_RANGES = {
     FX_COMP_RELEASE: { min: 1, max: 2000, def: 150, unit: 'ms' },
     FX_COMP_MAKEUP: { min: 0, max: 24, def: 0, unit: 'dB' },
     FX_SEND_LEVEL: { min: 0, max: 1, def: 0, unit: '' },
+    FX_CRUSH_BITS: { min: 4, max: 16, def: 16, unit: 'bit', step: 1 },
+    FX_CRUSH_RATE: { min: 1, max: 64, def: 1, unit: 'x', step: 1 },
 };
 
 /**
@@ -81,8 +93,6 @@ export const FX_RANGES = {
  * the Mixer needs to learn the new name.
  */
 export const FX_FIELDS = {
-    delayTime: 'FX_DELAY_TIME',
-    delayFeedback: 'FX_DELAY_FEEDBACK',
     delayMix: 'FX_DELAY_MIX',
     driveAmount: 'FX_DRIVE_AMOUNT',
     driveLevel: 'FX_DRIVE_LEVEL',
@@ -92,6 +102,8 @@ export const FX_FIELDS = {
     compRelease: 'FX_COMP_RELEASE',
     compMakeup: 'FX_COMP_MAKEUP',
     sendLevel: 'FX_SEND_LEVEL',
+    crushBits: 'FX_CRUSH_BITS',
+    crushRate: 'FX_CRUSH_RATE',
 };
 
 export const FX_GLOBAL_FIELDS = {
@@ -103,6 +115,8 @@ export const FX_GLOBAL_FIELDS = {
     duckThreshold: 'FX_G_DUCK_THRESHOLD',
     duckAttack: 'FX_G_DUCK_ATTACK',
     duckRelease: 'FX_G_DUCK_RELEASE',
+    delayTime: 'FX_G_DELAY_TIME',
+    delayFeedback: 'FX_G_DELAY_FEEDBACK',
 };
 
 /** Which boolean on `track.fx` switches which bit of the enable mask. */
@@ -111,6 +125,7 @@ export const FX_ENABLE_FIELDS = {
     drive: 'FX_EN_DRIVE',
     comp: 'FX_EN_COMP',
     send: 'FX_EN_SEND',
+    crush: 'FX_EN_BITCRUSH',
 };
 
 /** The enable bitmask for a `track.fx` record. */
@@ -132,4 +147,6 @@ export const FX_GLOBAL_RANGES = {
     FX_G_DUCK_THRESHOLD: { min: -60, max: 0, def: -30, unit: 'dB' },
     FX_G_DUCK_ATTACK: { min: 0.1, max: 200, def: 5, unit: 'ms' },
     FX_G_DUCK_RELEASE: { min: 1, max: 2000, def: 180, unit: 'ms' },
+    FX_G_DELAY_TIME: { min: 1, max: 750, def: 250, unit: 'ms' },
+    FX_G_DELAY_FEEDBACK: { min: 0, max: 0.95, def: 0.35, unit: '' },
 };

@@ -71,7 +71,7 @@ test.describe('track effects', () => {
         expect(fx.tracks[0].delay).toBe(false);
         expect(fx.tracks[0].drive).toBe(false);
         // Parameters are present and sane even though nothing is on.
-        expect(fx.tracks[0].delayTime).toBeGreaterThan(0);
+        expect(fx.global.delayTime).toBeGreaterThan(0);
         expect(fx.global.duckSource).toBe(-1);
     });
 
@@ -115,8 +115,12 @@ test.describe('track effects', () => {
         await openApp(page);
         await seedTrack(page);
 
-        await page.evaluate(() => window.__opFx.set(0, 'delayFeedback', 0.65));
-        expect(await page.evaluate(() => window.__opFx.list().tracks[0].delayFeedback))
+        await page.evaluate(() => window.__opFx.set(0, 'delayMix', 0.65));
+        expect(await page.evaluate(() => window.__opFx.list().tracks[0].delayMix))
+            .toBeCloseTo(0.65, 5);
+        // The global delay bus keeps its fraction too.
+        await page.evaluate(() => window.__opFx.global('delayFeedback', 0.65));
+        expect(await page.evaluate(() => window.__opFx.list().global.delayFeedback))
             .toBeCloseTo(0.65, 5);
     });
 
@@ -124,7 +128,7 @@ test.describe('track effects', () => {
         await openApp(page);
         await seedTrack(page);
         await page.evaluate(() => window.__opFx.on(0, 'delay'));
-        await page.evaluate(() => window.__opFx.set(0, 'delayTime', 125));
+        await page.evaluate(() => window.__opFx.global('delayTime', 125));
         await page.evaluate(() => window.__opFx.global('reverbLevel', 0.8));
         await page.evaluate(() => window.__opProject.flush());
 
@@ -132,7 +136,7 @@ test.describe('track effects', () => {
 
         const fx = await page.evaluate(() => window.__opFx.list());
         expect(fx.tracks[0].delay).toBe(true);
-        expect(fx.tracks[0].delayTime).toBe(125);
+        expect(fx.global.delayTime).toBe(125);
         expect(fx.global.reverbLevel).toBeCloseTo(0.8, 5);
     });
 
@@ -235,8 +239,8 @@ test.describe('track effects', () => {
         const dry = await measure();
 
         await page.evaluate(() => {
-            window.__opFx.set(0, 'delayTime', 600);
-            window.__opFx.set(0, 'delayFeedback', 0.75);
+            window.__opFx.global('delayTime', 600);
+            window.__opFx.global('delayFeedback', 0.75);
             window.__opFx.set(0, 'delayMix', 0.9);
             window.__opFx.on(0, 'delay');
         });
@@ -334,8 +338,9 @@ test.describe('the Mixer’s effect controls', () => {
         await expect(tip).toBeVisible();
         await expect(tip.locator('.fx-tip-row[data-flag="comp"]')).toHaveText(/Compressor\s*On/);
         await expect(tip.locator('.fx-tip-row[data-flag="delay"]')).toHaveText(/Delay\s*–/);
-        // The effect that does not exist yet is named, not offered.
-        await expect(tip.locator('.fx-tip-row[data-flag="crush"]')).toHaveText(/Bit crusher\s*Soon/);
+        // The placeholder is now Chorus; Bit crusher is live.
+        await expect(tip.locator('.fx-tip-row[data-flag="crush"]')).toHaveText(/Bit crusher\s*–/);
+        await expect(tip.locator('.fx-tip-row[data-flag="chorus"]')).toHaveText(/Chorus\s*Soon/);
         await page.screenshot({ path: 'test-results/fx-tooltip.png' });
 
         // Moving away takes it with you; clicking opens the popover instead.
@@ -346,25 +351,24 @@ test.describe('the Mixer’s effect controls', () => {
         await expect(page.locator('.fx-tip')).toHaveCount(0);
     });
 
-    test('the bit crusher is shown as not yet available', async ({ page }) => {
+    test('the bit crusher is live with its controls', async ({ page }) => {
         await mixerWithVoices(page);
         await page.locator('.voicebank-item').first().locator('.voicebank-fx').click();
         const section = page.locator('.fx-pop-track .fx-section[data-flag="crush"]');
         await expect(section).toBeVisible();
         await expect(section.locator('.fx-section-label')).toHaveText('Bit crusher');
-        await expect(section.locator('.fx-section-soon')).toHaveText('Soon');
-        await expect(section.locator('.fx-toggle')).toBeDisabled();
-        await expect(section.locator('.fx-row')).toHaveCount(0);
+        await expect(section.locator('.fx-toggle')).toBeEnabled();
+        await expect(section.locator('.fx-row')).toHaveCount(2);
     });
 
     test('a slider commits on release and keeps its fraction', async ({ page }) => {
         await mixerWithVoices(page);
         await page.locator('.voicebank-item').first().locator('.voicebank-fx').click();
-        const range = page.locator('.fx-pop-track .fx-row[data-field="delayFeedback"] .fx-range');
+        const range = page.locator('.fx-pop-track .fx-row[data-field="delayMix"] .fx-range');
         await range.fill('0.65');       // fires input + change on a range
-        expect(await page.evaluate(() => window.__opFx.list().tracks.find(t => t.slot === 0).delayFeedback))
+        expect(await page.evaluate(() => window.__opFx.list().tracks.find(t => t.slot === 0).delayMix))
             .toBeCloseTo(0.65, 5);
-        await expect(page.locator('.fx-pop-track .fx-row[data-field="delayFeedback"] .fx-row-value'))
+        await expect(page.locator('.fx-pop-track .fx-row[data-field="delayMix"] .fx-row-value'))
             .toHaveText('0.650');
     });
 

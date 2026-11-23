@@ -56,7 +56,7 @@ import {
  */
 export const TRACK_SECTIONS = [
     { flag: 'delay', label: 'Delay', letter: 'D', params: [
-        ['delayTime', 'Time'], ['delayFeedback', 'Feedback'], ['delayMix', 'Mix'],
+        ['delayMix', 'Mix'],
     ] },
     { flag: 'drive', label: 'Drive', letter: 'O', params: [
         ['driveAmount', 'Amount'], ['driveLevel', 'Level'],
@@ -68,11 +68,17 @@ export const TRACK_SECTIONS = [
     { flag: 'send', label: 'Reverb send', letter: 'R', params: [
         ['sendLevel', 'Send'],
     ] },
-    { flag: 'crush', label: 'Bit crusher', letter: 'B', params: [],
+    { flag: 'crush', label: 'Bit crusher', letter: 'B', params: [
+        ['crushBits', 'Bits'], ['crushRate', 'Rate'],
+    ] },
+    { flag: 'chorus', label: 'Chorus', letter: 'H', params: [],
       disabled: true, note: 'Not in the engine yet' },
 ];
 
 export const GLOBAL_SECTIONS = [
+    { label: 'Delay', params: [
+        ['delayTime', 'Time'], ['delayFeedback', 'Feedback'],
+    ] },
     { label: 'Reverb', params: [
         ['reverbDecay', 'Decay'], ['reverbDamping', 'Damping'], ['reverbLevel', 'Level'],
     ] },
@@ -109,8 +115,10 @@ export function fxSummaryText(fx) {
 }
 
 // A slider step that reads as a round number at the range's scale: 0.001
-// over a 0..1 range, 1 over 1..750 ms, 0.1 over -60..0 dB.
-function niceStep(range) {
+// over a 0..1 range, 1 over 1..750 ms, 0.1 over -60..0 dB. An explicit
+// `step` on the range wins — integer-only parameters need it.
+function niceStep(range, rangeDef) {
+    if (rangeDef && rangeDef.step) return rangeDef.step;
     if (!(range > 0)) return 1;
     return Math.pow(10, Math.floor(Math.log10(range / 200)));
 }
@@ -343,7 +351,7 @@ function sliderRow(field, label, range, read, onLive, onCommit) {
     name.textContent = label;
     row.appendChild(name);
 
-    const step = niceStep(range.max - range.min);
+    const step = niceStep(range.max - range.min, range);
     const input = document.createElement('input');
     input.type = 'range';
     input.className = 'fx-range';
@@ -367,6 +375,7 @@ function sliderRow(field, label, range, read, onLive, onCommit) {
     });
     input.addEventListener('change', () => {
         const v = clamp(input.value);
+        input.value = String(v); // snap the slider position too
         value.textContent = formatValue(v, range, step);
         onCommit(v);
     });

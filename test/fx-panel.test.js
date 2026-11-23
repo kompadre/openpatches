@@ -78,7 +78,7 @@ describe('the panel covers the engine', () => {
     test('every live section switches a real flag', () => {
         for (const s of TRACK_SECTIONS) {
             if (s.disabled) continue;
-            assert.ok(s.flag in { delay: 1, drive: 1, comp: 1, send: 1 }, s.flag);
+            assert.ok(s.flag in { delay: 1, drive: 1, comp: 1, send: 1, crush: 1 }, s.flag);
         }
     });
 
@@ -103,13 +103,16 @@ describe('the panel covers the engine', () => {
     test('fxSummary flags the effects that are on, and skips placeholders', () => {
         const on = fxSummary({ delay: true, comp: true }).filter(l => l.on).map(l => l.letter);
         assert.deepEqual(on, ['D', 'C']);
-        assert.deepEqual(fxSummary(null).map(l => l.on), [false, false, false, false]);
+        assert.deepEqual(fxSummary(null).map(l => l.on), [false, false, false, false, false]);
         // A stored "1" is not on — only a real true.
-        assert.deepEqual(fxSummary({ delay: 1 }).map(l => l.on), [false, false, false, false]);
-        // The placeholder is not one of the four: it can never be on, so
-        // counting it would overstate what the track is doing.
-        assert.deepEqual(fxSummary({ crush: true }).map(l => l.on), [false, false, false, false]);
-        assert.equal(fxOnCount({ crush: true }), 0);
+        assert.deepEqual(fxSummary({ delay: 1 }).map(l => l.on), [false, false, false, false, false]);
+        // Crush is live now; the placeholder is Chorus, which can never be on.
+        assert.deepEqual(fxSummary({ crush: true }).map(l => l.on), [false, false, false, false, true]);
+        assert.equal(fxOnCount({ crush: true }), 1);
+        // The placeholder is not counted: it can never be on, so counting
+        // it would overstate what the track is doing.
+        assert.deepEqual(fxSummary({ chorus: true }).map(l => l.on), [false, false, false, false, false]);
+        assert.equal(fxOnCount({ chorus: true }), 0);
     });
 
     test('fxSummaryText names the effects that are on', () => {
@@ -144,16 +147,16 @@ describe('the strip', () => {
         const session = seed([
             { id: 'a', slot: 0 },
             { id: 'b', slot: 1, fx: { delay: true } },
-            { id: 'c', slot: 2, fx: { delay: true, drive: true, comp: true, send: true } },
+            { id: 'c', slot: 2, fx: { delay: true, drive: true, comp: true, send: true, crush: true } },
             // A placeholder flag must not tint anything: it is not an effect.
-            { id: 'd', slot: 3, fx: { crush: true } },
+            { id: 'd', slot: 3, fx: { chorus: true } },
         ]);
         const bank = createVoiceBank({ session });
         const items = bank.querySelectorAll('.voicebank-item');
         const count = (i) => items[i].querySelector('.voicebank-fx').dataset.fxCount;
         assert.equal(count(0), '0');
         assert.equal(count(1), '1');
-        assert.equal(count(2), '4');
+        assert.equal(count(2), '5');
         assert.equal(count(3), '0');
     });
 
@@ -206,7 +209,7 @@ describe('the strip', () => {
             .map(r => [r.dataset.flag, r.querySelector('.fx-tip-state').textContent]);
         assert.deepEqual(rows, [
             ['delay', 'On'], ['drive', '–'], ['comp', '–'],
-            ['send', '–'], ['crush', 'Soon'],
+            ['send', '–'], ['crush', '–'], ['chorus', 'Soon'],
         ]);
 
         btn.dispatch('blur');
@@ -261,7 +264,7 @@ describe('the strip', () => {
 
 describe('the track popover', () => {
     test('opens with the track’s values and flags', () => {
-        const session = seed([{ id: 'a', slot: 0, fx: { delay: true, delayTime: 125 } }]);
+        const session = seed([{ id: 'a', slot: 0, fx: { delay: true, delayMix: 0.5 } }]);
         const bank = createVoiceBank({ session });
         const pop = openStrip(bank, 0);
 
@@ -269,9 +272,8 @@ describe('the track popover', () => {
         const toggles = pop.querySelectorAll('.fx-toggle');
         assert.deepEqual(toggles.map(t => [t.dataset.flag, !!t.checked]),
             [['delay', true], ['drive', false], ['comp', false], ['send', false],
-             ['crush', false]]);
-        assert.equal(row(pop, 'delayTime').querySelector('.fx-range').value, '125');
-        assert.equal(row(pop, 'delayTime').querySelector('.fx-row-value').textContent, '125 ms');
+             ['crush', false], ['chorus', false]]);
+        assert.equal(row(pop, 'delayMix').querySelector('.fx-range').value, '0.5');
     });
 
     test('a slider tick is live only: engine yes, project no', () => {
@@ -308,14 +310,14 @@ describe('the track popover', () => {
         const session = seed([{ id: 'a', slot: 0 }]);
         const bank = createVoiceBank({ session });
         const pop = openStrip(bank, 0);
-        const input = row(pop, 'delayFeedback').querySelector('.fx-range');
-        input.value = '7';
+        const input = row(pop, 'crushRate').querySelector('.fx-range');
+        input.value = '999';
         input.dispatch('change');
-        assert.equal(track(session, 0).fx.delayFeedback, FX_RANGES.FX_DELAY_FEEDBACK.max);
+        assert.equal(track(session, 0).fx.crushRate, FX_RANGES.FX_CRUSH_RATE.max);
     });
 
     test('the toggle commits at once and keeps the parameters', () => {
-        const session = seed([{ id: 'a', slot: 0, fx: { delay: true, delayTime: 125, delayMix: 0.9 } }]);
+        const session = seed([{ id: 'a', slot: 0, fx: { delay: true, delayMix: 0.9 } }]);
         const bank = createVoiceBank({ session });
         const pop = openStrip(bank, 0);
 
@@ -325,8 +327,7 @@ describe('the track popover', () => {
 
         const fx = track(session, 0).fx;
         assert.equal(fx.delay, false);
-        assert.equal(fx.delayTime, 125, 'bypass, not reset');
-        assert.equal(fx.delayMix, 0.9);
+        assert.equal(fx.delayMix, 0.9, 'bypass, not reset');
     });
 
     test('the strip’s count follows a commit', () => {
@@ -344,27 +345,23 @@ describe('the track popover', () => {
         assert.equal(btn._attrs['aria-label'], 'Effects: Compressor. Click to edit.');
     });
 
-    test('the bit crusher placeholder shows, disabled, and writes nothing', () => {
+    test('the bit crusher is live with its two controls', () => {
         const session = seed([{ id: 'a', slot: 0 }]);
-        const events = [];
-        session.subscribe(ev => events.push(ev.source));
         const bank = createVoiceBank({ session });
         const pop = openStrip(bank, 0);
 
         const section = pop.querySelectorAll('.fx-section').find(s => s.dataset.flag === 'crush');
-        assert.ok(section, 'the placeholder section is there');
-        assert.ok(section.classList.contains('disabled'));
+        assert.ok(section, 'the bit crusher section is there');
+        assert.ok(!section.classList.contains('disabled'), 'it is live now');
         assert.equal(section.querySelector('.fx-section-label').textContent, 'Bit crusher');
-        assert.equal(section.querySelector('.fx-section-soon').textContent, 'Soon');
-        assert.equal(section.querySelectorAll('.fx-row').length, 0, 'no controls yet');
+        assert.equal(section.querySelectorAll('.fx-row').length, 2, 'Bits and Rate');
 
+        // The toggle is wired: turning it on writes the flag.
         const toggle = section.querySelector('.fx-toggle');
-        assert.equal(toggle.disabled, true);
-        // Even forced, it has no listener and so no path into the project.
+        assert.equal(toggle.disabled, false);
         toggle.checked = true;
         toggle.dispatch('change');
-        assert.equal(track(session, 0).fx.crush, undefined);
-        assert.ok(!events.includes('voicebank-fx'), 'nothing was committed');
+        assert.equal(track(session, 0).fx.crush, true);
     });
 
     test('writes go to whichever track is on the slot NOW', () => {
@@ -408,13 +405,15 @@ describe('the track popover', () => {
     });
 
     test('a double-click on a label returns the engine default', () => {
-        const session = seed([{ id: 'a', slot: 0, fx: { delayTime: 700 } }]);
+        const session = seed([{ id: 'a', slot: 0, fx: { delayMix: 0.8 } }]);
+        session.update((p) => { p.fx.delayTime = 700; }, 'voicebank-fx', 'tracks');
         const live = [];
         const bank = createVoiceBank({ session, onFxLive: (s, f, v) => live.push(v) });
         const pop = openStrip(bank, 0);
-        row(pop, 'delayTime').querySelector('.fx-row-label').dispatch('dblclick');
-        assert.equal(track(session, 0).fx.delayTime, FX_RANGES.FX_DELAY_TIME.def);
-        assert.deepEqual(live, [FX_RANGES.FX_DELAY_TIME.def]);
+        // delayMix is the per-track delay control still on the strip.
+        row(pop, 'delayMix').querySelector('.fx-row-label').dispatch('dblclick');
+        assert.equal(track(session, 0).fx.delayMix, FX_RANGES.FX_DELAY_MIX.def);
+        assert.deepEqual(live, [FX_RANGES.FX_DELAY_MIX.def]);
     });
 });
 

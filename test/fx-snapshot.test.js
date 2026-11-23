@@ -12,7 +12,7 @@
 import { test, before, beforeEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { installBrowserEnv } from './harness.js';
-import { FxParam, FxGlobalParam, FxEnable } from '../html/synth/fx-params.js';
+import { FxParam, FxGlobalParam, FxEnable, FX_FIELDS } from '../html/synth/fx-params.js';
 import { createProject } from '../html/components/project-model.js';
 
 let audio;
@@ -77,7 +77,8 @@ function projectWith(spec, globalFx) {
 
 describe('sendFxSnapshot', () => {
     test('pushes every parameter the first time', () => {
-        const p = projectWith({ 0: { delay: true, delayTime: 125 } });
+        const p = projectWith({ 0: { delay: true, delayMix: 0.4 } });
+        p.fx.delayTime = 125;
         audio.sendFxSnapshot(p.tracks, p.fx);
 
         const snap = snapshot();
@@ -86,10 +87,14 @@ describe('sendFxSnapshot', () => {
         assert.ok(ch0, 'slot 0 was pushed');
         assert.equal(ch0.mask, FxEnable.FX_EN_DELAY);
         const byId = Object.fromEntries(ch0.params);
-        assert.equal(byId[FxParam.FX_DELAY_TIME], 125);
-        // Every parameter, not just the changed-looking one — the engine
-        // has defaults of its own and they are not the project's.
-        assert.equal(ch0.params.length, FxParam.FX_PARAM_COUNT);
+        assert.equal(byId[FxParam.FX_DELAY_MIX], 0.4);
+        // Every per-channel parameter, not just the changed-looking one —
+        // the engine has defaults of its own and they are not the project's.
+        // Delay time/feedback are global now (the shared bus).
+        assert.equal(ch0.params.length, Object.keys(FX_FIELDS).length);
+        // The global delay rides in the same message.
+        const gById = Object.fromEntries(snap.global || []);
+        assert.equal(gById[FxGlobalParam.FX_G_DELAY_TIME], 125);
     });
 
     test('sends the parameters before the mask', () => {
@@ -225,7 +230,7 @@ describe('single-parameter setters', () => {
 
 describe('emergencyStop', () => {
     test('clears the cache so the next push is a full one', () => {
-        const p = projectWith({ 0: { delay: true, delayTime: 125 } });
+        const p = projectWith({ 0: { delay: true, delayMix: 0.4 } });
         audio.sendFxSnapshot(p.tracks, p.fx);
 
         audio.emergencyStop();
@@ -233,7 +238,7 @@ describe('emergencyStop', () => {
 
         audio.sendFxSnapshot(p.tracks, p.fx);
         const ch0 = channelIn(snapshot(), 0);
-        assert.equal(ch0.params.length, FxParam.FX_PARAM_COUNT,
+        assert.equal(ch0.params.length, Object.keys(FX_FIELDS).length,
             'after a reinit the whole rack should be re-pushed');
     });
 });
