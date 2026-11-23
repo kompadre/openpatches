@@ -6,6 +6,64 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
+### Rack-level delay + live bit crusher — DONE 2026-11-22 (committed f3c54c9)
+
+The FX panel has to catch up with the engine, which moved under it. Two
+product decisions are already made (user, 2026-11-22):
+
+1. **Delay is one bus, stored in `project.fx`.** Rack Time/Feedback join the
+   shared reverb and ducker as `FX_G_DELAY_TIME` / `FX_G_DELAY_FEEDBACK`,
+   appended to the global enum (append-only: saved projects store these IDs by
+   position). The per-channel `FX_DELAY_TIME`/`FEEDBACK` IDs keep routing to
+   the same bus, so nothing saved breaks. On load, if `project.fx` has no rack
+   delay, the **lowest-numbered track's** stored `delayTime`/`delayFeedback`
+   seeds it.
+2. **The placeholder slot passes on.** Bit crusher goes live with Bits/Rate
+   rows, and the panel's reserved "Soon" section goes to the next effect
+   (Chorus).
+
+**Phases (agreed; P1 DONE 2026-11-22):**
+
+- **P1 — engine + contract tables (audio-neutral). DONE 2026-11-22.** In
+  `/home/alex/Projects/msfa-engine`: appended `FX_G_DELAY_TIME`/`FX_G_DELAY_FEEDBACK`
+  to `FxGlobalParam` in `src/fx_params.h` and routed them in `SetGlobalParam()`
+  to the same bus fields (`delay_samples_target_`, `delay_feedback_`) the
+  per-channel IDs write. Footprint golden updated (+304 B, intentional). In
+  `html/synth/fx-params.js`: mirrored `FxGlobalParam`, `FX_GLOBAL_RANGES`,
+  `FX_GLOBAL_FIELDS`; moved `delayTime`/`delayFeedback` out of `FX_FIELDS`
+  into `FX_GLOBAL_FIELDS`; `crushBits`/`crushRate` already in `FX_FIELDS`.
+  *Gate passed: engine goldens CRC `2447db6f` unchanged; `fx-params-sync` 13/13.*
+  WASM rebuilt from the engine repo.
+
+- **P2 — model + migration. DONE 2026-11-22.** Rack-delay rescue in
+  `normalizeProject()` runs **before** `createProjectFx`/`createTrackFx`: if
+  `project.fx.delayTime` is absent, the lowest-numbered track's stored
+  `delayTime`/`delayFeedback` seed the rack bus. `createTrackFx` no longer
+  creates those fields (they left `FX_FIELDS`). Tests updated to the new
+  truth: delay lives on `project.fx`, not `track.fx`. `sendFxSnapshot` pushes
+  them as global params. No `exportProject` change needed (`fx: body.fx`
+  travels wholesale). *Gate passed: `project-model`, `project-io`,
+  `track-fx-model`, `storage-and-merge`, `fx-params-sync`, `fx-snapshot` —
+  all green.*
+
+- **P3 — panel. DONE 2026-11-22.** `GLOBAL_SECTIONS` gained a Delay section
+  (Time/Feedback → `project.fx`); the track's Delay section keeps only **Mix**;
+  Bit crusher went live (`[['crushBits','Bits'], ['crushRate','Rate']]`,
+  `disabled` off); the placeholder slot is now Chorus with
+  `note: 'Not in the engine yet'`. The failing tests were rewritten into their
+  new truth. *Gate passed: `fx-panel` 31/31 green.*
+
+- **P4 — verification. DONE 2026-11-22.** `node --check` on every touched
+  file (fx-params.js, project-model.js, fx-panel.js, all test files). Full
+  `node --test test/` — **1626/1626 green** (baseline was 1624/1626). Playwright
+  `e2e/fx.spec.js` — **17/17 green**. Engine `make check` — **4/4 green**,
+  goldens at `2447db6f`.
+
+**Where the tree stands (2026-11-23):** P1–P4 committed as `f3c54c9`.
+Tracker cap handles committed as `d374111`. Full unit **1626/1626**; full
+Playwright **184/185** (1 known flaky: mobile metering, documented below);
+engine **4/4** with goldens at `2447db6f`.
+
 ### Projects on the Patches tab, auditioned as modules — phases agreed 2026-11-20; P0, P1, P2 DONE
 
 New task (not from TODO.md). See the other projects from the Patches tab,
@@ -796,7 +854,7 @@ OpenPatches is a browser-based DX7 patch editor and sequencer. It communicates w
 - `html/synth/tick-worker.js`: Web Worker heartbeat for pianoroll. Atomics.wait path (SharedArrayBuffer) for zero-CPU sleeping, setTimeout fallback. Absolute targeting (`anchorAt + (col - anchorCol) * msPer`), spin for sub-ms precision. Start/stop via a generation counter in shared memory (`Int32Array[0]`): app.js `startTickWorker`/`stopTickWorker` bump it + `Atomics.notify`; a loop exits when the counter moves, and a `start` whose `gen` is outdated is ignored. Always start through `opts.startWorker`, never raw `postMessage`. Worker stays alive for reuse. **Live tempo** (`Int32Array[1]`, milli-BPM — formerly the reserved slot): `setTickWorkerTempo` in app.js stores it and notifies; the fallback path takes a `{type:'tempo'}` message instead. It cannot be a message on the Atomics path — that loop blocks in `Atomics.wait` and never returns to its event loop, so a `postMessage` sits unread until the transport stops. A change **re-anchors**, it does not restart: the grid is recomputed from the last tick emitted, so emitted ticks keep their timing, pending ones move, and `rawCol` keeps counting. Gotcha when editing either loop: recompute the target *after* waking and *before* the precision spin, or a tempo drop is spun through at the old, shorter interval and the tick fires early.
 - `html/synth/dx7-synth.js`: Batch waveform rendering only (main thread WASM). No realtime synth code.
 - `html/synth/dx7-processor.js`: AudioWorkletProcessor wrapping MSFA DX7 engine. Ring buffer (~300ms lookahead) for audio stability. Handles `voice-snapshot`, `midi`, `patch`, `play-samples`, `channel-volume`, `reinit` messages. MIDI logging via `logMidi` no-op (override to enable). `meters` / `scope` on-off messages: metering is read after `process()`'s output (the master, exactly what is heard) plus `read_channel_meters()` (per channel, ~12 ms ahead because of the ring's lookahead — not worth correcting); `captureScope(n)` must run **right after every `render_audio()`** (fill loop and underrun path), because the next render overwrites the engine's single capture. The real processor class runs under node:test given just `AudioWorkletProcessor`, `registerProcessor` and `sampleRate` (`test/processor-meters.test.js`).
-- WASM: `html/synth/wasm/msfa.wasm` (zig c++ build). Binary fetched on main thread, passed to AudioWorklet via `processorOptions`. Static buffers: `get_patch_buffer()`, `load_voice_from_buffer()`. Voice stealing with 64-sample fade-out. **16 channels, 16 voice slots, 32 notes of polyphony shared by all.** Channels 0–7 are the Mixer's and the only ones through the effects rack (`FX_CHANNELS` = 8; 8–15 are summed dry via `fx_rest_`); 15 is the preview; **8–14 are unused**. `read_channel_meters()` → 32 int32s (16 peaks, then 16 clip counts) since the last call, which clears them; full scale is `1 << 28`. `get_channel_samples()` is **post-effects** for 0–7 where the rack runs (`FxRack::ChannelOut`), without the shared reverb return or the global filter. `init_engine(sr)` once per instance (builds LUTs, sets volumes); `reset_engine()` before every offline render — deletes and recreates the SynthUnit and clears the MIDI ring buffer so renders are independent and memory stays flat. The main-thread renderers (`dx7-synth.js`, `audio-manager.js` offline path) each hold their own instance.
+- WASM: `html/synth/wasm/msfa.wasm`, built by `Makefile.msfa` from **`/home/alex/Projects/msfa-engine`** (separate git repo: `src/` is the engine, `targets/wasm/msfa_bridge.cpp` is the AudioWorklet adapter). `external/msfa-wasm/` is a **stale copy that no build reads any more** — deletion candidate, and `CREDITS.md` still names it. Binary fetched on main thread, passed to AudioWorklet via `processorOptions`. Static buffers: `get_patch_buffer()`, `load_voice_from_buffer()`. Voice stealing with 64-sample fade-out. **16 channels, 16 voice slots, 32 notes of polyphony shared by all.** Channels 0–7 are the Mixer's and the only ones through the effects rack (`FX_CHANNELS` = 8; 8–15 are summed dry via `fx_rest_`); 15 is the preview; **8–14 are unused**. The rack's chain is delay → drive → bitcrush → compressor → reverb send, with **one shared delay bus** (time and feedback are rack-wide; a track's `delayMix` says whether it takes part at all, since a device with ~511 KB cannot have eight of them) and one ducker. `read_channel_meters()` → 32 int32s (16 peaks, then 16 clip counts) since the last call, which clears them; full scale is `1 << 28`. `get_channel_samples()` is **post-effects** for 0–7 where the rack runs (`FxRack::ChannelOut`), without the shared reverb return or the global filter. `init_engine(sr)` once per instance (builds LUTs, sets volumes); `reset_engine()` before every offline render — **re-initialises the one static SynthUnit in place** (`Reset()`: zeroes the object, rebuilds the constructor's invariants, placement-new of `filter_` because `ResoFilter` is polymorphic) and clears the MIDI ring buffer, so renders stay independent and the engine holds **no heap at all**: it never deletes and recreates the object. The main-thread renderers (`dx7-synth.js`, `audio-manager.js` offline path) each hold their own instance.
 
 **Layout (CSS Grid):**
 - `#page-content`: CSS grid, `grid-template-rows: 1fr 1fr`, `height: calc(100vh - header - footer)`. Top half: night-sky, bottom half: piano dock.
