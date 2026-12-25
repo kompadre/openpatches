@@ -5,7 +5,7 @@
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeWavSamples, releaseWavUrl } from '../html/components/patch.js';
+import { decodeWav, decodeWavSamples, releaseWavUrl } from '../html/components/patch.js';
 
 function chunk(id, body) {
     const padded = body.length % 2 ? Buffer.concat([body, Buffer.alloc(1)]) : body;
@@ -81,6 +81,38 @@ describe('decodeWavSamples', () => {
         assert.equal(s.length, 2);
         close(s[0], 0.125);
         close(s[1], -0.5);
+    });
+
+    test('8, 24 and 32-bit PCM are accepted', () => {
+        const cases = {
+            8: Buffer.from([192, 64]),
+            24: Buffer.from([0, 0, 0x40, 0, 0, 0xC0]),
+            32: Buffer.from([0, 0, 0, 0x40, 0, 0, 0, 0xC0]),
+        };
+        for (const [bits, data] of Object.entries(cases)) {
+            const s = decodeWavSamples(wav(fmtChunk({ bits: Number(bits) }), chunk('data', data)));
+            assert.equal(s.length, 2, `${bits} bits`);
+            close(s[0], 0.5);
+            close(s[1], -0.5);
+        }
+    });
+
+    test('the extensible header names its format further in', () => {
+        const head = Buffer.alloc(40);
+        fmtChunk({ format: 0xFFFE, bits: 32 }).copy(head, 0, 8, 24);
+        head.writeUInt16LE(22, 16);
+        head.writeUInt16LE(3, 24); // float
+        const b = Buffer.alloc(4);
+        b.writeFloatLE(0.125, 0);
+        close(decodeWavSamples(wav(chunk('fmt ', head), chunk('data', b)))[0], 0.125);
+    });
+
+    test('an unknown format is null, not noise', () => {
+        assert.equal(decodeWavSamples(wav(fmtChunk({ format: 0x11, bits: 16 }), pcm16([0.1]))), null);
+    });
+
+    test('decodeWav tells the sample rate', () => {
+        assert.equal(decodeWav(wav(fmtChunk({ rate: 48000 }), pcm16([0.1]))).sampleRate, 48000);
     });
 
     test('data before fmt is rejected, not misread', () => {

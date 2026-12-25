@@ -12,6 +12,12 @@ export function releaseWavUrl(url) {
 }
 
 export function decodeWavSamples(arrayBuffer) {
+    const wav = decodeWav(arrayBuffer);
+    return wav && wav.samples;
+}
+
+// The same with the sample rate: `{samples, sampleRate}`, or null.
+export function decodeWav(arrayBuffer) {
     try {
         const view = new DataView(arrayBuffer);
         if (view.byteLength < 12 || view.getUint32(0, false) !== 0x52494646) return null;
@@ -28,11 +34,17 @@ export function decodeWavSamples(arrayBuffer) {
                 fmt = {
                     format: view.getUint16(body, true),
                     channels: view.getUint16(body + 2, true),
+                    sampleRate: view.getUint32(body + 4, true),
                     bitsPerSample: view.getUint16(body + 14, true),
                 };
+                // WAVE_FORMAT_EXTENSIBLE: the real format is in the sub-format.
+                if (fmt.format === 0xFFFE && chunkSize >= 26 && body + 26 <= view.byteLength) {
+                    fmt.format = view.getUint16(body + 24, true);
+                }
             } else if (chunkId === 0x64617461) { // 'data'
                 if (!fmt) return null;
-                return decodePcm(view, body, Math.min(chunkSize, view.byteLength - body), fmt);
+                const samples = decodePcm(view, body, Math.min(chunkSize, view.byteLength - body), fmt);
+                return samples && { samples, sampleRate: fmt.sampleRate };
             }
             offset = body + chunkSize + (chunkSize % 2);
         }
@@ -42,16 +54,24 @@ export function decodeWavSamples(arrayBuffer) {
     return null;
 }
 
-// 16-bit PCM (the only format the server and the offline renderer emit) and
-// 32-bit float, mixed down to mono.
+// 8, 16, 24 and 32-bit PCM (the server and the offline renderer only emit
+// 16) and 32-bit float, mixed down to mono.
 function decodePcm(view, start, byteLen, fmt) {
     const { format, channels, bitsPerSample } = fmt;
     const ch = Math.max(1, channels || 1);
     let read;
-    if (bitsPerSample === 16) {
-        read = (i) => view.getInt16(start + i * 2, true) / 32768.0;
-    } else if (bitsPerSample === 32 && format === 3) {
+    if (format === 3 && bitsPerSample === 32) {
         read = (i) => view.getFloat32(start + i * 4, true);
+    } else if (format !== 1) {
+        return null;
+    } else if (bitsPerSample === 16) {
+        read = (i) => view.getInt16(start + i * 2, true) / 32768.0;
+    } else if (bitsPerSample === 24) {
+        read = (i) => (view.getUint8(start + i * 3) | view.getInt16(start + i * 3 + 1, true) << 8) / 8388608.0;
+    } else if (bitsPerSample === 32) {
+        read = (i) => view.getInt32(start + i * 4, true) / 2147483648.0;
+    } else if (bitsPerSample === 8) {
+        read = (i) => (view.getUint8(start + i) - 128) / 128.0;
     } else {
         return null;
     }

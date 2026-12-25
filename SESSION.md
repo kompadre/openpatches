@@ -6,6 +6,28 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
+### Cut one sound out of a longer .wav before the upload — phases agreed 2026-12-25, P1 ready for review
+
+The user's request: isolate a sound from a .wav containing many, on the client,
+before anything is uploaded. One sound per import; several at once may come later.
+
+- **P1 — reading, finding, cutting.** `patch.js` gained `decodeWav`
+  (`{samples, sampleRate}`; now also 8/24/32-bit PCM and the extensible
+  header — 24-bit files used to draw no waveform) and `decodeWavSamples`
+  wraps it. New `html/components/wav-slicer.js`, pure: `findSounds(samples,
+  rate)` → `[{start, end}]` in samples, split at silences and at attacks that
+  rise 6 dB above the last 60 ms; `cutWav(samples, rate, start, end)` →
+  16-bit mono bytes. *No fades, on purpose:* the matcher scores the first
+  100 ms in detail and treats a hard end as a cut. Not found: soft or legato
+  changes, and sounds playing at once — those are marked by hand.
+- **P2 — the dialog.** A single short sound imports directly, as before.
+  Otherwise: overview with the found sounds marked, click = select + hear;
+  a zoomed view to drag start/end or mark a stretch by hand; the first 2 s
+  highlighted (all the matcher compares); Import sends only the cut, named
+  `drums #3`. Hooks in app.js before `Job.create`. *Gate: unit + e2e.*
+- **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
+  new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
+
 ### MIDI import/export — phases agreed 2026-11-23, P1 DONE
 
 Moved from TODO.md › Ideas. The scope decisions are the user's (2026-11-23):
