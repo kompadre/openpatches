@@ -6,7 +6,7 @@ services:
     container_name: openpatches
     restart: unless-stopped
     environment:
-      - GOMAXPROCS=4
+      - GOMAXPROCS=8
     volumes:
       - exports:/app/exports
 

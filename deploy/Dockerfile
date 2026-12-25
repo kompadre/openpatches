@@ -17,4 +17,4 @@ RUN chmod +x server && mkdir -p exports
 EXPOSE 8080
 
 ENTRYPOINT ["./server"]
-CMD ["-port", "8080", "-generations", "20", "-population", "64"]
+CMD ["-port", "8080", "-generations", "20", "-population", "64", "-budget-seconds", "60"]
