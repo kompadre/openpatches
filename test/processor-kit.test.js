@@ -5,7 +5,7 @@ import { test, describe, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { PERC_NOTES, kitBytes } from '../html/synth/perc-params.js';
+import { drumNote, kitBytes } from '../html/synth/perc-params.js';
 
 const WASM_URL = new URL('../html/synth/wasm/msfa.wasm', import.meta.url);
 const SYX_URL = new URL('../html/DEMO.syx', import.meta.url);
@@ -55,10 +55,10 @@ describe("the worklet's kit message", () => {
         await ready();
         for (const slot of [0, 5]) {
             send(kit(slot));
-            hit(slot, 60);
-            assert.equal(heard(), 0, `slot ${slot}: no drum on C4`);
-            hit(slot, PERC_NOTES.kick);
+            hit(slot, drumNote('kick'));
             assert.ok(heard() > 0.05, `slot ${slot}: the kick`);
+            heard(1000);
+            assert.equal(heard(), 0, `slot ${slot}: dies away, though the key is still down`);
             send({ type: 'all-notes-off' });
             heard();
         }
@@ -69,14 +69,15 @@ describe("the worklet's kit message", () => {
         send(kit(0));
         send(patch(0));
         hit(0, 60);
-        assert.ok(heard() > 0.01);
+        heard(1000);
+        assert.ok(heard() > 0.01, 'a held note is held');
     });
 
     test('sent before the engine is up, it still lands', async () => {
         send(kit(1));
         await ready();
         await new Promise((r) => setTimeout(r, 5));
-        hit(1, PERC_NOTES.snare);
+        hit(1, drumNote('snare'));
         assert.ok(heard() > 0.02);
     });
 
@@ -85,6 +86,7 @@ describe("the worklet's kit message", () => {
         send(patch(0));
         send({ type: 'kit', slot: 0, data: new ArrayBuffer(10) });
         hit(0, 60);
+        heard(1000);
         assert.ok(heard() > 0.01, 'the patch is still there');
     });
 });

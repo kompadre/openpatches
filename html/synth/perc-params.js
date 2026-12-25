@@ -26,15 +26,38 @@ export const PercDrum = {
     highTom: 6,
 };
 
-/** The General MIDI percussion key each drum answers to. Others are silent. */
-export const PERC_NOTES = {
-    kick: 36,
-    snare: 38,
-    clap: 39,
-    closedHat: 42,
-    lowTom: 45,
-    openHat: 46,
-    highTom: 48,
+/**
+ * The key each drum sits on, as steps above C: the seven white keys, in any
+ * octave. A black key plays the drum of the white key below it.
+ */
+export const PERC_KEYS = {
+    kick: 0,
+    snare: 2,
+    clap: 4,
+    closedHat: 5,
+    lowTom: 7,
+    openHat: 9,
+    highTom: 11,
+};
+
+/** The drum a note strikes — the engine's own rule (percussion.cc NoteOn). */
+export function drumOfNote(midi) {
+    const step = ((Math.round(midi) % 12) + 12) % 12;
+    return Object.keys(PERC_KEYS).reduce((at, drum) => (PERC_KEYS[drum] <= step ? drum : at));
+}
+
+/** The note the app itself strikes a drum with. */
+export const drumNote = (drum) => 36 + PERC_KEYS[drum];
+
+/** What drums are called: in full, on a roll's row or a pad, in a Tracker cell. */
+export const DRUM_NAMES = {
+    kick: { name: 'Kick', row: 'Kick', short: 'BD' },
+    snare: { name: 'Snare', row: 'Snare', short: 'SD' },
+    clap: { name: 'Clap', row: 'Clap', short: 'CP' },
+    closedHat: { name: 'Closed hat', row: 'ClHat', short: 'CH' },
+    lowTom: { name: 'Low tom', row: 'LoTom', short: 'LT' },
+    openHat: { name: 'Open hat', row: 'OpHat', short: 'OH' },
+    highTom: { name: 'High tom', row: 'HiTom', short: 'HT' },
 };
 
 /** Knob index within a drum, by field name. */

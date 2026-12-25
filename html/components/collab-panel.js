@@ -19,6 +19,7 @@ import { readCode } from './collab-model.js';
 import { parseAtom } from './collab-ops.js';
 import { profileStore, PEER_COLORS } from './profile-store.js';
 import { noteName } from './tracker-model.js';
+import { DRUM_NAMES } from '../synth/perc-params.js';
 import { COLS_PER_MEASURE } from './project-model.js';
 
 const NOTICE_MS = 4000;
@@ -39,7 +40,7 @@ export function chipText(s) {
 const FIELD_WORDS = {
     name: 'name', bpm: 'tempo', bpmEnd: 'end tempo', color: 'colour', measures: 'length', kind: 'kind',
     slot: 'slot', volume: 'volume', mute: 'mute', solo: 'solo', compact: 'compact view', divider: 'speed',
-    patchId: 'patch', voiceData: 'voice', engine: 'engine', kit: 'drum kit', startCol: 'position', repeats: 'repeats', lengthCols: 'length', loop: 'loop',
+    patchId: 'patch', voiceData: 'voice', engine: 'engine', startCol: 'position', repeats: 'repeats', lengthCols: 'length', loop: 'loop',
     trackId: 'track', patternId: 'pattern', tags: 'tags', created: 'created',
 };
 const word = (f) => FIELD_WORDS[f] || f;
@@ -63,6 +64,7 @@ export function describeAtom(atom, body) {
     case 'track': return track(a.id);
     case 'trackField': return track(a.id) + ' › ' + word(a.field);
     case 'trackFx': return track(a.id) + ' › effects › ' + a.field;
+    case 'trackDrum': return track(a.id) + ' › ' + DRUM_NAMES[a.drum].name;
     case 'section': return section(a.id);
     case 'sectionField': return section(a.id) + ' › ' + word(a.field);
     case 'order': return 'the order of sections';

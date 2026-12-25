@@ -291,6 +291,17 @@ export function sendVoiceSnapshot(entries) {
 }
 
 /**
+ * One slot's kit while a knob is dragged. Remembered as sent, so the snapshot
+ * that follows the release finds the engine already has it.
+ */
+export function setKitLive(slot, kit) {
+    if (!isReady() || !dx7Node || slot < 0 || slot >= VOICE_BANK_SLOTS) return;
+    const bytes = kitBytes(kit);
+    lastSentSound[slot] = { type: 'kit', bytes: bytes.slice() };
+    dx7Node.port.postMessage({ type: 'kit', slot, data: bytes.buffer });
+}
+
+/**
  * Send rendered samples to the live AudioWorklet for playback.
  * Samples are mixed with synth output (pianoroll notes keep playing).
  * Calling again overwrites any active preview (new preview replaces old).

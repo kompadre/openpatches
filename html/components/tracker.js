@@ -108,6 +108,7 @@ import {
     putNote, putOff, clearCell, relane, findDuplicates, mergeDuplicates, growBlocker, giveWay, measuresFor, moveNote,
     clearRange, fillRange, moveBlock, copyBlock, pasteBlock, blockNotes, removeNotes, setVelocity, playedVelocity,
 } from './tracker-model.js';
+import { ENGINE_PERCUSSION, DRUM_NAMES, drumOfNote } from '../synth/perc-params.js';
 import {
     COLS_PER_MEASURE, updateClip, removeClip, clipRepeats, sectionLength, addClip, patternCols,
     dividerOf, defaultPatternName, DEFAULT_VELOCITY, MAX_FX_ARG, sectionFx, fxAt, setSectionFx,
@@ -916,13 +917,19 @@ export function createTracker(opts) {
         return b.pattern.name + (r !== 1 ? ' ×' + (Number.isInteger(r) ? r : r.toFixed(2)) : '');
     }
 
+    /** A note as track `t` calls it: a drum by its two letters. */
+    function nameOn(t, midi) {
+        const drums = t && t.track.engine === ENGINE_PERCUSSION;
+        return drums ? DRUM_NAMES[drumOfNote(midi)].short : noteName(midi);
+    }
+
     function drawExpanded(ctx, t) {
         drawDoubles(ctx, t);
         for (const e of t.events) {
             const x = t.x + e.lane * t.laneW + 4;
             const dbl = doubles.get(e.note);
             ctx.fillStyle = drag && drag.event === e ? '#666' : dbl ? MERGE : '#e8e8f0';
-            ctx.fillText(noteName(e.midi), x, e.col * ROW_H + ROW_H / 2);
+            ctx.fillText(nameOn(t, e.midi), x, e.col * ROW_H + ROW_H / 2);
             // The lane's velocity sub-cell: the note's, dim at the default.
             const v = e.note.vel;
             ctx.fillStyle = v != null ? '#9fb4d8' : '#454a5e';
@@ -939,7 +946,7 @@ export function createTracker(opts) {
             const n = cell.starts.length + cell.offs.length;
             if (n === 0) continue;
             const first = cell.starts[0];
-            const label = (first ? noteName(first.midi) : 'OFF') + (n > 1 ? ' +' + (n - 1) : '');
+            const label = (first ? nameOn(t, first.midi) : 'OFF') + (n > 1 ? ' +' + (n - 1) : '');
             const dbl = cell.starts.some(e => doubles.has(e.note));
             ctx.fillStyle = dbl ? MERGE : first ? '#e8e8f0' : '#667';
             ctx.fillText(label, t.x + 4, col * ROW_H + ROW_H / 2, t.laneW - 8);
@@ -995,7 +1002,7 @@ export function createTracker(opts) {
             ctx.fillStyle = 'rgba(16, 16, 32, 0.8)';
             ctx.fillRect(x + 1, y + 1, LANE_W - 2, ROW_H - 2);
             ctx.fillStyle = MERGE;
-            ctx.fillText(noteName(g.midi), x + 4, y + ROW_H / 2);
+            ctx.fillText(nameOn(t, g.midi), x + 4, y + ROW_H / 2);
             if (kept) {
                 ctx.strokeStyle = MERGE;
                 ctx.strokeRect(t.x + to * t.laneW + 0.5, y + 0.5, LANE_W - 1, ROW_H - 1);
@@ -1079,7 +1086,7 @@ export function createTracker(opts) {
         const t = drag.track;
         const x = t.x + drag.event.lane * t.laneW + 4;
         ctx.fillStyle = '#e94560';
-        ctx.fillText(noteName(drag.event.midi), x, drag.row * ROW_H + ROW_H / 2);
+        ctx.fillText(nameOn(t, drag.event.midi), x, drag.row * ROW_H + ROW_H / 2);
     }
 
     // --- The ✎ popover: Edit, the clip's repeats, and a new bar for the pattern ---
@@ -1418,7 +1425,7 @@ export function createTracker(opts) {
             if (e) {
                 const more = [...doubles.values()].filter(v => v.keep).length - 1;
                 const n = doubles.get(e.note).of;
-                return ' ' + noteName(e.midi) + (n === 2 ? ' twice' : ' ×' + n) + ' on row ' + e.col
+                return ' ' + nameOn(t, e.midi) + (n === 2 ? ' twice' : ' ×' + n) + ' on row ' + e.col
                     + (more > 0 ? ' (and ' + more + ' more)' : '')
                     + ' — merged into one when you stop typing';
             }
@@ -1435,10 +1442,12 @@ export function createTracker(opts) {
         const patterns = [...dirty.values()];
         // Where the doubles sit now, for the merge to be seen.
         const items = [];
+        let mergedOn = null;
         for (const t of layout) {
             for (const e of t.events) {
                 if (!doubles.get(e.note)?.gone) continue;
                 const m = findDuplicates(e.pattern).merges.find(v => v.gone.includes(e.note));
+                if (m) mergedOn = mergedOn || t;
                 if (m) items.push({ slot: t.track.slot, lane: e.lane, col: e.col, midi: e.midi, keep: m.keep });
             }
         }
@@ -1458,7 +1467,7 @@ export function createTracker(opts) {
             ghosts = { items, frame: 0, timer: setTimeout(stepGhosts, GHOST_STEP_MS) };
         }
         say(merged
-            ? 'Merged ' + (merged === 1 ? 'a doubled ' + noteName(first.midi) : merged + ' doubled notes')
+            ? 'Merged ' + (merged === 1 ? 'a doubled ' + nameOn(mergedOn, first.midi) : merged + ' doubled notes')
                 + ' into one note'
             : '');
         render();
@@ -1908,7 +1917,7 @@ export function createTracker(opts) {
             drag = { event: ev, track: t, row: p.row };
             document.addEventListener('mousemove', onDragMove);
             document.addEventListener('mouseup', onDragEnd);
-            say('Drag ' + noteName(ev.midi) + ' up or down');
+            say('Drag ' + nameOn(t, ev.midi) + ' up or down');
         }
         armed = { slot: p.slot, lane: t.track.compact ? 0 : p.lane, row: p.row };
         canvas.style.cursor = 'grabbing';
@@ -2166,7 +2175,7 @@ export function createTracker(opts) {
         ctx.fillStyle = '#81c784';
         for (const it of items) {
             if (at.col + it.dCol > at.hi) continue;
-            ctx.fillText(noteName(it.midi), x + it.dLane * t.laneW + 4, (at.col + it.dCol) * ROW_H + ROW_H / 2);
+            ctx.fillText(nameOn(t, it.midi), x + it.dLane * t.laneW + 4, (at.col + it.dCol) * ROW_H + ROW_H / 2);
         }
     }
 
@@ -2221,7 +2230,7 @@ export function createTracker(opts) {
         ctx.fillStyle = '#64b5f6';
         for (const ev of t.events) {
             if (ev.col < st.c0 || ev.col > st.c1 || ev.lane < st.l0 || ev.lane > st.l1) continue;
-            ctx.fillText(noteName(ev.midi), t.x + (ev.lane + m.dl) * t.laneW + 4, (ev.col + m.dr) * ROW_H + ROW_H / 2);
+            ctx.fillText(nameOn(t, ev.midi), t.x + (ev.lane + m.dl) * t.laneW + 4, (ev.col + m.dr) * ROW_H + ROW_H / 2);
         }
     }
 
@@ -2374,7 +2383,7 @@ export function createTracker(opts) {
         } else if (t && t.track.compact && t.cells) {
             const cell = t.cells.get(p.row);
             if (cell && cell.starts.length + cell.offs.length > 1) {
-                tip = cell.starts.map(ev => noteName(ev.midi) + ' (lane ' + (ev.lane + 1) + ')')
+                tip = cell.starts.map(ev => nameOn(t, ev.midi) + ' (lane ' + (ev.lane + 1) + ')')
                     .concat(cell.offs.map(ev => 'OFF (lane ' + (ev.lane + 1) + ')'))
                     .join(', ');
             }

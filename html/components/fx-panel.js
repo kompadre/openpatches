@@ -142,7 +142,16 @@ export function closeFxPopover() {
     if (current) current();
 }
 
-function makePopover(title, anchor, onClose) {
+/**
+ * Another editor changed the project. A popover that can re-read itself
+ * (`handle.refresh`, true if what it edits is still there) stays open; the
+ * others close, as their strip may be gone.
+ */
+export function popoverProjectChanged() {
+    if (current && !(current.refresh && current.refresh())) current();
+}
+
+export function makePopover(title, anchor, onClose) {
     closeFxPopover();
     hideFxTooltip();
     const pop = document.createElement('div');
@@ -196,7 +205,7 @@ function makePopover(title, anchor, onClose) {
         document.addEventListener('keydown', onKeyDown);
     }, 0);
 
-    return { pop, body, close };
+    return { pop, body, close, place: () => position(pop, anchor) };
 }
 
 // Above the anchor by default — the Mixer sits at the bottom of the page
@@ -341,7 +350,7 @@ export function wireFxTooltip(btn, getTitle, getFx) {
  * on release. `read()` gives the current value so a reopened popover
  * shows what the project holds, not what the slider last showed.
  */
-function sliderRow(field, label, range, read, onLive, onCommit) {
+export function sliderRow(field, label, range, read, onLive, onCommit) {
     const row = document.createElement('label');
     row.className = 'fx-row';
     row.dataset.field = field;

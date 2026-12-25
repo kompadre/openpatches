@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
-    PERC_KIT_BYTES, PERC_STRIDE, PercDrum, PERC_NOTES, PercParam, DEFAULT_KIT, kitBytes,
+    PERC_KIT_BYTES, PERC_STRIDE, PercDrum, PERC_KEYS, DRUM_NAMES, drumOfNote, drumNote, PercParam, DEFAULT_KIT, kitBytes,
 } from '../html/synth/perc-params.js';
 
 const HEADER = readFileSync(
@@ -39,8 +39,8 @@ describe('perc_params.h and perc-params.js agree', () => {
     test('on the drums', () => {
         assert.deepEqual(Object.entries(PercDrum), parseEnum('PercDrum', 'PERC_'));
     });
-    test('on the notes they answer to', () => {
-        assert.deepEqual(Object.entries(PERC_NOTES), parseEnum('PercNote', 'PERC_NOTE_'));
+    test('on the keys they sit on', () => {
+        assert.deepEqual(Object.entries(PERC_KEYS), parseEnum('PercKey', 'PERC_KEY_'));
     });
     test('on the knobs', () => {
         assert.deepEqual(Object.entries(PercParam), parseEnum('PercParam', 'PERC_'));
@@ -51,6 +51,14 @@ describe('perc_params.h and perc-params.js agree', () => {
         assert.ok(Object.keys(PercParam).length <= PERC_STRIDE);
         assert.ok(Object.keys(PercDrum).length * PERC_STRIDE <= PERC_KIT_BYTES);
     });
+});
+
+test('white keys are the drums in order, black keys round down, in any octave', () => {
+    const octave = ['kick', 'kick', 'snare', 'snare', 'clap', 'closedHat', 'closedHat',
+        'lowTom', 'lowTom', 'openHat', 'openHat', 'highTom'];
+    for (let note = 0; note < 128; note++) assert.equal(drumOfNote(note), octave[note % 12], `note ${note}`);
+    for (const d of Object.keys(PercDrum)) assert.equal(drumOfNote(drumNote(d)), d);
+    assert.deepEqual(Object.keys(DRUM_NAMES), Object.keys(PercDrum));
 });
 
 describe('kitBytes', () => {

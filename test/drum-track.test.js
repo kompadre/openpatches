@@ -12,7 +12,8 @@ import {
     createProject, createTrack, normalizeProject, setTrackSound, hasSound, SCHEMA_VERSION,
 } from '../html/components/project-model.js';
 import { exportProject, importProject, ImportError } from '../html/components/project-io.js';
-import { diffGroups, readAtom } from '../html/components/collab-ops.js';
+import { diffGroups, readAtom, parseAtom } from '../html/components/collab-ops.js';
+import { describeAtom } from '../html/components/collab-panel.js';
 import { createReferee } from '../html/components/collab-referee.js';
 import { assignChannels } from '../html/synth/audition.js';
 
@@ -201,6 +202,16 @@ describe('the engine', () => {
         assert.equal(kits().length, 1);
     });
 
+    test('hears a knob while it is dragged, and not again when it is let go', () => {
+        const entry = { engine: ENGINE_PERCUSSION, kit: louder() };
+        audio.sendVoiceSnapshot([entry]);
+        sent.length = 0;
+        entry.kit.kick.tune = 77;
+        audio.setKitLive(0, entry.kit);
+        audio.sendVoiceSnapshot([entry]);
+        assert.deepEqual(kits().map(m => new Uint8Array(m.data)), [kitBytes(entry.kit)]);
+    });
+
     test('takes a kit on a guest channel, and only there', () => {
         assert.equal(audio.loadGuestSound(8, drums()), true);
         assert.equal(audio.loadGuestSound(9, { voiceData: VOICE }), true);
@@ -254,11 +265,28 @@ describe('a shared session', () => {
         assert.deepEqual(kind(host.tracks[0]), ['fm', false, true]);
     });
 
-    test('a knob is one atom, the kit; a name change beside it stands alone', () => {
+    test('a drum is one atom; a name change beside it stands alone', () => {
         const host = createProject({ tracks: [drums()] });
         const e = edit(host, (t) => { t.kit.kick.drop = 9; t.name = 'Beat'; });
-        assert.deepEqual(e.groups.map(g => g.map(o => o.atom)), [['track/d/kit'], ['track/d/name']]);
+        assert.deepEqual(e.groups.map(g => g.map(o => o.atom)).sort(), [['track/d/kit/kick'], ['track/d/name']]);
         createReferee().judge(e, host);
-        assert.equal(JSON.parse(readAtom(host, 'track/d/kit')).kick.drop, 9);
+        assert.equal(JSON.parse(readAtom(host, 'track/d/kit/kick')).drop, 9);
+    });
+
+    test('two people on two drums of one kit both land; on one drum, the first', () => {
+        const host = createProject({ tracks: [drums()] });
+        const mirror = createProject(json(host));
+        const ref = createReferee();
+        const turn = (drum, v, over) => ref.judge(edit(mirror, (t) => { t.kit[drum].tune = v; }, over), host).rejected.length;
+        assert.equal(turn('kick', 40, { peer: 'A', start: 1, end: 2 }), 0);
+        assert.equal(turn('snare', 50, { peer: 'B', start: 1, end: 3 }), 0);
+        assert.equal(turn('kick', 99, { peer: 'B', start: 4, end: 5 }), 1);
+        assert.deepEqual([host.tracks[0].kit.kick.tune, host.tracks[0].kit.snare.tune], [40, 50]);
+    });
+
+    test('names a drum in words, and knows no eighth one', () => {
+        const host = createProject({ tracks: [drums()] });
+        assert.equal(describeAtom('track/d/kit/openHat', host), 'Drums › Open hat');
+        for (const a of ['track/d/kit', 'track/d/kit/gong', 'track/d/kit/toString']) assert.equal(parseAtom(a), null, a);
     });
 });

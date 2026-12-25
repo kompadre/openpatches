@@ -2343,6 +2343,28 @@ h1 {
     font-size: 0.65rem;
 }
 
+/* A drum strip's way into its kit, on the readout line beside the volume. */
+.voicebank-kit {
+    height: 14px;
+    padding: 0 5px;
+    background: #1a1a2e;
+    border: 1px solid #333;
+    border-radius: 3px;
+    color: #9aa0b8;
+    font-size: 0.55rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.voicebank-kit:hover,
+.voicebank-kit:focus-visible {
+    background: #1a1a2e;
+    color: #ddd;
+    border-color: #666;
+}
+
 .voicebank-add-drums {
     padding: 3px 7px;
     background: none;
@@ -2653,6 +2675,53 @@ h1 {
     width: 100%;
     margin: 0;
     accent-color: #8fb3ff;
+}
+
+/* The kit panel: seven pads over the chosen drum's knobs. */
+.kit-pads {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px 0 6px;
+}
+
+.kit-pad {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 44px;
+    padding: 0;
+    background: #1a1a2e;
+    border: 1px solid #333;
+    border-radius: 4px;
+    color: #aaa;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.kit-pad:hover,
+.kit-pad:focus-visible {
+    background: #22223a;
+    border-color: #666;
+}
+
+.kit-pad:active { background: #3a3a5a; }
+
+.kit-pad.on {
+    border-color: #8fb3ff;
+    color: #fff;
+}
+
+.kit-pad-name { font-size: 0.6rem; font-weight: 600; }
+.kit-pad-key { font-size: 0.55rem; color: #777; }
+
+.kit-drum {
+    padding: 4px 0 2px;
+    border-top: 1px solid #1e1e30;
+    font-weight: 600;
+    color: #ddd;
 }
 
 .fx-duck-source {
@@ -5642,6 +5711,7 @@ footer {
     .dock-panel-mixer .voicebank-strip-controls { grid-area: ctrl; gap: 6px; margin-right: 32px; }
     .dock-panel-mixer .voicebank-remove { top: 6px; right: 6px; }
     .dock-panel-mixer .voicebank-add-drums { min-height: 28px; padding: 3px 12px; font-size: 0.75rem; }
+    .dock-panel-mixer .voicebank-kit { height: 28px; padding: 0 7px; font-size: 0.65rem; }
     .dock-panel-mixer .voicebank-fx { height: 28px; min-width: 28px; }
     .dock-panel-mixer .voicebank-mute,
     .dock-panel-mixer .voicebank-solo,

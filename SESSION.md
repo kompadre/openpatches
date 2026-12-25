@@ -6,7 +6,7 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Percussion engine: a drum kit on one track — phases agreed 2026-12-25, P1 and P2 DONE
+### Percussion engine: a drum kit on one track — phases agreed 2026-12-25, P1–P3 DONE, ready for review
 
 A Mixer strip can hold a synthesised drum kit instead of a DX7 patch. First of
 three agreed steps: this, then MIDI import P2, then importing recordings
@@ -19,8 +19,11 @@ engine, so nothing may assume there are only two.
 - The drums live in `msfa-engine` beside MSFA, in the same WASM, and join the
   mix before the effects. FM output stays bit-identical (golden `2447db6f`).
 - A channel plays **whatever was last loaded into it**, a patch or a kit.
-- Seven drums on General MIDI notes: kick 36, snare 38, clap 39, closed hat 42,
-  low tom 45, open hat 46, high tom 48. Other notes are silent.
+- Seven drums on the seven white keys, **in any octave**: C kick, D snare,
+  E clap, F closed hat, G low tom, A open hat, B high tom. A black key plays
+  the white one below it, so no key is silent (the user's change, 2026-12-25).
+  General MIDI's kick, snare and hats (36, 38, 42, 46) still land right; its
+  clap (39) and toms do not, so MIDI import must translate drum notes.
 - One recipe: a decaying tone with a pitch drop + filtered noise. Knobs: tune,
   drop, tone decay, noise decay, colour, balance, level.
 - Hits ignore note-off, velocity is loudness, a closed hat cuts the open one.
@@ -41,7 +44,6 @@ engine, so nothing may assume there are only two.
   WASM for both, budget +4.3 KB flash / +2.5 KB RAM; unit 1689/1689, engine
   7/7, e2e audio/meters/scope/fx/boot 35/35.*
   - `reset_engine` forgets kits like patches: P2's snapshot must re-send them.
-  - The Mixer's strip preview plays note 60, which no drum answers to.
   - The master filter (old, FM too) breaks at an 8 kHz sample rate; 22 kHz and
     up are fine.
 - **P2 — track. DONE 2026-12-25.** A **Drums** button on every empty strip
@@ -53,15 +55,26 @@ engine, so nothing may assume there are only two.
   `SCHEMA_VERSION` 3. `audio-manager.js` `soundOf()` picks the worklet message
   for the snapshot and for guests (`loadGuestSound(channel, track)`); a third
   engine is a case there, in `trackSound` and in `copySound`.
-  Collaboration: `PROTOCOL` 3 (an older peer would drop the kit), and a change
+  Collaboration: `PROTOCOL` 3, now 4 (an older peer would drop the kit), and a change
   of engine groups `engine`/`kit`/`voiceData`/`patchId`, so it lands whole or
-  not at all. The strip's preview strikes the kick.
+  not at all. The strip's preview plays C4: the kick.
   *Gate passed: unit 1712/1712 (new `drum-track`, 23); e2e 91/91 over the
   touched specs (new `drums`, 6, by the engine's meters).*
-  - The **kit is one atom**: two people turning different knobs of one kit at
-    once conflict, and the one who started first wins. P3 decides if it splits.
-- **P3 — editing.** A kit panel from the strip (pads + knobs), drum names on
-  the roll's rows, short ones (BD, SD, CH) in the Tracker.
+- **P3 — editing. DONE 2026-12-25.** The keys: `PercKey` in the engine header,
+  `PERC_KEYS` / `drumOfNote()` / `drumNote()` / `DRUM_NAMES` in `perc-params.js`.
+  A **KIT** button on drum strips opens `html/components/kit-panel.js`: seven
+  pads over the chosen drum's seven knobs, in fx-panel's popover. A knob goes to
+  the engine while dragged (`setKitLive`), to the project on release, and the
+  drum is then struck unless the transport runs. The roll's rows show drum names
+  (`row`), the Tracker's cells two letters (`short`).
+  Collaboration: **each drum is an atom**, `track/<id>/kit/<drum>`, `PROTOCOL` 4.
+  A foreign edit re-reads the open kit panel instead of closing it
+  (`popoverProjectChanged`, `close.refresh`); effects popovers still close.
+  *Gate passed: engine 7/7, both goldens' audio unchanged (the drum fixture's
+  notes moved to other octaves and black keys, same `ba67b0d3`); unit 1724/1724;
+  e2e 200/201 over the touched specs — the one is the old flake below.*
+  - Old flake, not from this task: `scope` › "draws the voice that sounds" reads
+    an empty canvas about 3 times in 10, also at `1d49e07`.
 
 ### Cut one sound out of a longer .wav before the upload — phases agreed 2026-12-25, P1 DONE, P2 ready for review
 
@@ -996,7 +1009,8 @@ OpenPatches is a browser-based DX7 patch editor and sequencer. It communicates w
 - `html/synth/section-sequencer.js`: pure sequencer core — what starts at column N, on which slot. The **project** supplies tracks and the pattern library, the **section** supplies clips and the loop. `createSectionSequence(project, section, {range, onlyTrackId})` and `createPatternSequence(pattern, slot)` share one interface (`length`, `range`, `columnForTick`, `eventsAt`, `locate`). Patterns are **snapshotted** (a tick must never read a store); mute/solo are read **live** via `audibleTrackIds`, which wraps project-model's `audibleTracks` so the scheduler and the mixer are the same function. The sequence's `range` is still rounded to the **bar** (the nominal length the piece layout and `columnForTick` use); the Player ends a track at its clip's exact end (`tracks()`), reads a row's command live (`commandAt`), and `eventsAt(col, trackId)` filters to one track and carries the track's live `humanize`. Events and `locate` are in **rows**, never scaled by speed; `ticksPerRow(trackId)` reads the track's speed (`track.divider`) live for the Player. `patternPlacements(project, section, patternId)` (one per repeat) + `nearestPlacement` are how pattern mode picks its window.
 - `html/synth/tick-worker.js`: Web Worker heartbeat for pianoroll. Atomics.wait path (SharedArrayBuffer) for zero-CPU sleeping, setTimeout fallback. Absolute targeting (`anchorAt + (col - anchorCol) * msPer`), spin for sub-ms precision. Start/stop via a generation counter in shared memory (`Int32Array[0]`): app.js `startTickWorker`/`stopTickWorker` bump it + `Atomics.notify`; a loop exits when the counter moves, and a `start` whose `gen` is outdated is ignored. Always start through `opts.startWorker`, never raw `postMessage`. Worker stays alive for reuse. **Live tempo** (`Int32Array[1]`, milli-BPM — formerly the reserved slot): `setTickWorkerTempo` in app.js stores it and notifies; the fallback path takes a `{type:'tempo'}` message instead. It cannot be a message on the Atomics path — that loop blocks in `Atomics.wait` and never returns to its event loop, so a `postMessage` sits unread until the transport stops. A change **re-anchors**, it does not restart: the grid is recomputed from the last tick emitted, so emitted ticks keep their timing, pending ones move, and `rawCol` keeps counting. Gotcha when editing either loop: recompute the target *after* waking and *before* the precision spin, or a tempo drop is spun through at the old, shorter interval and the tick fires early.
 - `html/synth/dx7-synth.js`: Batch waveform rendering only (main thread WASM). No realtime synth code.
-- `html/synth/perc-params.js`: a drum kit — its drums, notes, knobs, `DEFAULT_KIT`, `createKit()`, `kitBytes()`. Mirrors `msfa-engine/src/perc_params.h`.
+- `html/components/kit-panel.js`: the drum kit's pads and knobs, `openKitPopover()`, opened by the Mixer's KIT button.
+- `html/synth/perc-params.js`: a drum kit — its drums, keys, names, knobs, `DEFAULT_KIT`, `createKit()`, `kitBytes()`. Mirrors `msfa-engine/src/perc_params.h`.
 - `html/synth/dx7-processor.js`: AudioWorkletProcessor wrapping MSFA DX7 engine. Ring buffer (~300ms lookahead) for audio stability. Handles `voice-snapshot`, `midi`, `patch`, `play-samples`, `channel-volume`, `reinit` messages. MIDI logging via `logMidi` no-op (override to enable). `meters` / `scope` on-off messages: metering is read after `process()`'s output (the master, exactly what is heard) plus `read_channel_meters()` (per channel, ~12 ms ahead because of the ring's lookahead — not worth correcting); `captureScope(n)` must run **right after every `render_audio()`** (fill loop and underrun path), because the next render overwrites the engine's single capture. The real processor class runs under node:test given just `AudioWorkletProcessor`, `registerProcessor` and `sampleRate` (`test/processor-meters.test.js`).
 - WASM: `html/synth/wasm/msfa.wasm`, built by `Makefile.msfa` from **`/home/alex/Projects/msfa-engine`** (separate git repo: `src/` is the engine, `targets/wasm/msfa_bridge.cpp` is the AudioWorklet adapter). `external/msfa-wasm/` is a **stale copy that no build reads any more** — deletion candidate, and `CREDITS.md` still names it. Binary fetched on main thread, passed to AudioWorklet via `processorOptions`. Static buffers: `get_patch_buffer()`, `load_voice_from_buffer()`. Voice stealing with 64-sample fade-out. **16 channels, 16 voice slots, 32 notes of polyphony shared by all.** Channels 0–7 are the Mixer's and the only ones through the effects rack (`FX_CHANNELS` = 8; 8–15 are summed dry via `fx_rest_`); 15 is the preview; **8–14 are unused**. The rack's chain is delay → drive → bitcrush → compressor → reverb send, with **one shared delay bus** (time and feedback are rack-wide; a track's `delayMix` says whether it takes part at all, since a device with ~511 KB cannot have eight of them) and one ducker. `read_channel_meters()` → 32 int32s (16 peaks, then 16 clip counts) since the last call, which clears them; full scale is `1 << 28`. `get_channel_samples()` is **post-effects** for 0–7 where the rack runs (`FxRack::ChannelOut`), without the shared reverb return or the global filter. `init_engine(sr)` once per instance (builds LUTs, sets volumes); `reset_engine()` before every offline render — **re-initialises the one static SynthUnit in place** (`Reset()`: zeroes the object, rebuilds the constructor's invariants, placement-new of `filter_` because `ResoFilter` is polymorphic) and clears the MIDI ring buffer, so renders stay independent and the engine holds **no heap at all**: it never deletes and recreates the object. The main-thread renderers (`dx7-synth.js`, `audio-manager.js` offline path) each hold their own instance.
 

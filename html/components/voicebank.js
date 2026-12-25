@@ -28,11 +28,12 @@
 import { onPatchDroppedOnSlot, wireDropZone } from './slot-drop.js';
 import { voiceKey } from './patch-model.js';
 import { createTrack, setTrackSound, hasSound } from './project-model.js';
-import { ENGINE_PERCUSSION, createKit } from '../synth/perc-params.js';
+import { ENGINE_PERCUSSION, createKit, drumNote } from '../synth/perc-params.js';
 import {
     fxOnCount, fxSummaryText, wireFxTooltip, hideFxTooltip,
-    openTrackFxPopover, openGlobalFxPopover, closeFxPopover,
+    openTrackFxPopover, openGlobalFxPopover, popoverProjectChanged,
 } from './fx-panel.js';
+import { openKitPopover } from './kit-panel.js';
 import { presenceOn, markPresence, onPresence } from './presence.js';
 import { createMeterBar, watchMeters } from './meters.js';
 
@@ -66,7 +67,7 @@ function copySound(src) {
 
 export function createVoiceBank(opts) {
     const { onSelect, onVolumeChange, onPreview, onSnapshot, session, onFxLive, onFxGlobalLive,
-        subscribeMeters } = opts;
+        onKitLive, onKitTurned, subscribeMeters } = opts;
     let entries = new Array(MAX_SLOTS).fill(null);
     let activeId = null;
 
@@ -378,6 +379,18 @@ export function createVoiceBank(opts) {
                 volEl.className = 'voicebank-vol';
                 volEl.textContent = entry.volume ?? DEFAULT_VOLUME;
                 meta.appendChild(volEl);
+
+                if (entry.engine === ENGINE_PERCUSSION) {
+                    const kitBtn = document.createElement('button');
+                    kitBtn.className = 'voicebank-kit';
+                    kitBtn.textContent = 'KIT';
+                    kitBtn.title = 'Edit the drums';
+                    kitBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        openKit(i, kitBtn);
+                    });
+                    meta.appendChild(kitBtn);
+                }
 
                 // FX: one button whose COLOUR is the state — neutral and
                 // plainly readable at nothing on, then tinted green and
@@ -749,11 +762,35 @@ export function createVoiceBank(opts) {
                 render();
                 return;
             }
-            closeFxPopover();
             loadState();
             applyMix(false);
             render();
             notifySnapshot();
+            popoverProjectChanged();
+        });
+    }
+
+    /** The kit panel for strip `idx`. It edits that track, wherever it reads it. */
+    function openKit(idx, anchor) {
+        const id = entries[idx] && entries[idx].id;
+        // The strip as it is now: loadState replaces the entries.
+        const strip = () => {
+            const e = entries[idx];
+            return e && e.id === id && e.engine === ENGINE_PERCUSSION ? e : null;
+        };
+        return openKitPopover({
+            anchor, slot: idx, title: (idx + 1) + ' ' + entries[idx].name,
+            read: () => { const e = strip(); return e && e.kit; },
+            onLive: onKitLive ? (kit) => onKitLive(idx, kit) : null,
+            onCommit: (drum, param, value) => {
+                const e = strip();
+                if (!e) return;
+                e.kit[drum][param] = value;
+                saveState();
+                notifySnapshot();
+                if (onKitTurned) onKitTurned(e, idx, drumNote(drum));
+            },
+            onStrike: (drum) => { const e = strip(); if (e && onPreview) onPreview(e, idx, drumNote(drum)); },
         });
     }
 

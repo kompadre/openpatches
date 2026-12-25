@@ -67,6 +67,7 @@ import {
 } from './project-model.js';
 import { msPerColumn } from '../synth/section-sequencer.js';
 import { createTransport } from '../synth/transport.js';
+import { ENGINE_PERCUSSION, DRUM_NAMES, drumOfNote } from '../synth/perc-params.js';
 import { reportCursor, cursorsIn, onCursors } from './cursors.js';
 
 const ROW_H = 20;
@@ -783,11 +784,15 @@ export function createPianoroll(opts) {
     function drawLabels(ctx) {
         ctx.font = '10px monospace';
         ctx.textBaseline = 'middle';
+        // A drum track's rows are its drums; the C markers in the grid still
+        // say which octave this is.
+        const track = session.get().tracks.find(t => t.slot === currentSlot());
+        const drums = !!track && track.engine === ENGINE_PERCUSSION;
         for (let r = 0; r < NOTES.length; r++) {
             const y = HEADER_H + r * ROW_H + ROW_H / 2;
             ctx.fillStyle = NOTES[r].white ? '#aaa' : '#666';
             ctx.textAlign = 'right';
-            ctx.fillText(NOTES[r].name, LABEL_W - 4, y);
+            ctx.fillText(drums ? DRUM_NAMES[drumOfNote(NOTES[r].midi)].row : NOTES[r].name, LABEL_W - 4, y);
         }
     }
 

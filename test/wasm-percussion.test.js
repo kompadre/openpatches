@@ -8,7 +8,7 @@ import { test, describe, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { DEFAULT_KIT, PERC_NOTES, kitBytes } from '../html/synth/perc-params.js';
+import { DEFAULT_KIT, PercDrum, drumNote, drumOfNote, kitBytes } from '../html/synth/perc-params.js';
 import { FxEnable, FxParam, FxGlobalParam } from '../html/synth/fx-params.js';
 
 const WASM_URL = new URL('../html/synth/wasm/msfa.wasm', import.meta.url);
@@ -59,15 +59,20 @@ function channelPeak(ch, ms) {
 const peak = (buf) => buf.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 
 describe('a channel with a kit', () => {
-    test('sounds all seven drums and nothing else', () => {
-        loadKit(0);
-        const drums = new Set(Object.values(PERC_NOTES));
-        for (let note = 0; note < 128; note++) {
-            on(0, note);
-            const heard = peak(render(20)) > 0;
-            assert.equal(heard, drums.has(note), `note ${note}`);
-            exp.all_notes_off();
-            render(20);
+    test('every key strikes the drum the app says it does', () => {
+        // One drum audible at a time: a key sounds only in its own drum's kit.
+        for (const drum of Object.keys(PercDrum)) {
+            const kit = structuredClone(DEFAULT_KIT);
+            for (const d of Object.keys(kit)) if (d !== drum) kit[d].level = 0;
+            exp.reset_engine();
+            loadKit(0, kit);
+            for (let note = 0; note < 128; note++) {
+                on(0, note);
+                const heard = peak(render(10)) > 0;
+                assert.equal(heard, drumOfNote(note) === drum, `${drum}, note ${note}`);
+                exp.all_notes_off();
+                render(6);
+            }
         }
     });
 
@@ -76,11 +81,11 @@ describe('a channel with a kit', () => {
         loadVoice(3);
         on(3, 60);
         assert.ok(channelPeak(3, 50) > 0, 'the FM channel still plays FM');
-        on(2, 60);
-        assert.equal(channelPeak(2, 50), 0, 'no drum on C4');
+        // Held for a second: a hat has long died away, an FM note has not.
+        const afterASecond = () => { on(2, 65); render(1000); return channelPeak(2, 50); };
+        assert.equal(afterASecond(), 0, 'a closed hat');
         loadVoice(2);
-        on(2, 60);
-        assert.ok(channelPeak(2, 50) > 0, 'C4 plays again once a patch is back');
+        assert.ok(afterASecond() > 0, 'F4 is held again once a patch is back');
     });
 
     test('a held FM note is still released after a kit replaces its patch', () => {
@@ -96,7 +101,7 @@ describe('a channel with a kit', () => {
     test('reset_engine forgets the kit, like a patch', () => {
         loadKit(0);
         exp.reset_engine();
-        on(0, PERC_NOTES.kick);
+        on(0, drumNote('kick'));
         assert.equal(peak(render(50)), 0);
     });
 });
@@ -104,28 +109,28 @@ describe('a channel with a kit', () => {
 describe('a hit', () => {
     test('rings on past its note-off', () => {
         loadKit(0);
-        on(0, PERC_NOTES.kick);
+        on(0, drumNote('kick'));
         const held = render(200);
         exp.reset_engine();
         loadKit(0);
-        on(0, PERC_NOTES.kick);
-        off(0, PERC_NOTES.kick);
+        on(0, drumNote('kick'));
+        off(0, drumNote('kick'));
         assert.deepEqual(render(200), held);
     });
 
     test('is louder the harder it is struck', () => {
         loadKit(0);
-        const at = (vel) => { on(0, PERC_NOTES.snare, vel); const p = channelPeak(0, 400); return p; };
+        const at = (vel) => { on(0, drumNote('snare'), vel); const p = channelPeak(0, 400); return p; };
         const [soft, mid, hard] = [at(30), at(80), at(127)];
         assert.ok(soft > 0 && soft < mid && mid < hard, `${soft} ${mid} ${hard}`);
     });
 
     test('ends by itself, and at once on all-notes-off', () => {
         loadKit(0);
-        on(0, PERC_NOTES.openHat);
+        on(0, drumNote('openHat'));
         assert.ok(peak(render(200)) > 0);
         assert.equal(peak(render(1500).slice(-4410)), 0, 'rang out');
-        on(0, PERC_NOTES.openHat);
+        on(0, drumNote('openHat'));
         render(20);
         exp.all_notes_off();
         render(10);
@@ -135,7 +140,7 @@ describe('a hit', () => {
     test('a closed hat cuts the open one, a snare does not', () => {
         loadKit(0);
         const tail = (then) => {
-            on(0, PERC_NOTES.openHat);
+            on(0, drumNote('openHat'));
             render(50);
             on(0, then);
             render(150);                  // both of those are over by now
@@ -144,15 +149,15 @@ describe('a hit', () => {
             render(50);
             return p;
         };
-        const cut = tail(PERC_NOTES.closedHat);
-        const kept = tail(PERC_NOTES.kick);
+        const cut = tail(drumNote('closedHat'));
+        const kept = tail(drumNote('kick'));
         assert.ok(kept > cut * 5, `cut ${cut}, kept ${kept}`);
     });
 
     test('a roll faster than the drums decay stays finite and then stops', () => {
         for (let ch = 0; ch < 8; ch++) loadKit(ch);
         for (let i = 0; i < 40; i++) {
-            for (let ch = 0; ch < 8; ch++) for (const n of Object.values(PERC_NOTES)) on(ch, n, 40);
+            for (let ch = 0; ch < 8; ch++) for (const n of Object.keys(PercDrum).map(drumNote)) on(ch, n, 40);
             render(5);
         }
         render(1500);
@@ -163,7 +168,7 @@ describe('a hit', () => {
 describe('a kit in the mixer', () => {
     test('follows the channel volume, down to silence', () => {
         loadKit(0);
-        const at = (vol) => { exp.set_channel_volume(0, vol); on(0, PERC_NOTES.kick); return channelPeak(0, 600); };
+        const at = (vol) => { exp.set_channel_volume(0, vol); on(0, drumNote('kick')); return channelPeak(0, 600); };
         const [full, half, none] = [at(127), at(64), at(0)];
         assert.ok(Math.abs(half / full - 0.5) < 0.05, `${half} of ${full}`);
         assert.equal(none, 0);
@@ -175,7 +180,7 @@ describe('a kit in the mixer', () => {
         exp.set_global_fx_param(FxGlobalParam.FX_G_DELAY_FEEDBACK, 0);
         exp.set_fx_param(0, FxParam.FX_DELAY_MIX, 1);
         exp.set_fx_enabled(0, FxEnable.FX_EN_DELAY);
-        on(0, PERC_NOTES.kick);
+        on(0, drumNote('kick'));
         assert.equal(peak(render(45)), 0);
         assert.ok(peak(render(60)) > 0);
     });
@@ -187,7 +192,7 @@ describe('a kit in the mixer', () => {
             loadKit(1);
             exp.set_global_fx_param(FxGlobalParam.FX_G_DUCK_SOURCE, duck ? 1 : 2);
             on(0, 60);
-            on(1, PERC_NOTES.kick, 127);
+            on(1, drumNote('kick'), 127);
             render(30);
             return channelPeak(0, 30);
         };
@@ -196,7 +201,7 @@ describe('a kit in the mixer', () => {
 
     test('plays on a guest channel, past the effects', () => {
         loadKit(8);
-        on(8, PERC_NOTES.kick);
+        on(8, drumNote('kick'));
         assert.ok(channelPeak(8, 50) > 0);
     });
 });

@@ -8,7 +8,8 @@
 //   pattern/<id>/{name,kind,color,measures,created}
 //   pattern/<id>/note/<start>:<midi>                  value: dur, or {dur, vel}
 //   track/<id>                                        exists
-//   track/<id>/{name,slot,patchId,voiceData,engine,kit,volume,mute,solo,compact,divider}
+//   track/<id>/{name,slot,patchId,voiceData,engine,volume,mute,solo,compact,divider}
+//   track/<id>/kit/<drum>                             one drum's knobs, whole
 //   track/<id>/fx/<field>
 //   section/<id>                                      exists
 //   section/<id>/{name,bpm,bpmEnd,loop,fx,created}    fx: whole, last write wins
@@ -47,6 +48,7 @@ import {
     createPattern, createTrack, createSection, createClip,
 } from './project-model.js';
 import { relane } from './tracker-model.js';
+import { PercDrum } from '../synth/perc-params.js';
 
 const PATTERN_FIELDS = ['name', 'kind', 'color', 'measures', 'created'];
 const CANVAS_MAPS = ['patches', 'containers'];
@@ -98,6 +100,7 @@ export function readAtoms(body) {
         for (const [k, v] of Object.entries(t)) {
             if (k === 'id') continue;
             if (k === 'fx') for (const [f, fv] of Object.entries(v || {})) put(at + '/fx/' + f, fv);
+            else if (k === 'kit') for (const [d, dv] of Object.entries(v || {})) put(at + '/kit/' + d, dv);
             else put(at + '/' + k, v);
         }
     }
@@ -161,8 +164,9 @@ export function parseAtom(atom) {
         return null;
     case 'track':
         if (p.length === 2) return { kind: 'track', id: p[1] };
-        if (p.length === 3 && p[2] !== 'id' && p[2] !== 'fx') return { kind: 'trackField', id: p[1], field: p[2] };
+        if (p.length === 3 && p[2] !== 'id' && p[2] !== 'fx' && p[2] !== 'kit') return { kind: 'trackField', id: p[1], field: p[2] };
         if (p.length === 4 && p[2] === 'fx') return { kind: 'trackFx', id: p[1], field: p[3] };
+        if (p.length === 4 && p[2] === 'kit' && own(PercDrum, p[3])) return { kind: 'trackDrum', id: p[1], drum: p[3] };
         return null;
     case 'sections':
         return p.length === 2 && p[1] === 'order' ? { kind: 'order' } : null;
@@ -191,7 +195,7 @@ export function ownerOf(atom) {
     if (!a) return null;
     switch (a.kind) {
     case 'patternField': case 'note': return 'pattern/' + a.id;
-    case 'trackField': case 'trackFx': return 'track/' + a.id;
+    case 'trackField': case 'trackFx': case 'trackDrum': return 'track/' + a.id;
     case 'sectionField': case 'clip': return 'section/' + (a.sectionId || a.id);
     case 'clipField': return 'section/' + a.sectionId + '/clip/' + a.id;
     case 'canvasField': return 'canvas/' + a.key + '/' + a.id;
@@ -225,6 +229,7 @@ export function readAtom(body, atom) {
     case 'track': return findTrack(body, a.id) ? EXISTS : null;
     case 'trackField': { const t = findTrack(body, a.id); return t ? stable(t[a.field]) : null; }
     case 'trackFx': { const t = findTrack(body, a.id); return t && t.fx ? stable(t.fx[a.field]) : null; }
+    case 'trackDrum': { const t = findTrack(body, a.id); return t && t.kit ? stable(t.kit[a.drum]) : null; }
     case 'section': return findSection(body, a.id) ? EXISTS : null;
     case 'sectionField': { const s = findSection(body, a.id); return s ? stable(s[a.field]) : null; }
     case 'order': return stable((body.sections || []).map(s => s.id));
@@ -308,7 +313,7 @@ export function groupOps(ops) {
     ops.forEach((op, i) => {
         const a = parseAtom(op.atom);
         if (!a || a.kind !== 'trackField' || a.field !== 'engine') return;
-        for (const f of ['kit', 'voiceData', 'patchId']) {
+        for (const f of ['voiceData', 'patchId', ...Object.keys(PercDrum).map(d => 'kit/' + d)]) {
             const k = at.get('track/' + a.id + '/' + f);
             if (k != null) union(i, k);
         }
@@ -429,11 +434,12 @@ export function applyOps(body, ops) {
             else setNote(p, a.start, a.midi, value);
             touchedPatterns.add(a.id); break;
         }
-        case 'trackField': case 'trackFx': {
+        case 'trackField': case 'trackFx': case 'trackDrum': {
             const t = findTrack(body, a.id);
             if (!t) { skip(op); break; }
             if (a.kind === 'trackField') set(t, a.field, value);
-            else { if (!t.fx) t.fx = {}; set(t.fx, a.field, value); }
+            else if (a.kind === 'trackFx') { if (!t.fx) t.fx = {}; set(t.fx, a.field, value); }
+            else { if (!t.kit) t.kit = {}; set(t.kit, a.drum, value); }
             touchedTracks.add(a.id); out.structure = true; break;
         }
         case 'sectionField': {
