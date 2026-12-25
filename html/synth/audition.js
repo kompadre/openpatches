@@ -32,7 +32,7 @@
 import { createPlayer } from './player.js';
 import { createSectionSequence, audibleTrackIds } from './section-sequencer.js';
 import { createNoteOutput } from './note-output.js';
-import { pieceLayout } from '../components/project-model.js';
+import { pieceLayout, hasSound } from '../components/project-model.js';
 
 export const AUDITION_FIRST_CHANNEL = 8;
 export const AUDITION_CHANNELS = 7;           // 8..14; 15 is the preview
@@ -58,7 +58,7 @@ export function firstSection(body) {
  */
 export function assignChannels(body) {
     const voiced = (body && Array.isArray(body.tracks) ? body.tracks : [])
-        .filter(t => t && t.voiceData)
+        .filter(hasSound)
         .slice()
         .sort((a, b) => a.slot - b.slot);
     const channels = new Map();
@@ -69,7 +69,7 @@ export function assignChannels(body) {
 /**
  * @param {object} opts
  * @param {object} opts.transport   setGuest / clearGuest / setHostMuted / play / stop / isRunning
- * @param {object} opts.engine      loadPatch(channel, voiceData), setVolume(channel, vol),
+ * @param {object} opts.engine      loadSound(channel, track), setVolume(channel, vol),
  *                                  noteOn(channel, midi, vel) → stop function | null
  * @param {function} [opts.log]
  */
@@ -122,7 +122,7 @@ export function createAudition({ transport, engine, log = () => {} }) {
             for (const t of body.tracks) {
                 const ch = channels.get(t.slot);
                 if (ch == null) continue;
-                engine.loadPatch(ch, t.voiceData);
+                engine.loadSound(ch, t);
                 engine.setVolume(ch, audible.has(t.id) ? (Number.isFinite(t.volume) ? t.volume : 100) : 0);
             }
 

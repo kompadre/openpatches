@@ -4,7 +4,7 @@
 import { parseSyxFile, voiceRawToBase64 } from './components/syx-parser.js';
 import { patternToMidi } from './components/midi-builder.js';
 import { batchRenderWaveforms } from './synth/dx7-synth.js';
-import { acquire, loadGuestVoice, setGuestVolume, shutdownAll, extendIdle, playNoteRealtime, playNoteOnChannel, releaseAllNotes, sendVoiceSnapshot, setChannelVolume, base64ToUint8Array, renderOffline, isReady, getState, setOnStatusChange, setPianorollStop, emergencyStop, sendFxSnapshot, setFxParam, setGlobalFxParam } from './synth/audio-manager.js';
+import { acquire, loadGuestSound, setGuestVolume, shutdownAll, extendIdle, playNoteRealtime, playNoteOnChannel, releaseAllNotes, sendVoiceSnapshot, setChannelVolume, base64ToUint8Array, renderOffline, isReady, getState, setOnStatusChange, setPianorollStop, emergencyStop, sendFxSnapshot, setFxParam, setGlobalFxParam } from './synth/audio-manager.js';
 import { FX_FIELDS, FX_GLOBAL_FIELDS, FX_ENABLE_FIELDS, FX_RANGES, FX_GLOBAL_RANGES, FxParam, FxGlobalParam } from './synth/fx-params.js';
 import { patchStore, canvasStore, jobStore, createPatch, bindProjectSession, loadPatchNames, savePatchNames } from './components/patch-model.js';
 import { initCanvas, addContainer, addPatchToContainer, refreshCanvas } from './components/canvas.js';
@@ -989,7 +989,7 @@ function initToolbar() {
         projectAudition = transport ? createAudition({
             transport,
             engine: {
-                loadPatch: loadGuestVoice,
+                loadSound: loadGuestSound,
                 setVolume: setGuestVolume,
                 noteOn: playNoteOnChannel,
             },

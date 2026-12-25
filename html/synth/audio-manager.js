@@ -9,6 +9,7 @@ export { renderOffline } from './dx7-synth.js';
 import {
     FxParam, FxGlobalParam, FX_FIELDS, FX_GLOBAL_FIELDS, fxEnableMask,
 } from './fx-params.js';
+import { ENGINE_PERCUSSION, kitBytes } from './perc-params.js';
 
 const VOICE_BANK_SLOTS = 8;   // Voice bank uses channels 0-7
 const MIDI_CHANNELS = 16;     // DX7 has 16 MIDI channels (0-15)
@@ -137,7 +138,7 @@ async function initAudio() {
         if (ctx) { try { ctx.close(); } catch {} }
         ctx = null;
         dx7Node = null;
-        lastSentPatch.fill(null);
+        lastSentSound.fill(null);
         lastSentVolume.fill(null);
         clearFxCache();
         setState('closed');
@@ -230,34 +231,46 @@ function normalizeVoiceData(voiceData) {
     return null;
 }
 
-// Last patch bytes sent per slot. SetVoice resets the slot's LFO phase, so
+/**
+ * What to load for a track or a Mixer entry: `{ type, bytes }`, `type` being
+ * the worklet message that carries the bytes. Null when it has no sound.
+ */
+function soundOf(track) {
+    if (!track) return null;
+    if (track.engine === ENGINE_PERCUSSION) return { type: 'kit', bytes: kitBytes(track.kit) };
+    const bytes = track.voiceData ? normalizeVoiceData(track.voiceData) : null;
+    return bytes && { type: 'patch', bytes };
+}
+
+// Last sound sent per slot, as soundOf() gives it. SetVoice resets the slot's LFO phase, so
 // re-sending an unchanged patch mid-playback audibly re-phases that channel —
 // only slots whose bytes actually changed are sent. Cleared on emergencyStop
 // (the fresh engine has forgotten everything).
-const lastSentPatch = new Array(VOICE_BANK_SLOTS).fill(null);
+const lastSentSound = new Array(VOICE_BANK_SLOTS).fill(null);
 
 // Last channel volume sent per slot. Volumes live only in the engine, so a
 // fresh page load starts every channel at the WASM default — the persisted
 // VoiceBank volumes have to be pushed with the first snapshot.
 const lastSentVolume = new Array(VOICE_BANK_SLOTS).fill(null);
 
-function patchBytesEqual(a, b) {
-    if (!a || !b || a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+function soundsEqual(a, b) {
+    if (!a || !b || a.type !== b.type || a.bytes.length !== b.bytes.length) return false;
+    for (let i = 0; i < a.bytes.length; i++) if (a.bytes[i] !== b.bytes[i]) return false;
     return true;
 }
 
 /**
  * Send the VoiceBank snapshot to the synth.
  * Each entry loads into its slot (array index) and maps channel = slot.
- * Idempotent — only slots whose patch bytes or volume changed are sent.
+ * Idempotent — only slots whose patch, kit or volume changed are sent.
  */
 export function sendVoiceSnapshot(entries) {
     if (!isReady() || !dx7Node) return;
     const voices = [];
     for (let i = 0; i < Math.min(entries.length, VOICE_BANK_SLOTS); i++) {
         const entry = entries[i];
-        if (!entry || !entry.voiceData) continue;
+        const sound = soundOf(entry);
+        if (!sound) continue;
 
         // effectiveVolume folds in Mute/Solo; falling back to the fader
         // volume keeps old snapshots (and tests) meaningful.
@@ -267,11 +280,10 @@ export function sendVoiceSnapshot(entries) {
             setChannelVolume(i, volume);
         }
 
-        const patch = normalizeVoiceData(entry.voiceData);
-        if (!patch) continue;
-        if (patchBytesEqual(lastSentPatch[i], patch)) continue;
-        lastSentPatch[i] = patch.slice();
-        voices.push({ slot: i, data: patch.buffer });
+        if (soundsEqual(lastSentSound[i], sound)) continue;
+        lastSentSound[i] = { type: sound.type, bytes: sound.bytes.slice() };
+        if (sound.type === 'patch') voices.push({ slot: i, data: sound.bytes.buffer });
+        else dx7Node.port.postMessage({ type: sound.type, slot: i, data: sound.bytes.buffer });
     }
     if (voices.length > 0) {
         dx7Node.port.postMessage({ type: 'voice-snapshot', voices });
@@ -398,18 +410,18 @@ export function sendFxSnapshot(tracks, globalFx) {
 // --- Guest channels (an auditioned project, synth/audition.js) ---
 
 /**
- * Load a voice onto one of the channels outside the Mixer's eight — 8..14,
+ * Load a track's sound onto one of the channels outside the Mixer's eight — 8..14,
  * where an auditioned project plays. Not cached and not part of any
  * snapshot: the Mixer's caches cover 0..7 only, and an audition loads its
- * voices once when it starts. Lost on an emergency stop (reinit forgets
- * every patch), which ends the audition anyway.
+ * sounds once when it starts. Lost on an emergency stop (reinit forgets
+ * every one), which ends the audition anyway.
  */
-export function loadGuestVoice(channel, voiceData) {
+export function loadGuestSound(channel, track) {
     if (!isReady() || !dx7Node) return false;
     if (channel < VOICE_BANK_SLOTS || channel >= PREVIEW_SLOT) return false;
-    const patch = normalizeVoiceData(voiceData);
-    if (!patch) return false;
-    dx7Node.port.postMessage({ type: 'patch', slot: channel, data: patch.buffer });
+    const sound = soundOf(track);
+    if (!sound) return false;
+    dx7Node.port.postMessage({ type: sound.type, slot: channel, data: sound.bytes.buffer });
     return true;
 }
 
@@ -480,7 +492,7 @@ export function allNotesOff() {
  */
 export function emergencyStop() {
     releaseAllNotes();
-    lastSentPatch.fill(null);
+    lastSentSound.fill(null);
     clearFxCache();
     if (dx7Node) {
         dx7Node.port.postMessage({ type: 'reinit' });

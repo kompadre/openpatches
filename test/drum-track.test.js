@@ -1,0 +1,264 @@
+// A track may hold a drum kit instead of a patch (`engine`, `kit`). One
+// record passes through many hands — the factory, the Mixer, the engine
+// snapshot, files, project cards, auditioning, a shared session — and each of
+// them used to ask "is there voiceData?". Here is each of them with a kit.
+
+import { test, describe, before, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { installBrowserEnv } from './harness.js';
+
+import { DEFAULT_KIT, ENGINE_PERCUSSION, kitBytes } from '../html/synth/perc-params.js';
+import {
+    createProject, createTrack, normalizeProject, setTrackSound, hasSound, SCHEMA_VERSION,
+} from '../html/components/project-model.js';
+import { exportProject, importProject, ImportError } from '../html/components/project-io.js';
+import { diffGroups, readAtom } from '../html/components/collab-ops.js';
+import { createReferee } from '../html/components/collab-referee.js';
+import { assignChannels } from '../html/synth/audition.js';
+
+const VOICE = Buffer.alloc(128, 7).toString('base64');
+const louder = () => { const k = structuredClone(DEFAULT_KIT); k.kick.level = 127; k.snare.tune = 3; return k; };
+const drums = (over = {}) => ({ id: 'd', name: 'Drums', slot: 0, engine: ENGINE_PERCUSSION, kit: louder(), ...over });
+const json = (v) => JSON.parse(JSON.stringify(v));
+
+let createVoiceBank, projectSummary, audio, makeProjectSession;
+const sent = [];
+
+before(async () => {
+    installBrowserEnv();
+    globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+    globalThis.AudioContext = class {
+        constructor() { this.state = 'running'; this.destination = {}; this.audioWorklet = { addModule: async () => {} }; }
+    };
+    globalThis.AudioWorkletNode = class {
+        constructor() {
+            this.port = {
+                postMessage: (m) => sent.push(m),
+                set onmessage(fn) { setTimeout(() => fn({ data: { type: 'ready' } }), 0); },
+            };
+        }
+        connect() {}
+    };
+    audio = await import('../html/synth/audio-manager.js');
+    await audio.acquire();
+    ({ createVoiceBank } = await import('../html/components/voicebank.js'));
+    ({ projectSummary } = await import('../html/components/project-shelf.js'));
+    ({ makeProjectSession } = await import('./project-fixture.js'));
+});
+
+beforeEach(() => { sent.length = 0; });
+
+describe('the track record', () => {
+    test('keeps its kit, complete, and carries no patch', () => {
+        const t = createTrack(drums({ voiceData: VOICE, patchId: 'p1', kit: { kick: { tune: 5 } } }));
+        assert.equal(t.engine, ENGINE_PERCUSSION);
+        assert.equal(t.kit.kick.tune, 5);
+        assert.equal(t.kit.kick.level, DEFAULT_KIT.kick.level);
+        assert.deepEqual(t.kit.openHat, DEFAULT_KIT.openHat);
+        assert.equal(t.voiceData, null);
+        assert.equal(t.patchId, null);
+    });
+
+    test('an FM or a bare track stores neither field; an unknown engine is none', () => {
+        for (const t of [createTrack({ voiceData: VOICE }), createTrack({}), createTrack({ engine: 'organ', voiceData: VOICE })]) {
+            assert.ok(!('engine' in t) && !('kit' in t));
+        }
+    });
+
+    test('hasSound: a patch or a kit, not a bare track', () => {
+        assert.ok(hasSound(createTrack(drums())));
+        assert.ok(hasSound(createTrack({ voiceData: VOICE })));
+        assert.ok(!hasSound(createTrack({})) && !hasSound(null));
+    });
+
+    test('never shares a kit with what it was made from', () => {
+        const kit = louder();
+        createTrack(drums({ kit })).kit.kick.level = 1;
+        const t = setTrackSound(createTrack({}), { engine: ENGINE_PERCUSSION });
+        t.kit.kick.level = 2;
+        assert.equal(kit.kick.level, 127);
+        assert.equal(DEFAULT_KIT.kick.level, 115);
+    });
+});
+
+describe('files', () => {
+    test('a kit survives export and import', () => {
+        const p = createProject({ tracks: [drums(), { id: 'k', slot: 1, voiceData: VOICE }] });
+        const back = importProject(json(exportProject(p)));
+        assert.deepEqual(back.tracks, p.tracks);
+        assert.deepEqual(back.tracks[0].kit, louder());
+    });
+
+    test('are format 3, which a reader of format 2 refuses', () => {
+        const doc = exportProject(createProject({ tracks: [drums()] }));
+        assert.equal(doc.schemaVersion, 3);
+        assert.throws(() => importProject({ ...doc, schemaVersion: SCHEMA_VERSION + 1 }), ImportError);
+    });
+
+    test('a format-2 file opens with its tracks as they were', () => {
+        const doc = json(exportProject(createProject({ tracks: [{ id: 'k', slot: 1, voiceData: VOICE, patchId: 'p' }] })));
+        doc.schemaVersion = 2;
+        const [t] = importProject(doc).tracks;
+        assert.deepEqual([t.voiceData, t.patchId, 'engine' in t], [VOICE, 'p', false]);
+    });
+
+    test('normalizing twice changes nothing', () => {
+        const p = createProject({ tracks: [drums()] });
+        assert.deepEqual(normalizeProject(json(p)).tracks, p.tracks);
+    });
+});
+
+describe('the Mixer', () => {
+    function build(tracks = []) {
+        const session = makeProjectSession({ tracks });
+        const snapshots = [];
+        const bank = createVoiceBank({ session, onSnapshot: (e) => snapshots.push(e.map(x => x && (x.engine || 'fm'))) });
+        return { session, bank, snapshots, track: (slot) => session.get().tracks.find(t => t.slot === slot) };
+    }
+    const press = (bank, slot) => bank.querySelectorAll('.voicebank-item')[slot]
+        .querySelector('.voicebank-add-drums').click();
+
+    test('Drums on an empty strip puts the default kit on that track', () => {
+        const { bank, track, snapshots } = build();
+        press(bank, 3);
+        assert.equal(track(3).name, 'Drums');
+        assert.equal(track(3).engine, ENGINE_PERCUSSION);
+        assert.deepEqual(track(3).kit, DEFAULT_KIT);
+        assert.equal(snapshots.at(-1)[3], ENGINE_PERCUSSION, 'and the engine is told');
+        assert.equal(bank._getActive().name, 'Drums', 'and it is the voice being played');
+    });
+
+    test('a bare track with notes keeps them and its identity', () => {
+        const { bank, track } = build([{ id: 'mine', name: 'Slot 1', slot: 0 }]);
+        press(bank, 0);
+        assert.equal(track(0).id, 'mine');
+        assert.ok(hasSound(track(0)));
+    });
+
+    test('only an empty strip offers it, and it never overwrites', () => {
+        const { bank, track } = build([{ slot: 0, voiceData: VOICE }]);
+        assert.equal(bank.querySelectorAll('.voicebank-add-drums').length, 7);
+        assert.equal(bank._addDrums(0), false);
+        assert.equal(track(0).voiceData, VOICE);
+    });
+
+    test('a volume change or a mute keeps the kit', () => {
+        const { bank, track } = build([drums()]);
+        bank._toggleMute(0);
+        assert.equal(track(0).mute, true);
+        assert.deepEqual(track(0).kit, louder());
+    });
+
+    test('a patch on the strip makes it FM again, the kit gone', () => {
+        const { bank, track } = build([drums()]);
+        bank._assignToSlot(0, { name: 'Bass', voiceData: VOICE, patchId: 'p' });
+        const t = track(0);
+        assert.deepEqual([t.id, t.name, t.voiceData, t.patchId], ['d', 'Bass', VOICE, 'p']);
+        assert.ok(!('engine' in t) && !('kit' in t));
+    });
+
+    test('removing the strip leaves a bare track', () => {
+        const { bank, track } = build([drums()]);
+        bank._removeEntry('d');
+        assert.ok(track(0) && !hasSound(track(0)) && !('kit' in track(0)));
+    });
+
+    test('two drum tracks have a kit each', () => {
+        const { bank, session, track } = build();
+        press(bank, 0);
+        press(bank, 1);
+        session.update(() => { track(0).kit.kick.level = 1; }, 'test', 'tracks');
+        assert.equal(track(1).kit.kick.level, DEFAULT_KIT.kick.level);
+        assert.equal(bank._getEntries()[0].kit.kick.level, 1, 'the strip follows the track');
+    });
+});
+
+describe('the engine', () => {
+    const kits = () => sent.filter(m => m.type === 'kit');
+
+    test('gets a kit as its bytes, once, and again when a knob moves', () => {
+        const entry = { engine: ENGINE_PERCUSSION, kit: louder(), volume: 90 };
+        audio.sendVoiceSnapshot([null, null, entry]);
+        assert.deepEqual(kits().map(m => m.slot), [2]);
+        assert.deepEqual(new Uint8Array(kits()[0].data), kitBytes(louder()));
+        assert.ok(sent.some(m => m.type === 'channel-volume' && m.channel === 2 && m.volume === 90));
+        audio.sendVoiceSnapshot([null, null, entry]);
+        assert.equal(kits().length, 1);
+        entry.kit.clap.color = 1;
+        audio.sendVoiceSnapshot([null, null, entry]);
+        assert.equal(kits().length, 2);
+    });
+
+    test('gets the patch back when the strip turns FM, and the kit after an emergency stop', () => {
+        const entry = { engine: ENGINE_PERCUSSION, kit: louder() };
+        audio.sendVoiceSnapshot([entry]);
+        audio.sendVoiceSnapshot([{ voiceData: VOICE }]);
+        assert.deepEqual(sent.filter(m => m.type === 'voice-snapshot').flatMap(m => m.voices.map(v => v.slot)), [0]);
+        audio.sendVoiceSnapshot([entry]);
+        audio.emergencyStop();
+        sent.length = 0;
+        audio.sendVoiceSnapshot([entry]);
+        assert.equal(kits().length, 1);
+    });
+
+    test('takes a kit on a guest channel, and only there', () => {
+        assert.equal(audio.loadGuestSound(8, drums()), true);
+        assert.equal(audio.loadGuestSound(9, { voiceData: VOICE }), true);
+        assert.deepEqual(sent.map(m => [m.type, m.slot]), [['kit', 8], ['patch', 9]]);
+        assert.equal(audio.loadGuestSound(3, drums()), false);
+        assert.equal(audio.loadGuestSound(10, {}), false);
+    });
+});
+
+describe('a closed project', () => {
+    const body = () => createProject({ tracks: [drums({ slot: 4 }), { slot: 1, voiceData: VOICE }, { slot: 2 }] });
+    test('shows its drums on the card', () => {
+        assert.deepEqual(projectSummary(body()).tracks.map(t => [t.slot, t.patch]), [[1, 'Track'], [4, 'Drums']]);
+    });
+    test('gives them a channel when auditioned', () => {
+        assert.deepEqual([...assignChannels(body()).channels], [[1, 8], [4, 9]]);
+    });
+});
+
+describe('a shared session', () => {
+    const base = () => createProject({ id: 'x', tracks: [{ id: 't', name: 'Bass', slot: 0, voiceData: VOICE, patchId: 'p' }] });
+    const edit = (from, mutate, over = {}) => {
+        const next = createProject(json(from));
+        mutate(next.tracks[0]);
+        return { id: 'e' + Math.random(), peer: 'A', alias: 'A', module: 'mixer', base: 0, start: 1, end: 2, groups: diffGroups(from, next), ...over };
+    };
+    const toDrums = (t) => setTrackSound(t, { engine: ENGINE_PERCUSSION, kit: louder() });
+    const kind = (t) => [t.engine || 'fm', !!t.kit, !!t.voiceData];
+
+    test('changing engine travels as one edit, and lands whole', () => {
+        const host = base();
+        const e = edit(host, toDrums);
+        assert.equal(e.groups.length, 1);
+        const out = createReferee().judge(e, host);
+        assert.equal(out.rejected.length, 0);
+        assert.deepEqual(kind(host.tracks[0]), ['percussion', true, false]);
+        assert.deepEqual(host.tracks[0].kit, louder());
+        const back = createReferee().judge(edit(host, (t) => setTrackSound(t, { voiceData: VOICE, patchId: 'p' })), host);
+        assert.equal(back.rejected.length, 0);
+        assert.deepEqual(kind(host.tracks[0]), ['fm', false, true]);
+        assert.deepEqual(host.tracks, base().tracks);
+    });
+
+    test('losing to a patch someone else put there, it leaves nothing behind', () => {
+        const host = base();
+        const mirror = base();
+        const ref = createReferee();
+        ref.judge(edit(mirror, (t) => { t.voiceData = Buffer.alloc(128, 9).toString('base64'); }, { peer: 'B', start: 0, end: 1 }), host);
+        const out = ref.judge(edit(mirror, toDrums, { start: 5, end: 6 }), host);
+        assert.equal(out.rejected.length, 1);
+        assert.deepEqual(kind(host.tracks[0]), ['fm', false, true]);
+    });
+
+    test('a knob is one atom, the kit; a name change beside it stands alone', () => {
+        const host = createProject({ tracks: [drums()] });
+        const e = edit(host, (t) => { t.kit.kick.drop = 9; t.name = 'Beat'; });
+        assert.deepEqual(e.groups.map(g => g.map(o => o.atom)), [['track/d/kit'], ['track/d/name']]);
+        createReferee().judge(e, host);
+        assert.equal(JSON.parse(readAtom(host, 'track/d/kit')).kick.drop, 9);
+    });
+});

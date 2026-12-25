@@ -9,6 +9,9 @@
 // JSON a user can export. `kitBytes()` turns it into what the engine loads:
 // 128 bytes, the size of a packed DX7 voice, so it travels the same way.
 
+/** `track.engine` of a drum track. An FM track has no `engine` at all. */
+export const ENGINE_PERCUSSION = 'percussion';
+
 export const PERC_KIT_BYTES = 128;
 export const PERC_STRIDE = 8;
 
@@ -59,16 +62,30 @@ export const DEFAULT_KIT = {
 };
 
 /**
- * The bytes the engine loads for `kit`. Total, like the project factories: a
- * missing or senseless knob takes the default kit's value, the rest clamp.
+ * A complete kit out of anything, always a new object. Total, like the
+ * project factories: a missing or senseless knob takes the default kit's
+ * value, the rest round and clamp.
  */
+export function createKit(partial) {
+    const kit = {};
+    for (const drum of Object.keys(PercDrum)) {
+        kit[drum] = {};
+        for (const param of Object.keys(PercParam)) {
+            const raw = partial && partial[drum] ? partial[drum][param] : null;
+            const v = typeof raw === 'number' && Number.isFinite(raw) ? raw : DEFAULT_KIT[drum][param];
+            kit[drum][param] = Math.max(0, Math.min(PERC_MAX, Math.round(v)));
+        }
+    }
+    return kit;
+}
+
+/** The bytes the engine loads for `kit`, which may be anything createKit takes. */
 export function kitBytes(kit) {
+    const full = createKit(kit);
     const out = new Uint8Array(PERC_KIT_BYTES);
     for (const [drum, d] of Object.entries(PercDrum)) {
         for (const [param, p] of Object.entries(PercParam)) {
-            const raw = kit && kit[drum] ? kit[drum][param] : null;
-            const v = typeof raw === 'number' && Number.isFinite(raw) ? raw : DEFAULT_KIT[drum][param];
-            out[d * PERC_STRIDE + p] = Math.max(0, Math.min(PERC_MAX, Math.round(v)));
+            out[d * PERC_STRIDE + p] = full[drum][param];
         }
     }
     return out;

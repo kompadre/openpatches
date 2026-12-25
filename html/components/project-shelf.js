@@ -17,6 +17,7 @@
 // so the cards themselves appear at once and fill in as their bodies arrive.
 
 import { el } from './modal.js';
+import { hasSound } from './project-model.js';
 
 const FOLD_KEY = 'openpatches_project_shelf_folded';
 
@@ -40,7 +41,7 @@ export function projectSummary(body) {
     const patches = b.patches && typeof b.patches === 'object' ? b.patches : {};
     const names = b.patchNames && typeof b.patchNames === 'object' ? b.patchNames : {};
     const tracks = (Array.isArray(b.tracks) ? b.tracks : [])
-        .filter(t => t && t.voiceData)
+        .filter(hasSound)
         .slice()
         .sort((x, y) => x.slot - y.slot)
         .map(t => ({

@@ -43,13 +43,14 @@
 //
 // Pure data. No DOM, no audio, no MIDI, no storage — project-store.js owns
 // persistence and hands bodies to these factories; nothing here reads it.
-// fx-params.js is the one import, and it is pure data too: the effect
-// parameter tables, which the synth owns because the engine is what clamps.
+// The two imports are pure data too: the effect parameters and the drum
+// kits, which the synth owns because the engine is what gives them meaning.
 
 import {
     FX_FIELDS, FX_GLOBAL_FIELDS, FX_ENABLE_FIELDS,
     FX_RANGES, FX_GLOBAL_RANGES,
 } from '../synth/fx-params.js';
+import { ENGINE_PERCUSSION, createKit } from '../synth/perc-params.js';
 
 export const COLS_PER_MEASURE = 16;
 export const MAX_SLOTS = 8;      // slot IS the channel, so this is the track limit
@@ -78,7 +79,9 @@ const MAX_CLIP_COL = 4096 * COLS_PER_MEASURE;
  * wrong. Written into every exported file and every stored body; phase 5's
  * import refuses what it does not understand rather than guessing.
  */
-export const SCHEMA_VERSION = 2;   // 2: `arrangement`, the piece's play order
+// 2: `arrangement`, the piece's play order. 3: `track.engine` and `track.kit`;
+// an older reader would keep a drum track's notes and lose its sound.
+export const SCHEMA_VERSION = 3;
 
 // --- Small helpers ---
 
@@ -220,14 +223,14 @@ function normalizeNote(n, cols) {
  * `patchId` names the patch; `voiceData` carries the bytes so a project is
  * self-contained and still sounds when the patch record is gone (an import
  * of a project whose patch was never in this workspace relies on this).
+ * What a track sounds with is trackSound()'s business.
  */
 export function createTrack(partial = {}) {
     return {
         id: partial.id || uid('trk'),
         name: nonEmptyName(partial.name, 'Track'),
         slot: clampInt(partial.slot, 0, MAX_SLOTS - 1, 0),
-        patchId: partial.patchId || null,
-        voiceData: normalizeVoiceData(partial.voiceData),
+        ...trackSound(partial),
         volume: clampInt(partial.volume, 0, MAX_VOLUME, DEFAULT_VOLUME),
         // One mute and one solo for the strip. Two records used to carry
         // these separately and could disagree; see the file header.
@@ -249,6 +252,38 @@ export function createTrack(partial = {}) {
         // omitted when off.
         ...(humanizeOf(partial.humanize) ? { humanize: humanizeOf(partial.humanize) } : {}),
     };
+}
+
+/**
+ * The fields that say what a track sounds with, out of `partial` (a track, a
+ * Mixer entry, null for silence). One of:
+ *
+ *   - an FM patch: `patchId` and `voiceData`, and no `engine` — how every
+ *     track was stored before there was a choice;
+ *   - a drum kit: `engine: 'percussion'` and a complete `kit`;
+ *   - nothing: `voiceData` null.
+ *
+ * A track has one sound, so a kit drops the patch. An engine this version
+ * does not know is no engine.
+ */
+export function trackSound(partial) {
+    const p = partial || {};
+    if (p.engine === ENGINE_PERCUSSION) {
+        return { patchId: null, voiceData: null, engine: ENGINE_PERCUSSION, kit: createKit(p.kit) };
+    }
+    return { patchId: p.patchId || null, voiceData: normalizeVoiceData(p.voiceData) };
+}
+
+/** Give `track` the sound of `source` in place, whatever it had. */
+export function setTrackSound(track, source) {
+    delete track.engine;
+    delete track.kit;
+    return Object.assign(track, trackSound(source));
+}
+
+/** Whether a track (or a Mixer entry) has anything to play its notes with. */
+export function hasSound(track) {
+    return !!track && (track.engine === ENGINE_PERCUSSION || !!track.voiceData);
 }
 
 /** The speeds a track may take, as ticks per row: 1 (the Section's pace) up to MAX_DIVIDER (1/16 of it). */

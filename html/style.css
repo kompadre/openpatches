@@ -2003,10 +2003,15 @@ h1 {
 }
 
 .voicebank-item.voicebank-empty {
-    opacity: 0.3;
     cursor: default;
+    border-color: #1a1a24;
     border-style: dashed;
     justify-content: center;
+}
+
+/* Empty reads as faded, but not the one thing there is to press. */
+.voicebank-empty > :not(.voicebank-add-drums) {
+    opacity: 0.3;
 }
 
 /* The strip's head: the record light and the slot number side by side. */
@@ -2336,6 +2341,24 @@ h1 {
 .voicebank-placeholder {
     color: #333;
     font-size: 0.65rem;
+}
+
+.voicebank-add-drums {
+    padding: 3px 7px;
+    background: none;
+    border: 1px solid #333;
+    border-radius: 3px;
+    color: #777;
+    font-size: 0.6rem;
+    line-height: 1.2;
+    cursor: pointer;
+}
+
+.voicebank-add-drums:hover,
+.voicebank-add-drums:focus-visible {
+    background: #1a1a2e;
+    color: #ddd;
+    border-color: #666;
 }
 
 /* --- Effects --- */
@@ -5618,6 +5641,7 @@ footer {
     /* Room on the right for the corner remove button. */
     .dock-panel-mixer .voicebank-strip-controls { grid-area: ctrl; gap: 6px; margin-right: 32px; }
     .dock-panel-mixer .voicebank-remove { top: 6px; right: 6px; }
+    .dock-panel-mixer .voicebank-add-drums { min-height: 28px; padding: 3px 12px; font-size: 0.75rem; }
     .dock-panel-mixer .voicebank-fx { height: 28px; min-width: 28px; }
     .dock-panel-mixer .voicebank-mute,
     .dock-panel-mixer .voicebank-solo,

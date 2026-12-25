@@ -43,7 +43,7 @@ function fakeTransport() {
 
 function fakeEngine() {
     const e = { patches: new Map(), volumes: new Map(), ons: [], offs: [] };
-    e.loadPatch = (ch, vd) => e.patches.set(ch, vd);
+    e.loadSound = (ch, t) => e.patches.set(ch, t.engine || t.voiceData);
     e.setVolume = (ch, v) => e.volumes.set(ch, v);
     e.noteOn = (ch, midi) => { e.ons.push([ch, midi]); return () => e.offs.push([ch, midi]); };
     return e;

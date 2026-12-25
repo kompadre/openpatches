@@ -29,7 +29,7 @@ import {
 } from './project-model.js';
 
 /** Bumped when messages change shape; peers on another version are ignored. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;   // 3: a track may be a drum kit
 
 const MAPPED = ['patterns', 'patches'];
 const SKIP = new Set(['id', 'created', 'modified', 'schemaVersion']);

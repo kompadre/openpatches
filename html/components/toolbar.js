@@ -13,6 +13,7 @@ import { createScope } from './scope.js';
 // Namespaced as midiManager, not midi: `midi` is the note-number parameter
 // name throughout this file and would shadow the import.
 import * as midiManager from '../synth/midi-manager.js';
+import { ENGINE_PERCUSSION, PERC_NOTES } from '../synth/perc-params.js';
 
 const logRecord = () => {};
 
@@ -629,7 +630,9 @@ export function createToolbar(opts) {
         onFxLive: opts.onFxLive || null,
         onFxGlobalLive: opts.onFxGlobalLive || null,
         onPreview: (entry, slot) => {
-            pianorollPlayFn(60, 600, entry.voiceData, slot);
+            // Middle C, which no drum answers to; a kit shows its kick.
+            const note = entry.engine === ENGINE_PERCUSSION ? PERC_NOTES.kick : 60;
+            pianorollPlayFn(note, 600, entry.voiceData, slot);
         },
         onSnapshot: (entries) => {
             if (opts.onSnapshot) opts.onSnapshot(entries);

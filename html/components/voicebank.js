@@ -27,7 +27,8 @@
 
 import { onPatchDroppedOnSlot, wireDropZone } from './slot-drop.js';
 import { voiceKey } from './patch-model.js';
-import { createTrack } from './project-model.js';
+import { createTrack, setTrackSound, hasSound } from './project-model.js';
+import { ENGINE_PERCUSSION, createKit } from '../synth/perc-params.js';
 import {
     fxOnCount, fxSummaryText, wireFxTooltip, hideFxTooltip,
     openTrackFxPopover, openGlobalFxPopover, closeFxPopover,
@@ -47,6 +48,20 @@ function copyVoice(voiceData) {
     if (voiceData instanceof Uint8Array) return new Uint8Array(voiceData);
     if (Array.isArray(voiceData)) return voiceData.slice();
     return null;
+}
+
+/**
+ * An entry's own copy of a sound: a patch (`voiceData`, and the `voiceKey`
+ * that names it on the slot badges) or a drum kit (`engine`, `kit`). Null if
+ * `src` has neither.
+ */
+function copySound(src) {
+    if (!hasSound(src)) return null;
+    if (src.engine === ENGINE_PERCUSSION) {
+        return { voiceData: null, voiceKey: null, engine: src.engine, kit: createKit(src.kit) };
+    }
+    const voiceData = copyVoice(src.voiceData);
+    return voiceData && { voiceData, voiceKey: voiceKey(voiceData) };
 }
 
 export function createVoiceBank(opts) {
@@ -516,6 +531,17 @@ export function createVoiceBank(opts) {
                 placeholder.className = 'voicebank-placeholder';
                 placeholder.textContent = '—';
                 item.appendChild(placeholder);
+                // A patch is brought here from the Patches tab; a drum kit
+                // starts here, there being nowhere else to bring it from.
+                const drumsBtn = document.createElement('button');
+                drumsBtn.className = 'voicebank-add-drums';
+                drumsBtn.textContent = 'Drums';
+                drumsBtn.title = `Put a drum kit on track ${i + 1}`;
+                drumsBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    addDrums(i);
+                });
+                item.appendChild(drumsBtn);
             }
 
             list.appendChild(item);
@@ -524,13 +550,12 @@ export function createVoiceBank(opts) {
         paintRecord();
     }
 
-    function makeEntry(idx, name, voiceCopy, patchId, key, volume) {
+    function makeEntry(idx, name, sound, patchId, volume) {
         return {
             id: 'vb_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
             name: name || 'Untitled',
-            voiceData: voiceCopy,
-            patchId: patchId || name,
-            voiceKey: key,
+            ...sound,
+            patchId: sound.engine ? null : (patchId || name),
             color: PATCH_COLORS[idx % PATCH_COLORS.length],
             volume: volume == null ? DEFAULT_VOLUME : volume,
             muted: false,
@@ -543,7 +568,7 @@ export function createVoiceBank(opts) {
     }
 
     /**
-     * THE write path. Puts a voice into slot `idx`:
+     * THE write path. Puts a voice — a patch, or a drum kit — into slot `idx`:
      *  - target empty → a new strip;
      *  - target occupied by another voice → silent overwrite;
      *  - target already holds this very voice → just select it, keeping the
@@ -551,11 +576,11 @@ export function createVoiceBank(opts) {
      * Other slots are never touched — a voice may be in several at once.
      * Returns true if the bank changed or the voice was already in place.
      */
-    function assignToSlot(idx, { name, voiceData, patchId }) {
+    function assignToSlot(idx, { name, voiceData, patchId, engine, kit }) {
         if (idx < 0 || idx >= MAX_SLOTS) return false;
-        const voiceCopy = copyVoice(voiceData);
-        if (!voiceCopy) return false;
-        const key = voiceKey(voiceCopy);
+        const sound = copySound({ voiceData, engine, kit });
+        if (!sound) return false;
+        const key = sound.voiceKey;
 
         if (entries[idx] && key && entries[idx].voiceKey === key) {
             activeId = entries[idx].id;
@@ -564,7 +589,7 @@ export function createVoiceBank(opts) {
             saveState();
             return true;
         }
-        const newEntry = makeEntry(idx, name, voiceCopy, patchId, key, null);
+        const newEntry = makeEntry(idx, name, sound, patchId, null);
         entries[idx] = newEntry;
         clipped[idx] = false;   // a new voice in the slot starts clean
         activeId = newEntry.id;
@@ -584,6 +609,12 @@ export function createVoiceBank(opts) {
         const idx = firstEmptySlot();
         if (idx < 0) return;
         assignToSlot(idx, { name, voiceData: voiceCopy, patchId });
+    }
+
+    /** A drum kit, as new, on an empty slot. */
+    function addDrums(idx) {
+        if (entries[idx]) return false;
+        return assignToSlot(idx, { name: 'Drums', engine: ENGINE_PERCUSSION });
     }
 
     function removeEntry(id) {
@@ -641,30 +672,28 @@ export function createVoiceBank(opts) {
                 if (!entry) {
                     // The strip was emptied. The track keeps its place and
                     // its clips; it just has nothing to sound with.
-                    if (track) { track.patchId = null; track.voiceData = null; }
+                    if (track) setTrackSound(track, null);
                     continue;
                 }
                 const fields = {
                     name: entry.name,
-                    patchId: entry.patchId || null,
-                    voiceData: entry.voiceData,
                     volume: entry.volume,
                     mute: !!entry.muted,
                     solo: !!entry.solo,
                 };
-                if (track) Object.assign(track, fields);
+                if (track) setTrackSound(Object.assign(track, fields), entry);
                 // The new track takes the strip's id, so the two never have
                 // two identities for one voice — and so a strip survives a
                 // save/reload cycle as the same object to its subscribers.
-                else project.tracks.push(createTrack({ ...fields, id: entry.id, slot }));
+                else project.tracks.push(createTrack({ ...entry, ...fields, slot }));
             }
             project.tracks.sort((a, b) => a.slot - b.slot);
         }, 'voicebank', 'tracks');
     }
 
     /**
-     * Read the strips back off the project's tracks. A track with no voice
-     * data is not a strip — the roll creates bare tracks for notes, and an
+     * Read the strips back off the project's tracks. A track with no sound
+     * is not a strip — the roll creates bare tracks for notes, and an
      * empty slot is how the mixer shows one.
      *
      * The entry's id **is** the track id, so selecting a strip and
@@ -676,17 +705,15 @@ export function createVoiceBank(opts) {
         const next = new Array(MAX_SLOTS).fill(null);
         for (const track of project.tracks) {
             if (track.slot < 0 || track.slot >= MAX_SLOTS) continue;
-            const voiceCopy = copyVoice(track.voiceData);
-            if (!voiceCopy) continue;
-            const key = voiceKey(voiceCopy);
+            const sound = copySound(track);
+            if (!sound) continue;
             // Every track with a voice is a strip, duplicates included: a
             // track skipped here is scheduled into a channel with no patch.
             next[track.slot] = {
                 id: track.id,
                 name: track.name,
                 patchId: track.patchId || null,
-                voiceData: voiceCopy,
-                voiceKey: key,
+                ...sound,
                 color: PATCH_COLORS[track.slot % PATCH_COLORS.length],
                 volume: track.volume == null ? DEFAULT_VOLUME : track.volume,
                 muted: !!track.mute,
@@ -732,6 +759,7 @@ export function createVoiceBank(opts) {
 
     container._addEntry = addEntry;
     container._assignToSlot = assignToSlot;
+    container._addDrums = addDrums;
 
     /**
      * A canvas patch dropped on a voice — see slot-drop.js. `idx` is a slot,
