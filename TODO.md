@@ -46,6 +46,6 @@ and the CSP allows `connect-src 'self'` only.
 - [ ] **Tracker as the single source of truth** (user, 2026-11-17): the
   Tracker view becomes the one home of timeline events; other views read
   it. Explicitly *not* a sudden pivot — a direction to drift towards.
-- [ ] Import and export **MIDI** (patterns ↔ MIDI files; a section or the piece as a multi-track SMF).
+- [ ] Import and export **MIDI** → moved to SESSION.md (active 2026-11-23).
 - [ ] Export (and maybe import) the project as a **Reaper project** (.rpp): tracks, clips as MIDI items, tempo.
 - [ ] Per section track configuration.

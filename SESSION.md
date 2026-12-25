@@ -6,6 +6,47 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
+### MIDI import/export — phases agreed 2026-11-23, P1 DONE
+
+Moved from TODO.md › Ideas. The scope decisions are the user's (2026-11-23):
+
+1. **Export = the whole piece**, as a multi-track SMF (type 1).
+2. **Import = multi-track**: patterns + a new section with clips placed.
+   *User idea for P2/P4:* detect patterns that repeat identically in the
+   file and reuse them as one OpenPatches pattern instead of one per span.
+3. **Import asks about channels**: a checkbox "honour channel mapping"
+   (the MIDI settings' slot→channel map), yes/no.
+4. **Velocity** round-trips (`vel?`, default 100 when absent).
+
+**Phases (agreed):**
+
+- **P1 — SMF writer + single-pattern export (type 0), menu wired. DONE
+  2026-11-23.** New `html/components/midi-builder.js`: `encodeVLQ`
+  (big-endian 7-bit groups), `patternToMidi(pattern, {bpm, channel, name})`
+  → MThd/format 0/1 track/480 TPQN (120 ticks per column = exact 16ths),
+  tempo meta from the caller's bpm (nonsense falls back to 120), track-name
+  meta, off-before-on at equal ticks, end-of-track at the pattern's end.
+  File → **Export MIDI…** (between Export/Import Project) writes the pattern
+  `pianorollRef.getPattern()` returns, bpm from `projectSession.getBpm()`,
+  `downloadBytes(name + '.mid')`, log says bars/notes/BPM; no pattern →
+  `showError`. *Gate passed: `midi-builder` unit 16/16 (exact bytes), full
+  suite 1642/1642, new e2e `midi-file` (2: the download's MThd magic + both
+  notes + tempo + name; refusal with nothing open), `boot`/`project`/`layout`
+  (30) green.* Committed 2026-12-25.
+- **P2 — SMF reader + single-pattern import (type 0).** `midi-parser.js`
+  (the `syx-parser.js` shape: DataView, user-facing errors like
+  `project-io.js`'s `ImportError`); reads notes, velocities, tempo; creates
+  one pattern via `projectSession.createPattern`. Menu item + `pickKind`
+  wiring in app.js. *Gate: unit + round-trip (P1 write → P2 read).*
+- **P3 — whole-piece export (type 1).** One track per project track,
+  channel = `track.slot` (or the slot→channel map?), clips expanded via
+  `patternPlacements()`/`createSectionSequence()` from
+  `section-sequencer.js`, tempo per section (`effectiveBpm`), arrangement
+  order from `pieceLayout()`. *Gate: unit + e2e.*
+- **P4 — multi-track import.** Type 1 → one pattern per MIDI track, clips
+  placed in a new section; the "honour channel mapping" checkbox; the
+  repeat-detection idea above. *Gate: round-trip piece → file → piece.*
+
 ### Rack-level delay + live bit crusher — DONE 2026-11-22 (committed f3c54c9)
 
 The FX panel has to catch up with the engine, which moved under it. Two

@@ -2,6 +2,7 @@
 // Wires up file input, menu bar, canvas, toolbar, and import flows.
 
 import { parseSyxFile, voiceRawToBase64 } from './components/syx-parser.js';
+import { patternToMidi } from './components/midi-builder.js';
 import { batchRenderWaveforms } from './synth/dx7-synth.js';
 import { acquire, loadGuestVoice, setGuestVolume, shutdownAll, extendIdle, playNoteRealtime, playNoteOnChannel, releaseAllNotes, sendVoiceSnapshot, setChannelVolume, base64ToUint8Array, renderOffline, isReady, getState, setOnStatusChange, setPianorollStop, emergencyStop, sendFxSnapshot, setFxParam, setGlobalFxParam } from './synth/audio-manager.js';
 import { FX_FIELDS, FX_GLOBAL_FIELDS, FX_ENABLE_FIELDS, FX_RANGES, FX_GLOBAL_RANGES, FxParam, FxGlobalParam } from './synth/fx-params.js';
@@ -1187,6 +1188,31 @@ document.getElementById('menu-import-project').addEventListener('click', () => {
     // .json too: Android's download manager appends it to the exported file.
     fileInput.accept = '.' + FILE_EXTENSION + ',.json,application/json';
     fileInput.click();
+});
+
+// The pattern the Pattern tab is editing, as a type-0 SMF. The whole-piece
+// multi-track export (P3) grows out of this same menu item.
+document.getElementById('menu-export-midi').addEventListener('click', () => {
+    const project = projectSession.get();
+    const roll = pianoDockWrapper && pianoDockWrapper._pianoroll;
+    const pattern = roll ? roll.getPattern() : null;
+    if (!project || !pattern) {
+        showError('Open a pattern first — MIDI export writes the pattern the Pattern tab is editing');
+        return;
+    }
+    try {
+        const bpm = projectSession.getBpm();
+        const bytes = patternToMidi(pattern, { bpm, channel: 0, name: pattern.name });
+        const name = safeFilename(pattern.name, { fallback: 'pattern', strip: 'mid' });
+        if (!downloadBytes(`${name}.mid`, bytes)) {
+            appendLog('This browser cannot download files');
+            return;
+        }
+        appendLog(`Exported pattern ${pattern.name} (${pattern.measures} bar${pattern.measures > 1 ? 's' : ''}, `
+            + `${pattern.notes.length} notes, ${bpm} BPM) to ${name}.mid`);
+    } catch (e) {
+        appendLog('MIDI export failed: ' + e.message);
+    }
 });
 
 // --- Import into This Project… : pick patches and patterns from a file ---
