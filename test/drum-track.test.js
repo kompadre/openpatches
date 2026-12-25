@@ -191,6 +191,7 @@ describe('the Mixer', () => {
         const { bank, track } = build([drums()]);
         bank._swapEngine(0);
         assert.equal(track(0).name, 'INIT VOICE');
+        assert.equal(typeof track(0).voiceData, 'string', 'stored as every patch is');
         assert.equal(Buffer.from(track(0).voiceData, 'base64').length, 128);
         assert.equal(bank._swapEngine(5), false, 'nothing to swap on an empty strip');
     });

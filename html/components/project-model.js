@@ -393,7 +393,7 @@ export function createProjectFx(partial = {}) {
  *
  * Anything else becomes null rather than a half-record.
  */
-function normalizeVoiceData(v) {
+export function normalizeVoiceData(v) {
     if (typeof v === 'string') return v || null;
     if (ArrayBuffer.isView(v)) return Array.from(v);
     let src = v;

@@ -34,6 +34,8 @@ import {
     openTrackFxPopover, openGlobalFxPopover, closeFxPopover,
 } from './fx-panel.js';
 import { makeInitVoice } from './syx-builder.js';
+import { mergeRecent, noteRecent, recentPatches } from './recent-patches.js';
+import { openPatchMenu, closePatchMenu } from './patch-menu.js';
 import { presenceOn, markPresence, onPresence } from './presence.js';
 import { createMeterBar, watchMeters } from './meters.js';
 
@@ -334,10 +336,19 @@ export function createVoiceBank(opts) {
             item.appendChild(head);
 
             if (entry) {
-                const nameEl = document.createElement('span');
-                nameEl.className = 'voicebank-name';
+                // A patch's name opens the recent ones; a kit has no others.
+                const isPatch = entry.engine !== ENGINE_PERCUSSION;
+                const nameEl = document.createElement(isPatch ? 'button' : 'span');
+                nameEl.className = 'voicebank-name' + (isPatch ? ' voicebank-patch' : '');
                 nameEl.textContent = entry.name;
-                nameEl.title = entry.name;
+                nameEl.title = isPatch ? entry.name + ' — change patch' : entry.name;
+                if (isPatch) {
+                    nameEl.setAttribute('aria-haspopup', 'menu');
+                    nameEl.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        openRecent(i, nameEl);
+                    });
+                }
                 item.appendChild(nameEl);
 
                 // Fader: a track whose fill is the user volume, as `--vol`
@@ -614,6 +625,7 @@ export function createVoiceBank(opts) {
         }
         const newEntry = makeEntry(idx, name, sound, patchId, null);
         const old = entries[idx];
+        noteUse(old, newEntry);
         if (old) {
             newEntry.parked = engineOf(old) === engineOf(newEntry) ? old.parked : parkedWith(old);
         }
@@ -626,6 +638,38 @@ export function createVoiceBank(opts) {
         saveState();
         notifySnapshot();
         return true;
+    }
+
+    /** A patch took over from another: both are recent, the new one more so. */
+    function noteUse(old, now) {
+        for (const e of [old, now]) if (e && !e.engine) noteRecent(e);
+    }
+
+    /** The recent patches under a strip's name; the voices already on strips fill up a short list. */
+    function openRecent(idx, anchor) {
+        const { id, voiceKey: key } = entries[idx];
+        const patches = mergeRecent(recentPatches(), entries.filter(e => e && !e.engine));
+        openPatchMenu({
+            anchor, patches,
+            current: patches.findIndex(p => voiceKey(p.voiceData) === key),
+            onPick: (patch) => {
+                // The strip may have changed hands while the menu was open.
+                if (entries[idx] && entries[idx].id === id && !entries[idx].engine) changePatch(idx, patch);
+            },
+        });
+    }
+
+    /** Another patch on the same strip: its volume, mute, solo and effects stay. */
+    function changePatch(idx, { name, voiceData, patchId }) {
+        const old = entries[idx];
+        entries[idx] = { ...old, ...copySound({ voiceData }), name, patchId };
+        noteUse(old, entries[idx]);
+        clipped[idx] = false;
+        activeId = old.id;
+        render();
+        fireSelect();
+        saveState();
+        notifySnapshot();
     }
 
     // Assign to the first empty slot — even a voice that is already in the
@@ -663,7 +707,7 @@ export function createVoiceBank(opts) {
         const to = engineOf(entry) === ENGINE_DX7 ? ENGINE_PERCUSSION : ENGINE_DX7;
         const { [to]: waiting, ...parked } = parkedWith(entry);
         const next = waiting || (to === ENGINE_DX7
-            ? { name: 'INIT VOICE', voiceData: makeInitVoice() }
+            ? { name: 'INIT VOICE', voiceData: btoa(String.fromCharCode(...makeInitVoice())) }
             : { name: 'Drums' });
         const { engine, kit, ...strip } = entry;
         entries[idx] = {
@@ -815,6 +859,7 @@ export function createVoiceBank(opts) {
                 return;
             }
             closeFxPopover();
+            closePatchMenu();
             loadState();
             applyMix(false);
             render();

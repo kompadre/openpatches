@@ -2101,6 +2101,91 @@ h1 {
     font-size: 0.62rem;
 }
 
+/* A patch's name is a button that opens the recent patches: it reads as the
+   name it always was, with a select's arrow. */
+button.voicebank-patch {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    padding: 1px 13px 1px 4px;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    color: inherit;
+    font-family: inherit;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+    position: relative;
+}
+
+button.voicebank-patch::after {
+    content: '▾';
+    position: absolute;
+    right: 3px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #777;
+}
+
+button.voicebank-patch:hover,
+button.voicebank-patch:focus-visible {
+    background: #1a1a2e;
+    border-color: #444;
+}
+
+.patch-menu {
+    position: fixed;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    min-width: 150px;
+    max-width: 240px;
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 3px;
+    background: #131326;
+    border: 1px solid #333;
+    border-radius: 6px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+}
+
+.patch-menu-head {
+    padding: 4px 8px;
+    color: #777;
+    font-size: 0.6rem;
+}
+
+.patch-menu-item {
+    flex: 0 0 auto;
+    padding: 5px 8px 5px 22px;
+    background: none;
+    border: 0;
+    border-radius: 3px;
+    color: #ccc;
+    font-family: inherit;
+    font-size: 0.75rem;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    position: relative;
+}
+
+.patch-menu-item:hover,
+.patch-menu-item:focus {
+    background: #26264a;
+    color: #fff;
+    outline: none;
+}
+
+.patch-menu-item.current::before {
+    content: '✓';
+    position: absolute;
+    left: 7px;
+    color: #8fb3ff;
+}
+
 /* The fader: a vertical track, filled from the bottom with the strip's
    color up to the user volume. Muted/solo-silenced strips dim the fill —
    the fader keeps its value, only the mix output is 0. */
@@ -5750,9 +5835,12 @@ footer {
         grid-area: name;
         font-size: 0.8rem;
     }
-    .dock-panel-mixer .voicebank-meta { grid-area: meta; width: auto; gap: 8px; }
+    .dock-panel-mixer button.voicebank-patch { justify-self: start; min-height: 28px; padding: 1px 11px 1px 0; text-align: left; }
+    .dock-panel-mixer button.voicebank-patch::after { right: 0; }
+    .patch-menu-item { min-height: 40px; font-size: 0.85rem; }
+    .dock-panel-mixer .voicebank-meta { grid-area: meta; width: auto; gap: 4px; }
     /* Room on the right for the corner remove button. */
-    .dock-panel-mixer .voicebank-strip-controls { grid-area: ctrl; gap: 6px; margin-right: 32px; }
+    .dock-panel-mixer .voicebank-strip-controls { grid-area: ctrl; gap: 4px; margin-right: 30px; }
     .dock-panel-mixer .voicebank-remove { top: 6px; right: 6px; }
     /* The spanner goes under it, at the end of the fader's line. */
     .dock-panel-mixer .voicebank-edit { top: auto; bottom: 6px; left: auto; right: 6px; width: 28px; height: 28px; font-size: 0.8rem; }
