@@ -23,7 +23,7 @@ losing the take.
 ## Recording a take
 
 1. **Start the inference server** on port 8080, so the WAV scene is real.
-   `html/app.js:27` already points there on localhost.
+   `server.py` passes `/api/` on to it.
 
 2. **Fix the timing.** Edit the words in `narration.js`, then:
    ```bash

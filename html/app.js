@@ -36,7 +36,9 @@ import { attachCollabChip, openCollabDialog } from './components/collab-panel.js
 
 const fileInput = document.getElementById('wav-input');
 
-const baseUrl = window.location.origin.indexOf("localhost") > -1 ? "http://localhost:8080" : window.location.origin;
+// The match server answers under the page's own address: Caddy passes /api/ on
+// to it, and so does server.py.
+const baseUrl = window.location.origin;
 
 let pianoDockWrapper = null;
 let activeKeyboardNote = 60;

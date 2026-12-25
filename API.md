@@ -2,7 +2,7 @@
 
 The OpenPatches frontend communicates with the fmguessr inference server via REST API. All endpoints accept/return JSON unless noted. Errors are always `{"error": "message"}` with appropriate HTTP status codes.
 
-Base URL is configurable. In development, the frontend uses `http://localhost:8080`. In production, same-origin.
+Always the page's own address. Caddy passes `/api/` on to the server in production; in development `server.py` does, to `localhost:8080` (or `FMGUESSR=host:port`).
 
 ---
 

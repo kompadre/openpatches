@@ -34,6 +34,15 @@ before anything is uploaded. One sound per import; several at once may come late
 - **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
   new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
 
+### The page talks to its own address only — asked for 2026-12-25, DONE
+
+On any address containing "localhost" the page asked `localhost:8080`, which
+the Caddy site's `connect-src 'self'` forbids: matching never worked in a
+browser at `localhost:8000`. `baseUrl` is now always the page's origin, and
+`server.py` passes `/api/` (except the room relay) and `/exports/` on to
+fmguessr at `localhost:8080`, or `FMGUESSR=host:port`. A plain static server no
+longer reaches the match server. Unit: `dev-server`.
+
 ### MIDI import/export — phases agreed 2026-11-23, P1 DONE
 
 Moved from TODO.md › Ideas. The scope decisions are the user's (2026-11-23):

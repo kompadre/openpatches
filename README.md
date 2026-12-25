@@ -56,8 +56,8 @@ OpenPatches is designed with a multi-engine architecture in mind. Future updates
 # Build the WASM synth
 make -f Makefile.msfa
 
-# Serve locally (any static server)
-python3 -m http.server 8081
+# Serve locally; passes /api/ on to the match server
+python3 server.py 8081
 
 # Requires fmguessr server running on localhost:8080 for inference features
 ```

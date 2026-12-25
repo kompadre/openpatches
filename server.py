@@ -1,4 +1,9 @@
-"""Dev server: static files with COOP/COEP, plus the collab room relay.
+"""Dev server: static files with COOP/COEP, the way to the match server, and
+the collab room relay.
+
+The rest of /api/ and /exports/ is passed on to fmguessr, on localhost:8080
+unless FMGUESSR says otherwise, as deploy/Caddyfile does in production: the
+page only ever talks to its own address.
 
 The relay is a stub of what the Go service will host: a WebSocket at
 /api/room/<CODE>?peer=<id>. Every text message a connection sends is
@@ -13,8 +18,10 @@ done here by hand. Threaded, because each socket holds its own thread.
 
 import base64
 import hashlib
+import http.client
 import http.server
 import json
+import os
 import re
 import struct
 import sys
@@ -24,6 +31,8 @@ from urllib.parse import parse_qs, urlsplit
 WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 MAX_MESSAGE = 32 * 1024 * 1024        # a snapshot carries the patches; be generous
 ROOM_PATH = re.compile(r'/api/room/([A-Z0-9]{4,12})')
+MATCH_SERVER = os.environ.get('FMGUESSR', 'localhost:8080')
+MATCH_PATHS = ('/api/', '/exports/')
 
 rooms = {}                            # code -> set of Conn
 rooms_lock = threading.Lock()
@@ -134,7 +143,37 @@ class H(http.server.SimpleHTTPRequestHandler):
         m = ROOM_PATH.fullmatch(url.path)
         if m:
             return self.relay(m.group(1), parse_qs(url.query).get('peer', [''])[0][:64])
+        if url.path.startswith(MATCH_PATHS):
+            return self.pass_on()
         return super().do_GET()
+
+    def do_POST(self):
+        if urlsplit(self.path).path.startswith(MATCH_PATHS):
+            return self.pass_on()
+        self.send_error(404)
+
+    def pass_on(self):
+        body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        headers = {k: self.headers[k] for k in ('Content-Type', 'Range') if self.headers[k]}
+        conn = http.client.HTTPConnection(MATCH_SERVER, timeout=60)
+        try:
+            conn.request(self.command, self.path, body or None, headers)
+            answer = conn.getresponse()
+            status, data = answer.status, answer.read()
+            kept = [(k, answer.headers[k]) for k in ('Content-Type', 'Content-Range', 'Accept-Ranges')
+                    if answer.headers[k]]
+        except (OSError, http.client.HTTPException) as err:
+            status = 502
+            data = json.dumps({'error': f'no match server at {MATCH_SERVER}: {err}'}).encode()
+            kept = [('Content-Type', 'application/json')]
+        finally:
+            conn.close()
+        self.send_response(status)
+        for k, v in kept:
+            self.send_header(k, v)
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def relay(self, code, peer):
         key = self.headers.get('Sec-WebSocket-Key')
