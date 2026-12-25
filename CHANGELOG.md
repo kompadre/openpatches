@@ -2,6 +2,21 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-25: Percussion engine — a drum kit on one track, engine swap, recent patches
+
+A track can play a synthesised drum kit instead of a DX7 patch. Three phases agreed up front, then two requests from the user's review. Commits 2dce0df, b763098, 292b856, 2f3f2cf, 51017ba; `msfa-engine` a63b37d, b0171e3, 9cc8c84.
+
+- **The sound** (`msfa-engine/src/percussion.*`): seven drums from one recipe, a decaying tone with a pitch drop plus filtered noise, seven knobs each. Drums join the mix before the effects, so volume, mute, effects, meters and the Scope treat them like FM. A channel plays whatever was last loaded into it. FM output is bit-identical (golden `2447db6f`).
+- **The keys:** the seven white keys in any octave (kick, snare, clap, closed hat, low tom, open hat, high tom); a black key plays the drum below it. Notes placed before this rule on D#2, A2 and C3 changed drum.
+- **The track:** **Drums** on an empty Mixer strip. The kit is saved, exported, shared and auditioned with its track; `SCHEMA_VERSION` 3. One check, `hasSound()`, replaced the scattered `voiceData` tests.
+- **DX7 / Drums** on every strip swaps the engine, also while playing. The other engine's sound and name wait in `track.parked`.
+- **The spanner** opens the strip's sound in the Edit pane: the kit's pads and knobs (`kit-panel.js`), or the patch.
+- **Drum names** on the piano roll's rows, two letters (BD, SD, CH) in the Tracker.
+- **Recent patches:** a DX7 strip's name opens the last 10 used (`patch-menu.js`, `recent-patches.js`); a pick keeps the strip's mix.
+- **Shared sessions:** each drum is saved on its own; an engine swap lands whole or not at all. `PROTOCOL` 5: everyone needs this version.
+
+Tests: 1736 unit; engine 7; full e2e 204, all green (`collab` and `scope` run with one worker, see SESSION.md).
+
 ## 2026-11-23: One selection across three editors — the Tracker joins the bus
 
 Selecting a clip in the Section and pressing Delete did nothing: the "active pane" was never a real system. What existed was `selection-bus.js` (roll ↔ Section mutual deselection) plus the Tracker's canvas DOM focus — and the Tracker was **off the bus**. Worse, a Section clip's mousedown `preventDefault`s (drag/marquee), so clicking a clip never blurred the tracker canvas; it went on eating Delete/Escape/Ctrl+C through `stopPropagation` while a clip looked selected. The predecessor of the bus, `key-owner.js` ("the editor pressed last owns the keys"), was removed in 2026-11 without replacing this case.

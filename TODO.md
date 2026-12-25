@@ -5,6 +5,24 @@ Project backlog. Parent tasks with nested subtasks; `[ ]` pending, `[x]` done,
 
 ## Project
 
+### Transcribe a recording into tracks and patterns (next, user 2026-12-25)
+
+Drop in a recording, get notes as patterns (which also export as MIDI), later
+one track per instrument with a matched patch, drums as one kit track. Now
+ahead of MIDI import P2, so the step from notes to patterns is built here and
+MIDI import reuses it. Runs in fmguessr as its own endpoint, `/api/transcribe`,
+beside the matcher and the pitch detector. Licences: Basic Pitch (Apache 2.0)
+is allowed as a helper, MuScriptor (non-commercial) is not.
+- [ ] **P0 — trial, no interface**: about 20 short pieces rendered from known
+  notes (1, 2 and 4 instruments) plus real phone recordings; count right,
+  missed and invented notes, drums separately. The numbers decide on the rest.
+- [ ] **P1 — whistle a melody**: one pattern on a chosen track, tuning evened
+  out, a preview with the tempo; then one recorded instrument, patch matched.
+- [ ] **P2 — several instruments and drums**: a track, patch and pattern each;
+  drop and merge in the preview.
+- [ ] **P3 — whole pieces**: repeats, clips and sections, shared with MIDI
+  import P4.
+
 ### Tracker (agreed 2026-11-07)
 
 Phases 1–3 (model, view, editing) are done (CHANGELOG 2026-11-07; SESSION.md

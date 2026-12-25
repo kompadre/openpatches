@@ -6,100 +6,6 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Percussion engine: a drum kit on one track — phases agreed 2026-12-25, P1–P3 DONE, ready for review
-
-A Mixer strip can hold a synthesised drum kit instead of a DX7 patch. First of
-three agreed steps: this, then MIDI import P2, then importing recordings
-(whistled melodies, songs) as tracks, patches and patterns, where matched drum
-hits become one of these kits. A small **sample engine** comes later as a third
-engine, so nothing may assume there are only two.
-
-**Decisions (agreed):**
-
-- The drums live in `msfa-engine` beside MSFA, in the same WASM, and join the
-  mix before the effects. FM output stays bit-identical (golden `2447db6f`).
-- A channel plays **whatever was last loaded into it**, a patch or a kit.
-- Seven drums on the seven white keys, **in any octave**: C kick, D snare,
-  E clap, F closed hat, G low tom, A open hat, B high tom. A black key plays
-  the white one below it, so no key is silent (the user's change, 2026-12-25).
-  General MIDI's kick, snare and hats (36, 38, 42, 46) still land right; its
-  clap (39) and toms do not, so MIDI import must translate drum notes.
-- One recipe: a decaying tone with a pitch drop + filtered noise. Knobs: tune,
-  drop, tone decay, noise decay, colour, balance, level.
-- Hits ignore note-off, velocity is loudness, a closed hat cuts the open one.
-- The kit belongs to the track (`track.engine`, `track.kit`); no kit library,
-  and no kit names (the user, 2026-12-25).
-- Effects and ducking act on the whole kit. FM-1 firmware is out of scope.
-
-**Phases (agreed):**
-
-- **P1 — sound. DONE 2026-12-25.** Engine: `src/percussion.{h,cc}` (16
-  one-shot voices, float, no libm but sqrt), layout in `src/perc_params.h`,
-  mirrored by `html/synth/perc-params.js` (`DEFAULT_KIT`, `kitBytes()`, held
-  together by `test/perc-params-sync.test.js`). `SynthUnit::channel_engine_`
-  routes note-ons; `SetVoice` makes a channel FM, `SetKit` drums; note-offs
-  always go to the FM voices, so a note held across the switch is released.
-  Export `load_kit_channel_from_buffer`, worklet message `{type: 'kit', slot,
-  data}`, `ENGINE_PROTOCOL` 3.
-  *Gate passed: FM golden `2447db6f` unchanged, drums `ba67b0d3`, native ==
-  WASM for both, budget +4.3 KB flash / +2.5 KB RAM; unit 1689/1689, engine
-  7/7, e2e audio/meters/scope/fx/boot 35/35.*
-  - `reset_engine` forgets kits like patches: P2's snapshot must re-send them.
-  - The master filter (old, FM too) breaks at an 8 kHz sample rate; 22 kHz and
-    up are fine.
-- **P2 — track. DONE 2026-12-25.** A **Drums** button on every empty strip
-  (`voicebank.js` `addDrums`) puts `DEFAULT_KIT` there. `project-model.js`
-  owns what a track sounds with: `trackSound()` (patch, kit or nothing — a kit
-  drops the patch, an unknown engine is none), `setTrackSound()`, and
-  **`hasSound()`, the one check** — never test `voiceData` for "is this track
-  voiced". FM tracks store no `engine`, so old bodies are unchanged.
-  `SCHEMA_VERSION` 3. `audio-manager.js` `soundOf()` picks the worklet message
-  for the snapshot and for guests (`loadGuestSound(channel, track)`); a third
-  engine is a case there, in `trackSound` and in `copySound`.
-  Collaboration: `PROTOCOL` 3, now 5 (an older peer would drop the kit), and a change
-  of engine groups `engine`/`kit`/`voiceData`/`patchId`, so it lands whole or
-  not at all. The strip's preview plays C4: the kick.
-  *Gate passed: unit 1712/1712 (new `drum-track`, 23); e2e 91/91 over the
-  touched specs (new `drums`, 6, by the engine's meters).*
-- **P3 — editing. DONE 2026-12-25.** The keys: `PercKey` in the engine header,
-  `PERC_KEYS` / `drumOfNote()` / `drumNote()` / `DRUM_NAMES` in `perc-params.js`.
-  `html/components/kit-panel.js`: seven pads over the chosen drum's seven knobs.
-  A knob goes to the engine while dragged (`setKitLive`), to the project on
-  release, and the drum is then struck unless the transport runs. The roll's
-  rows show drum names (`row`), the Tracker's cells two letters (`short`).
-  Collaboration: **each drum is an atom**, `track/<id>/kit/<drum>`, `PROTOCOL` 4.
-  *Gate passed: engine 7/7, both goldens' audio unchanged (the drum fixture's
-  notes moved to other octaves and black keys, same `ba67b0d3`); unit 1724/1724;
-  e2e 200/201 over the touched specs — the one is the old flake below.*
-- **After P3, at the user's request. DONE 2026-12-25.** Every strip has an
-  engine button, **DX7 / Drums**, that swaps the engine under the track
-  (`voicebank.js` `swapEngine`), also while it plays, and a **spanner** that
-  opens its sound in the Edit pane: the kit editor in the patch editor's place
-  (`edit-panel.js` `openKitEdit`), or the patch (`openTrackEdit`). The kit popover
-  and its KIT button are gone. What the other engine held waits, with its name,
-  in `track.parked` (`{dx7: {name, patchId, voiceData}}` or `{percussion: {name,
-  kit}}`); a patch dropped on drums parks the kit too. Never had one: the default
-  kit, or INIT VOICE. A swap is one collaboration group, `name` and `parked`
-  included; `PROTOCOL` 5. `SCHEMA_VERSION` stays 3: a reader without `parked`
-  drops it and plays the same.
-  *Gate passed: unit 1729/1729; e2e 107 over the touched specs, one of them a flake, below.*
-- **Recent patches, at the user's request. DONE 2026-12-25.** A DX7 strip's name
-  is a button that opens the last 10 patches used (`patch-menu.js`; a menu, not
-  a `<select>`, whose kept focus would let note keys change the patch).
-  `recent-patches.js` keeps them in this browser (`openpatches_recent_patches`),
-  voices included, so they work across projects. A patch counts as used when it
-  is put on a strip or replaced there; a short list is filled from the strips.
-  A pick (`changePatch`) keeps volume, mute, solo and effects, unlike a drop.
-  *Gate passed: unit 1736/1736; the new `patch-menu` e2e (2) and the touched specs.*
-- Known, from the two above:
-  - Saving in the Edit pane still makes a new patch on the canvas; it does not
-    change the strip the spanner came from.
-  - `collab` › "each kind of conflict" fails about a third of the time with
-    several Playwright workers, before this work too (it relies on a 30 ms gap);
-    alone it passes. Run `collab` with one worker.
-  - Old flake, not from this task: `scope` › "draws the voice that sounds" reads
-    an empty canvas about 3 times in 10, also at `1d49e07`.
-
 ### Cut one sound out of a longer .wav before the upload — phases agreed 2026-12-25, P1 DONE, P2 ready for review
 
 The user's request: isolate a sound from a .wav containing many, on the client,
@@ -327,7 +233,7 @@ discover:
     `createSectionSequence(body, section)`. **`assignChannels`**: voiced
     tracks in slot order → channels **8..14**, at most seven; the rest are
     `dropped` and the card says "7 of 8 voices heard". Voices via
-    `loadGuestVoice`, levels via `setGuestVolume` (new in audio-manager,
+    `loadGuestSound`, levels via `setGuestVolume` (new in audio-manager,
     guarded to 8..14, uncached); a muted/unsoloed track gets its voice at
     volume 0. Heard **dry** and **at the open project's tempo**.
   - **The transport's guest** (`setGuest(g)` / `clearGuest(g)` /
@@ -928,6 +834,22 @@ npx playwright show-trace test-results/<dir>/trace.zip
 _(Things discovered mid-task that the next agent needs to know, but that aren't
 yet stable enough to be an AGENTS.md rule.)_
 
+- **A track's sound** (2026-12-25, CHANGELOG): `project-model.js` owns it —
+  `trackSound()`, `setTrackSound()`, and `hasSound()`, the one check. **Never test
+  `voiceData` for "is this track voiced".** `engine` is absent on FM tracks.
+  A small **sample engine** is planned as a third, so never assume two: it needs
+  a case in `trackSound` / `parkedSounds`, the Mixer's `copySound` / `swapEngine`,
+  and `audio-manager.js` `soundOf()`.
+- **Drums:** the keys and layout are a contract, `msfa-engine/src/perc_params.h`
+  = `html/synth/perc-params.js` (`perc-params-sync` test). `reset_engine` forgets
+  kits like patches. General MIDI's kick, snare and hats (36, 38, 42, 46) land on
+  the right drums; its clap (39) and toms do not, so importers must translate.
+- **Edit pane, Save:** makes a new patch on the canvas; it does not change the
+  strip the spanner came from. Offered to the user, not asked for yet.
+- **Two old flaky specs:** `collab` › "each kind of conflict" relies on a 30 ms
+  gap and fails about a third of the time beside other workers — run it with
+  `--workers=1`. `scope` › "draws the voice that sounds" sometimes reads an empty
+  canvas (about 3 in 10 at `1d49e07`).
 - **One selection at a time spans three editors** (2026-11-23, CHANGELOG):
   `selection-bus.js` carries roll, Section **and** the Tracker. The Tracker
   publishes on any canvas mousedown, on `extendFromCursor` and on `armStamp`,
