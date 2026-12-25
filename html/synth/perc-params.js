@@ -12,6 +12,9 @@
 /** `track.engine` of a drum track. An FM track has no `engine` at all. */
 export const ENGINE_PERCUSSION = 'percussion';
 
+/** The DX7 engine's name where one is needed: a track's `parked` sounds. */
+export const ENGINE_DX7 = 'dx7';
+
 export const PERC_KIT_BYTES = 128;
 export const PERC_STRIDE = 8;
 

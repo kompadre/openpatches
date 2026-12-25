@@ -6,7 +6,7 @@ import { createPianoroll } from './pianoroll.js';
 import { createSectionEditor } from './section-editor.js';
 import { createTransportBar } from './transport-bar.js';
 import { createVoiceBank } from './voicebank.js';
-import { createEditPanel } from './edit-panel.js';
+import { createEditPanel, openKitEdit, openTrackEdit, refreshKitEdit } from './edit-panel.js';
 import { createDevicePanel } from './device-panel.js';
 import { createTracker } from './tracker.js';
 import { createScope } from './scope.js';
@@ -633,6 +633,12 @@ export function createToolbar(opts) {
         onKitTurned: (entry, slot, note) => {
             if (!transport.isRunning()) pianorollPlayFn(note, 600, null, slot);
         },
+        // The spanner: this strip's sound in the Edit pane.
+        onEdit: (entry, slot, kit) => {
+            if (kit) openKitEdit(kit);
+            else openTrackEdit(session.get().tracks.find(t => t.slot === slot));
+            showBottom('edit');
+        },
         // Middle C is a note on a patch and the kick on a kit.
         onPreview: (entry, slot, note = 60) => {
             pianorollPlayFn(note, 600, entry.voiceData, slot);
@@ -661,6 +667,7 @@ export function createToolbar(opts) {
     // whatever the old project's voices were still sounding.
     let lastProjectId = session.get() ? session.get().id : null;
     session.subscribe((ev) => {
+        refreshKitEdit();       // after the bank's own re-read: it subscribed first
         if (ev.kind !== 'project' || ev.projectId === lastProjectId) return;
         lastProjectId = ev.projectId;
         stopAll();

@@ -28,12 +28,12 @@
 import { onPatchDroppedOnSlot, wireDropZone } from './slot-drop.js';
 import { voiceKey } from './patch-model.js';
 import { createTrack, setTrackSound, hasSound } from './project-model.js';
-import { ENGINE_PERCUSSION, createKit, drumNote } from '../synth/perc-params.js';
+import { ENGINE_DX7, ENGINE_PERCUSSION, createKit, drumNote } from '../synth/perc-params.js';
 import {
     fxOnCount, fxSummaryText, wireFxTooltip, hideFxTooltip,
-    openTrackFxPopover, openGlobalFxPopover, popoverProjectChanged,
+    openTrackFxPopover, openGlobalFxPopover, closeFxPopover,
 } from './fx-panel.js';
-import { openKitPopover } from './kit-panel.js';
+import { makeInitVoice } from './syx-builder.js';
 import { presenceOn, markPresence, onPresence } from './presence.js';
 import { createMeterBar, watchMeters } from './meters.js';
 
@@ -67,7 +67,7 @@ function copySound(src) {
 
 export function createVoiceBank(opts) {
     const { onSelect, onVolumeChange, onPreview, onSnapshot, session, onFxLive, onFxGlobalLive,
-        onKitLive, onKitTurned, subscribeMeters } = opts;
+        onKitLive, onKitTurned, onEdit, subscribeMeters } = opts;
     let entries = new Array(MAX_SLOTS).fill(null);
     let activeId = null;
 
@@ -380,17 +380,17 @@ export function createVoiceBank(opts) {
                 volEl.textContent = entry.volume ?? DEFAULT_VOLUME;
                 meta.appendChild(volEl);
 
-                if (entry.engine === ENGINE_PERCUSSION) {
-                    const kitBtn = document.createElement('button');
-                    kitBtn.className = 'voicebank-kit';
-                    kitBtn.textContent = 'KIT';
-                    kitBtn.title = 'Edit the drums';
-                    kitBtn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        openKit(i, kitBtn);
-                    });
-                    meta.appendChild(kitBtn);
-                }
+                // The engine under the notes; a press swaps it.
+                const drums = entry.engine === ENGINE_PERCUSSION;
+                const engineBtn = document.createElement('button');
+                engineBtn.className = 'voicebank-engine';
+                engineBtn.textContent = drums ? 'Drums' : 'DX7';
+                engineBtn.title = drums ? 'Playing drums — switch to the DX7' : 'Playing the DX7 — switch to drums';
+                engineBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    swapEngine(i);
+                });
+                meta.appendChild(engineBtn);
 
                 // FX: one button whose COLOUR is the state — neutral and
                 // plainly readable at nothing on, then tinted green and
@@ -474,6 +474,16 @@ export function createVoiceBank(opts) {
                     removeEntry(entry.id);
                 });
                 item.appendChild(removeBtn);
+
+                const editBtn = document.createElement('button');
+                editBtn.className = 'voicebank-edit';
+                editBtn.textContent = '🔧';
+                editBtn.title = drums ? 'Edit the drums' : 'Edit the patch';
+                editBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (onEdit) onEdit(entry, i, drums ? kitSource(i) : null);
+                });
+                item.appendChild(editBtn);
 
                 // Click anywhere else on the strip to select
                 item.addEventListener('click', (e) => {
@@ -603,6 +613,10 @@ export function createVoiceBank(opts) {
             return true;
         }
         const newEntry = makeEntry(idx, name, sound, patchId, null);
+        const old = entries[idx];
+        if (old) {
+            newEntry.parked = engineOf(old) === engineOf(newEntry) ? old.parked : parkedWith(old);
+        }
         entries[idx] = newEntry;
         clipped[idx] = false;   // a new voice in the slot starts clean
         activeId = newEntry.id;
@@ -628,6 +642,43 @@ export function createVoiceBank(opts) {
     function addDrums(idx) {
         if (entries[idx]) return false;
         return assignToSlot(idx, { name: 'Drums', engine: ENGINE_PERCUSSION });
+    }
+
+    const engineOf = (entry) => entry.engine || ENGINE_DX7;
+
+    /** What `entry` has waiting once the sound it plays now joins it. */
+    function parkedWith(entry) {
+        const { name, patchId, voiceData, kit } = entry;
+        return { ...entry.parked, [engineOf(entry)]: { name, patchId, voiceData, kit } };
+    }
+
+    /**
+     * The other engine under the same track: its notes, volume and effects
+     * stay. Each engine keeps its sound, and its name, for the way back; one
+     * that never had any starts with the default kit or the DX7's INIT VOICE.
+     */
+    function swapEngine(idx) {
+        const entry = entries[idx];
+        if (!entry) return false;
+        const to = engineOf(entry) === ENGINE_DX7 ? ENGINE_PERCUSSION : ENGINE_DX7;
+        const { [to]: waiting, ...parked } = parkedWith(entry);
+        const next = waiting || (to === ENGINE_DX7
+            ? { name: 'INIT VOICE', voiceData: makeInitVoice() }
+            : { name: 'Drums' });
+        const { engine, kit, ...strip } = entry;
+        entries[idx] = {
+            ...strip,
+            ...copySound(to === ENGINE_DX7 ? { voiceData: next.voiceData } : { engine: to, kit: next.kit }),
+            name: next.name,
+            patchId: next.patchId || null,
+            parked,
+        };
+        activeId = entry.id;
+        render();
+        fireSelect();
+        saveState();
+        notifySnapshot();
+        return true;
     }
 
     function removeEntry(id) {
@@ -727,6 +778,7 @@ export function createVoiceBank(opts) {
                 name: track.name,
                 patchId: track.patchId || null,
                 ...sound,
+                parked: track.parked,       // copied when it is written back
                 color: PATCH_COLORS[track.slot % PATCH_COLORS.length],
                 volume: track.volume == null ? DEFAULT_VOLUME : track.volume,
                 muted: !!track.mute,
@@ -762,24 +814,24 @@ export function createVoiceBank(opts) {
                 render();
                 return;
             }
+            closeFxPopover();
             loadState();
             applyMix(false);
             render();
             notifySnapshot();
-            popoverProjectChanged();
         });
     }
 
-    /** The kit panel for strip `idx`. It edits that track, wherever it reads it. */
-    function openKit(idx, anchor) {
-        const id = entries[idx] && entries[idx].id;
+    /** Strip `idx`'s kit, for the Edit pane (kit-panel.js) to show and turn. */
+    function kitSource(idx) {
+        const id = entries[idx].id;
         // The strip as it is now: loadState replaces the entries.
         const strip = () => {
             const e = entries[idx];
             return e && e.id === id && e.engine === ENGINE_PERCUSSION ? e : null;
         };
-        return openKitPopover({
-            anchor, slot: idx, title: (idx + 1) + ' ' + entries[idx].name,
+        return {
+            title: (idx + 1) + ' ' + entries[idx].name,
             read: () => { const e = strip(); return e && e.kit; },
             onLive: onKitLive ? (kit) => onKitLive(idx, kit) : null,
             onCommit: (drum, param, value) => {
@@ -791,12 +843,13 @@ export function createVoiceBank(opts) {
                 if (onKitTurned) onKitTurned(e, idx, drumNote(drum));
             },
             onStrike: (drum) => { const e = strip(); if (e && onPreview) onPreview(e, idx, drumNote(drum)); },
-        });
+        };
     }
 
     container._addEntry = addEntry;
     container._assignToSlot = assignToSlot;
     container._addDrums = addDrums;
+    container._swapEngine = swapEngine;
 
     /**
      * A canvas patch dropped on a voice — see slot-drop.js. `idx` is a slot,

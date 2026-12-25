@@ -2,6 +2,7 @@
 // Extracted from app.js. Lives in the toolbar's Edit tab.
 
 import { createPatch, patchStore, patchIdFromVoiceData } from './patch-model.js';
+import { createKitEditor } from './kit-panel.js';
 import { createTagEditor } from './tag-editor.js';
 import * as midiManager from '../synth/midi-manager.js';
 import { decodeVoiceData, encodeVoiceData, readOp, writeOp, readGlobal, writeGlobal, freqDisplay, CURVE_NAMES, WAVEFORM_NAMES, renderAlgoSvg, renderEnvGraph } from './dx7-params.js';
@@ -16,6 +17,8 @@ let onPatchCreated = null; // callback(patch) when a new patch is saved
 let showProgressRef = null;
 let hideProgressRef = null;
 let previewPlaying = false;
+let panelEl = null;
+let kitEditor = null;        // a drum strip's kit, shown in place of the patch editor
 
 async function playVoiceDataLocally(voiceData, note = 60) {
     // Live audition: also load the patch into the external device's edit
@@ -41,6 +44,8 @@ export function createEditPanel(opts) {
 
     const panel = document.createElement('div');
     panel.className = 'edit-panel-inner';
+    panelEl = panel;
+    kitEditor = null;
 
     // Two halves so the bottom pane can lay them out side by side: the
     // controls (modes, status, slots, actions, slider) and the flowing
@@ -168,7 +173,37 @@ export function createEditPanel(opts) {
 
 // --- Public API ---
 
+/** Show a drum strip's kit (`source` is the Mixer's kitSource). */
+export function openKitEdit(source) {
+    closeKitEdit();
+    if (!panelEl || !source.read()) return;
+    kitEditor = createKitEditor({ ...source, onClose: closeKitEdit });
+    panelEl.appendChild(kitEditor.element);
+    panelEl.classList.add('editing-kit');
+}
+
+/** Back to the patch editor, as it was left. */
+function closeKitEdit() {
+    if (!kitEditor) return;
+    kitEditor.element.remove();
+    kitEditor = null;
+    panelEl.classList.remove('editing-kit');
+}
+
+/** The project changed: the kit on screen follows it, or goes with its strip. */
+export function refreshKitEdit() {
+    if (kitEditor && !kitEditor.refresh()) closeKitEdit();
+}
+
+/** Edit what a DX7 track plays: its patch, or the voice itself if no patch here holds it. */
+export function openTrackEdit(track) {
+    const known = track.patchId ? patchStore.get(track.patchId) : null;
+    openEdit(known && known.voice_data === track.voiceData ? known
+        : createPatch({ name: track.name, voice_data: track.voiceData, source: 'mixer' }));
+}
+
 export function openEdit(patch) {
+    closeKitEdit();
     if (editMode === 'morph' && editSlot && patch) {
         if (editSlot.id !== patch.id) {
             editSlotB = patch;

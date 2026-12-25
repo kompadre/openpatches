@@ -2343,8 +2343,8 @@ h1 {
     font-size: 0.65rem;
 }
 
-/* A drum strip's way into its kit, on the readout line beside the volume. */
-.voicebank-kit {
+/* The strip's engine, on the readout line beside the volume. */
+.voicebank-engine {
     height: 14px;
     padding: 0 5px;
     background: #1a1a2e;
@@ -2358,11 +2358,35 @@ h1 {
     cursor: pointer;
 }
 
-.voicebank-kit:hover,
-.voicebank-kit:focus-visible {
+.voicebank-engine:hover,
+.voicebank-engine:focus-visible {
     background: #1a1a2e;
     color: #ddd;
     border-color: #666;
+}
+
+/* The spanner, in the corner across from Remove. */
+.voicebank-edit {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    font-size: 0.6rem;
+    line-height: 1;
+    opacity: 0.55;
+    cursor: pointer;
+}
+
+.voicebank-edit:hover,
+.voicebank-edit:focus-visible {
+    background: none;
+    border-color: #555;
+    opacity: 1;
 }
 
 .voicebank-add-drums {
@@ -2677,7 +2701,34 @@ h1 {
     accent-color: #8fb3ff;
 }
 
-/* The kit panel: seven pads over the chosen drum's knobs. */
+/* The kit editor, in the Edit pane instead of the patch editor. The pane is
+   short and wide, so the knobs take as many columns as fit. */
+.edit-panel-inner.editing-kit > :not(.kit-editor) { display: none; }
+
+.kit-editor {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 640px;
+    color: #ccc;
+    font-size: 0.7rem;
+}
+
+.kit-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.kit-title { font-weight: 600; color: #ddd; }
+
+.kit-knobs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    column-gap: 16px;
+}
+
+.kit-knobs .fx-row { grid-template-columns: 62px minmax(0, 1fr) 24px; }
+
 .kit-pads {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -2716,13 +2767,6 @@ h1 {
 
 .kit-pad-name { font-size: 0.6rem; font-weight: 600; }
 .kit-pad-key { font-size: 0.55rem; color: #777; }
-
-.kit-drum {
-    padding: 4px 0 2px;
-    border-top: 1px solid #1e1e30;
-    font-weight: 600;
-    color: #ddd;
-}
 
 .fx-duck-source {
     grid-column: 2 / 4;
@@ -5710,8 +5754,10 @@ footer {
     /* Room on the right for the corner remove button. */
     .dock-panel-mixer .voicebank-strip-controls { grid-area: ctrl; gap: 6px; margin-right: 32px; }
     .dock-panel-mixer .voicebank-remove { top: 6px; right: 6px; }
+    /* The spanner goes under it, at the end of the fader's line. */
+    .dock-panel-mixer .voicebank-edit { top: auto; bottom: 6px; left: auto; right: 6px; width: 28px; height: 28px; font-size: 0.8rem; }
     .dock-panel-mixer .voicebank-add-drums { min-height: 28px; padding: 3px 12px; font-size: 0.75rem; }
-    .dock-panel-mixer .voicebank-kit { height: 28px; padding: 0 7px; font-size: 0.65rem; }
+    .dock-panel-mixer .voicebank-engine { height: 28px; padding: 0 7px; font-size: 0.65rem; }
     .dock-panel-mixer .voicebank-fx { height: 28px; min-width: 28px; }
     .dock-panel-mixer .voicebank-mute,
     .dock-panel-mixer .voicebank-solo,
@@ -5730,6 +5776,7 @@ footer {
         gap: 6px;
         min-height: 24px;
         width: auto;
+        margin-right: 32px;     /* the spanner's corner */
     }
     .dock-panel-mixer .voicebank-fader-row .voicebank-fader {
         flex: 1 1 auto;
@@ -5867,6 +5914,10 @@ footer {
     
     /* Edit panel */
     .edit-panel-inner { min-width: 0; width: 100%; padding: 10px; }
+    /* One column of knobs, long enough for a thumb. */
+    .kit-editor .kit-knobs { grid-template-columns: 1fr; }
+    .kit-editor .fx-row { min-height: 36px; }
+    .kit-editor .kit-pad { height: 56px; }
     .edit-row { flex-direction: column; align-items: stretch; gap: 4px; }
     .edit-row label { width: auto; margin-bottom: 2px; }
 

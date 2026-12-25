@@ -72,6 +72,18 @@ describe('the track record', () => {
         assert.ok(!hasSound(createTrack({})) && !hasSound(null));
     });
 
+    test('keeps what its other engine had, and drops what makes no sense there', () => {
+        const parked = {
+            dx7: { name: 'Bass', patchId: 'p', voiceData: VOICE },
+            percussion: { name: 'Drums', kit: louder() },
+            organ: { name: 'x' },
+        };
+        assert.deepEqual(createTrack(drums({ parked })).parked, { dx7: parked.dx7 });
+        assert.deepEqual(createTrack({ voiceData: VOICE, parked }).parked, { percussion: parked.percussion });
+        assert.ok(!('parked' in createTrack({ parked })), 'a silent track has nothing to swap');
+        assert.ok(!('parked' in createTrack({ voiceData: VOICE, parked: { percussion: null, dx7: 3 } })));
+    });
+
     test('never shares a kit with what it was made from', () => {
         const kit = louder();
         createTrack(drums({ kit })).kit.kick.level = 1;
@@ -158,10 +170,46 @@ describe('the Mixer', () => {
         assert.ok(!('engine' in t) && !('kit' in t));
     });
 
+    test('the engine button swaps the engine and gives each back its sound and name', () => {
+        const { bank, track, snapshots } = build([{ id: 'b', name: 'Bass', slot: 1, voiceData: VOICE, patchId: 'p', volume: 70, fx: { drive: true } }]);
+        const button = () => bank.querySelectorAll('.voicebank-item')[1].querySelector('.voicebank-engine');
+        assert.equal(button().textContent, 'DX7');
+        button().click();
+        assert.equal(button().textContent, 'Drums');
+        assert.deepEqual([track(1).name, track(1).engine, track(1).kit], ['Drums', ENGINE_PERCUSSION, DEFAULT_KIT]);
+        assert.deepEqual([track(1).id, track(1).volume, track(1).fx.drive], ['b', 70, true]);
+        assert.equal(snapshots.at(-1)[1], ENGINE_PERCUSSION);
+        bank._getEntries()[1].kit.kick.tune = 99;
+        button().click();
+        assert.deepEqual([track(1).name, track(1).voiceData, track(1).patchId], ['Bass', VOICE, 'p']);
+        assert.ok(!('engine' in track(1)) && !('kit' in track(1)));
+        button().click();
+        assert.equal(track(1).kit.kick.tune, 99, 'the kit as it was left');
+    });
+
+    test('drums that never had a patch swap to INIT VOICE', () => {
+        const { bank, track } = build([drums()]);
+        bank._swapEngine(0);
+        assert.equal(track(0).name, 'INIT VOICE');
+        assert.equal(Buffer.from(track(0).voiceData, 'base64').length, 128);
+        assert.equal(bank._swapEngine(5), false, 'nothing to swap on an empty strip');
+    });
+
+    test('a patch dropped on drums parks the kit; one dropped on a patch keeps what waits', () => {
+        const { bank, track } = build([drums()]);
+        const other = Buffer.alloc(128, 9).toString('base64');
+        bank._assignToSlot(0, { name: 'Bass', voiceData: VOICE });
+        bank._assignToSlot(0, { name: 'Lead', voiceData: other });
+        bank._swapEngine(0);
+        assert.deepEqual(track(0).kit, louder());
+        bank._swapEngine(0);
+        assert.deepEqual([track(0).name, track(0).voiceData], ['Lead', other]);
+    });
+
     test('removing the strip leaves a bare track', () => {
         const { bank, track } = build([drums()]);
         bank._removeEntry('d');
-        assert.ok(track(0) && !hasSound(track(0)) && !('kit' in track(0)));
+        assert.ok(track(0) && !hasSound(track(0)) && !('kit' in track(0)) && !('parked' in track(0)));
     });
 
     test('two drum tracks have a kit each', () => {
@@ -238,7 +286,11 @@ describe('a shared session', () => {
         mutate(next.tracks[0]);
         return { id: 'e' + Math.random(), peer: 'A', alias: 'A', module: 'mixer', base: 0, start: 1, end: 2, groups: diffGroups(from, next), ...over };
     };
-    const toDrums = (t) => setTrackSound(t, { engine: ENGINE_PERCUSSION, kit: louder() });
+    const toDrums = (t) => {
+        const { name, patchId, voiceData } = t;
+        setTrackSound(t, { engine: ENGINE_PERCUSSION, kit: louder(), parked: { dx7: { name, patchId, voiceData } } });
+        t.name = 'Drums';
+    };
     const kind = (t) => [t.engine || 'fm', !!t.kit, !!t.voiceData];
 
     test('changing engine travels as one edit, and lands whole', () => {
@@ -249,7 +301,8 @@ describe('a shared session', () => {
         assert.equal(out.rejected.length, 0);
         assert.deepEqual(kind(host.tracks[0]), ['percussion', true, false]);
         assert.deepEqual(host.tracks[0].kit, louder());
-        const back = createReferee().judge(edit(host, (t) => setTrackSound(t, { voiceData: VOICE, patchId: 'p' })), host);
+        assert.equal(host.tracks[0].parked.dx7.name, 'Bass');
+        const back = createReferee().judge(edit(host, (t) => { setTrackSound(t, { voiceData: VOICE, patchId: 'p' }); t.name = 'Bass'; }), host);
         assert.equal(back.rejected.length, 0);
         assert.deepEqual(kind(host.tracks[0]), ['fm', false, true]);
         assert.deepEqual(host.tracks, base().tracks);

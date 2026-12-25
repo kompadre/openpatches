@@ -8,7 +8,7 @@
 //   pattern/<id>/{name,kind,color,measures,created}
 //   pattern/<id>/note/<start>:<midi>                  value: dur, or {dur, vel}
 //   track/<id>                                        exists
-//   track/<id>/{name,slot,patchId,voiceData,engine,volume,mute,solo,compact,divider}
+//   track/<id>/{name,slot,patchId,voiceData,engine,parked,volume,mute,solo,compact,divider}
 //   track/<id>/kit/<drum>                             one drum's knobs, whole
 //   track/<id>/fx/<field>
 //   section/<id>                                      exists
@@ -35,8 +35,8 @@
 // editor saw. Ops come in **groups**, accepted or rejected whole: an
 // entity created or deleted with everything under it, a note moved (one
 // pitch deleted and inserted in one pattern), a new pattern with the clip
-// that places it, a track's sound when it changes engine (a patch gone
-// and a kit come, or back), a section created or deleted with the order and the
+// that places it, a track's sound and name when it changes engine (a patch
+// gone and a kit come, or back), a section created or deleted with the order and the
 // arrangement (a new section is placed; a removed one leaves it). Anything
 // else is a group of one. (The clip rule runs both ways: a deleted
 // pattern takes the clips that played it, as removePattern does.)
@@ -313,7 +313,7 @@ export function groupOps(ops) {
     ops.forEach((op, i) => {
         const a = parseAtom(op.atom);
         if (!a || a.kind !== 'trackField' || a.field !== 'engine') return;
-        for (const f of ['voiceData', 'patchId', ...Object.keys(PercDrum).map(d => 'kit/' + d)]) {
+        for (const f of ['name', 'parked', 'voiceData', 'patchId', ...Object.keys(PercDrum).map(d => 'kit/' + d)]) {
             const k = at.get('track/' + a.id + '/' + f);
             if (k != null) union(i, k);
         }

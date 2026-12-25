@@ -1,17 +1,16 @@
-// The kit panel — a drum kit's pads and knobs, opened by the KIT button on a
-// drum strip. One popover at a time, shared with the effects (fx-panel.js),
-// and the same two write paths: `onLive` while a knob moves, straight to the
-// engine; `onCommit` when it is let go, into the project.
+// The kit editor — a drum kit's pads and knobs, in the Edit pane. Opened by
+// the spanner on a drum strip (edit-panel.js shows it in the patch editor's
+// place). Two write paths, as for the effects: `onLive` while a knob moves,
+// straight to the engine; `onCommit` when it is let go, into the project.
 //
 // The pads sit in the order of the white keys they answer to. Pressing one
 // strikes its drum and shows its seven knobs.
 //
 // In a shared session somebody else may be working on another drum of this
-// same kit, so their edit re-reads the panel instead of closing it; a knob
-// being dragged is left alone.
+// same kit, so their edit shows up here; a knob being dragged is left alone.
 
 import { PercDrum, DEFAULT_KIT, DRUM_NAMES, PERC_MAX } from '../synth/perc-params.js';
-import { makePopover, sliderRow } from './fx-panel.js';
+import { sliderRow } from './fx-panel.js';
 
 /** The knobs in display order. test/kit-panel.test.js holds this to PercParam. */
 export const KIT_KNOBS = [
@@ -27,23 +26,36 @@ export const KIT_KNOBS = [
 const KEY_LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 
 /**
- * @param anchor    the strip's KIT button
- * @param slot      the channel
  * @param title     what to call it, e.g. "3 Drums"
  * @param read      () → the kit as the project has it, or null once the strip
  *                  holds something else
  * @param onLive    (kit) → engine, while a knob is dragged
  * @param onCommit  (drum, knob, value) → project, when it is let go
  * @param onStrike  (drum) → sound it
+ * @param onClose   the × was pressed
+ * @returns {{ element, refresh: () => boolean }} `refresh` re-reads the kit;
+ *          false once there is none
  */
-export function openKitPopover({ anchor, slot, title, read, onLive, onCommit, onStrike, onClose }) {
-    if (!read()) return null;
-    const { pop, body, close, place } = makePopover(`Kit · ${title}`, anchor, onClose);
-    pop.classList.add('fx-pop-kit');
-    pop.dataset.slot = String(slot);
+export function createKitEditor({ title, read, onLive, onCommit, onStrike, onClose }) {
+    const element = document.createElement('div');
+    element.className = 'kit-editor';
 
     let drum = Object.keys(PercDrum)[0];
     let turning = false;
+    let shown = {};         // the knobs on screen
+
+    const head = document.createElement('div');
+    head.className = 'kit-head';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'kit-title';
+    head.appendChild(titleEl);
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'fx-pop-close';
+    closeBtn.textContent = '×';
+    closeBtn.title = 'Back to the patch editor';
+    closeBtn.addEventListener('click', onClose);
+    head.appendChild(closeBtn);
+    element.appendChild(head);
 
     const pads = document.createElement('div');
     pads.className = 'kit-pads';
@@ -75,35 +87,34 @@ export function openKitPopover({ anchor, slot, title, read, onLive, onCommit, on
         padOf[d] = pad;
         pads.appendChild(pad);
     });
-    body.appendChild(pads);
+    element.appendChild(pads);
 
     const knobs = document.createElement('div');
     knobs.className = 'kit-knobs';
-    body.appendChild(knobs);
+    element.appendChild(knobs);
 
     function draw() {
         for (const [d, pad] of Object.entries(padOf)) {
             pad.classList.toggle('on', d === drum);
             pad.setAttribute('aria-pressed', String(d === drum));
         }
+        titleEl.textContent = title + ' · ' + DRUM_NAMES[drum].name;
         knobs.innerHTML = '';
-        const head = document.createElement('div');
-        head.className = 'kit-drum';
-        head.textContent = DRUM_NAMES[drum].name;
-        knobs.appendChild(head);
-        const shown = drum;
+        const at = drum;
+        shown = { ...(read() || DEFAULT_KIT)[at] };
         for (const [knob, label, hint] of KIT_KNOBS) {
             const row = sliderRow(
-                knob, label, { min: 0, max: PERC_MAX, step: 1, def: DEFAULT_KIT[shown][knob] },
-                () => { const k = read(); return (k || DEFAULT_KIT)[shown][knob]; },
+                knob, label, { min: 0, max: PERC_MAX, step: 1, def: DEFAULT_KIT[at][knob] },
+                () => { const k = read(); return (k || DEFAULT_KIT)[at][knob]; },
                 (v) => {
                     turning = true;
                     const kit = read();
-                    if (kit && onLive) onLive({ ...kit, [shown]: { ...kit[shown], [knob]: v } });
+                    if (kit && onLive) onLive({ ...kit, [at]: { ...kit[at], [knob]: v } });
                 },
                 (v) => {
                     turning = false;
-                    onCommit(shown, knob, v);
+                    shown[knob] = v;
+                    onCommit(at, knob, v);
                 },
             );
             row.title = hint + '. Double-click the name for the default';
@@ -111,13 +122,13 @@ export function openKitPopover({ anchor, slot, title, read, onLive, onCommit, on
         }
     }
     draw();
-    place();
 
-    // `current` in fx-panel is this very function.
-    close.refresh = () => {
-        if (!read()) return false;
-        if (!turning) draw();
+    function refresh() {
+        const kit = read();
+        if (!kit) return false;
+        // Only what changed: redrawing takes the keyboard's focus off a knob.
+        if (!turning && KIT_KNOBS.some(([k]) => kit[drum][k] !== shown[k])) draw();
         return true;
-    };
-    return close;
+    }
+    return { element, refresh };
 }

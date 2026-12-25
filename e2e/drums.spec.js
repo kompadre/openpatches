@@ -105,8 +105,9 @@ test.describe('drums on a strip', () => {
 
     test('the kit panel: a pad is heard, a knob changes the sound and stays', async ({ page }) => {
         const before = await strike(page, 2, KICK);
-        await strip(page, 3).locator('.voicebank-kit').click();
-        const panel = page.locator('.fx-pop-kit');
+        await strip(page, 3).locator('.voicebank-edit').click();
+        const panel = page.locator('.edit-panel-inner .kit-editor');
+        await expect(page.locator('.edit-left')).toBeHidden();
         await expect(panel.locator('.kit-pad')).toHaveCount(7);
 
         await page.evaluate(async () => {
@@ -117,7 +118,7 @@ test.describe('drums on a strip', () => {
             window.__peak = 0;
         });
         await panel.locator('.kit-pad[data-drum="snare"]').click();
-        await expect(panel.locator('.kit-drum')).toHaveText('Snare');
+        await expect(panel.locator('.kit-title')).toHaveText('3 Drums · Snare');
         await expect.poll(() => page.evaluate(() => window.__peak)).toBeGreaterThan(0.05);
 
         await panel.locator('.kit-pad[data-drum="kick"]').click();
@@ -127,8 +128,43 @@ test.describe('drums on a strip', () => {
         expect(await strike(page, 2, KICK)).toBeLessThan(before * 0.3);
         expect(await strike(page, 2, 38)).toBeGreaterThan(0.05);
 
-        await page.keyboard.press('Escape');
+        await panel.locator('.fx-pop-close').click();
         await expect(panel).toHaveCount(0);
+        await expect(page.locator('.edit-left')).toBeVisible();
+    });
+
+    test('the engine swaps while the song plays, and the spanner opens the patch', async ({ page }) => {
+        await strike(page, 2, KICK);
+        await page.evaluate(async () => {
+            const M = await import('/html/components/project-model.js');
+            window.__opProject.update((project, section) => {
+                const t = project.tracks.find(x => x.slot === 2);
+                const p = M.addPattern(project, { notes: [0, 4, 8, 12].map(start => ({ midi: 48, start, dur: 3 })) });
+                M.addClip(project, section, { trackId: t.id, patternId: p.id, startCol: 0 });
+            }, 'e2e', 'tracks');
+            window.__opDock._pianoroll.getTransport().play({ mode: 'section' });
+        });
+        const engine = strip(page, 3).locator('.voicebank-engine');
+        for (const name of ['DX7', 'Drums', 'DX7']) {
+            await engine.click();
+            await expect(engine).toHaveText(name);
+            const heard = await page.evaluate(async () => {
+                const m = await import('/html/synth/audio-manager.js');
+                await new Promise((r) => setTimeout(r, 300));
+                let peak = 0;
+                const stop = m.onMeters((f) => { peak = Math.max(peak, f.peaks[2]); });
+                await new Promise((r) => setTimeout(r, 900));
+                stop();
+                return peak;
+            });
+            expect(heard, name).toBeGreaterThan(0.02);
+        }
+        expect(await page.evaluate(() => window.__opDock._pianoroll.getTransport().isRunning())).toBe(true);
+        await page.evaluate(() => window.__opDock._pianoroll.getTransport().stop());
+        expect(await strike(page, 2, HAT, 1000)).toBeGreaterThan(0.02);
+
+        await strip(page, 3).locator('.voicebank-edit').click();
+        await expect(page.locator('#edit-slot-area')).toContainText('INIT VOICE');
     });
 
     test('a pattern of drum notes plays through the transport', async ({ page }) => {

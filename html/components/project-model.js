@@ -50,7 +50,7 @@ import {
     FX_FIELDS, FX_GLOBAL_FIELDS, FX_ENABLE_FIELDS,
     FX_RANGES, FX_GLOBAL_RANGES,
 } from '../synth/fx-params.js';
-import { ENGINE_PERCUSSION, createKit } from '../synth/perc-params.js';
+import { ENGINE_DX7, ENGINE_PERCUSSION, createKit } from '../synth/perc-params.js';
 
 export const COLS_PER_MEASURE = 16;
 export const MAX_SLOTS = 8;      // slot IS the channel, so this is the track limit
@@ -263,21 +263,42 @@ export function createTrack(partial = {}) {
  *   - a drum kit: `engine: 'percussion'` and a complete `kit`;
  *   - nothing: `voiceData` null.
  *
- * A track has one sound, so a kit drops the patch. An engine this version
- * does not know is no engine.
+ * A track plays one sound. What its other engine last held waits in `parked`,
+ * by engine name, for a swap back (see the Mixer's swapEngine). An engine this
+ * version does not know is no engine.
  */
 export function trackSound(partial) {
     const p = partial || {};
     if (p.engine === ENGINE_PERCUSSION) {
-        return { patchId: null, voiceData: null, engine: ENGINE_PERCUSSION, kit: createKit(p.kit) };
+        return {
+            patchId: null, voiceData: null, engine: ENGINE_PERCUSSION, kit: createKit(p.kit),
+            ...parkedSounds(p.parked, ENGINE_PERCUSSION),
+        };
     }
-    return { patchId: p.patchId || null, voiceData: normalizeVoiceData(p.voiceData) };
+    const voiceData = normalizeVoiceData(p.voiceData);
+    return {
+        patchId: p.patchId || null, voiceData,
+        ...(voiceData ? parkedSounds(p.parked, ENGINE_DX7) : {}),
+    };
+}
+
+/** `{parked}` out of anything, without the engine that is playing; `{}` if nothing waits. */
+function parkedSounds(parked, playing) {
+    const { [ENGINE_DX7]: patch, [ENGINE_PERCUSSION]: drums } = parked || {};
+    const out = {};
+    const voiceData = patch && playing !== ENGINE_DX7 ? normalizeVoiceData(patch.voiceData) : null;
+    if (voiceData) out[ENGINE_DX7] = { name: nonEmptyName(patch.name, 'Track'), patchId: patch.patchId || null, voiceData };
+    if (drums && playing !== ENGINE_PERCUSSION) {
+        out[ENGINE_PERCUSSION] = { name: nonEmptyName(drums.name, 'Drums'), kit: createKit(drums.kit) };
+    }
+    return Object.keys(out).length ? { parked: out } : {};
 }
 
 /** Give `track` the sound of `source` in place, whatever it had. */
 export function setTrackSound(track, source) {
     delete track.engine;
     delete track.kit;
+    delete track.parked;
     return Object.assign(track, trackSound(source));
 }
 
