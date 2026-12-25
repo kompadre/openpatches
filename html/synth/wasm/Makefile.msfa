@@ -11,6 +11,7 @@ BRIDGE   = $(ENGINE)/targets/wasm/msfa_bridge.cpp
 SRC = $(BRIDGE) \
       $(MSFA)/synth_unit.cc \
       $(MSFA)/fx.cc \
+      $(MSFA)/percussion.cc \
       $(MSFA)/detmath.cc \
       $(MSFA)/ringbuffer.cc \
       $(MSFA)/patch.cc \
@@ -45,6 +46,7 @@ $(TARGET): $(SRC)
 		-Wl,--export=get_patch_buffer \
 		-Wl,--export=load_voice_from_buffer \
 		-Wl,--export=load_voice_channel_from_buffer \
+		-Wl,--export=load_kit_channel_from_buffer \
 		-Wl,--export=load_voice \
 		-Wl,--export=load_voice_channel \
 		-Wl,--export=send_midi \

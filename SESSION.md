@@ -6,6 +6,52 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
+### Percussion engine: a drum kit on one track — phases agreed 2026-12-25, P1 DONE
+
+A Mixer strip can hold a synthesised drum kit instead of a DX7 patch. First of
+three agreed steps: this, then MIDI import P2, then importing recordings
+(whistled melodies, songs) as tracks, patches and patterns, where matched drum
+hits become one of these kits. A small **sample engine** comes later as a third
+engine, so nothing may assume there are only two.
+
+**Decisions (agreed):**
+
+- The drums live in `msfa-engine` beside MSFA, in the same WASM, and join the
+  mix before the effects. FM output stays bit-identical (golden `2447db6f`).
+- A channel plays **whatever was last loaded into it**, a patch or a kit.
+- Seven drums on General MIDI notes: kick 36, snare 38, clap 39, closed hat 42,
+  low tom 45, open hat 46, high tom 48. Other notes are silent.
+- One recipe: a decaying tone with a pitch drop + filtered noise. Knobs: tune,
+  drop, tone decay, noise decay, colour, balance, level.
+- Hits ignore note-off, velocity is loudness, a closed hat cuts the open one.
+- The kit belongs to the track (`track.engine`, `track.kit`); no kit library.
+- Effects and ducking act on the whole kit. FM-1 firmware is out of scope.
+
+**Phases (agreed):**
+
+- **P1 — sound. DONE 2026-12-25.** Engine: `src/percussion.{h,cc}` (16
+  one-shot voices, float, no libm but sqrt), layout in `src/perc_params.h`,
+  mirrored by `html/synth/perc-params.js` (`DEFAULT_KIT`, `kitBytes()`, held
+  together by `test/perc-params-sync.test.js`). `SynthUnit::channel_engine_`
+  routes note-ons; `SetVoice` makes a channel FM, `SetKit` drums; note-offs
+  always go to the FM voices, so a note held across the switch is released.
+  Export `load_kit_channel_from_buffer`, worklet message `{type: 'kit', slot,
+  data}`, `ENGINE_PROTOCOL` 3. **Nothing in the app sends it yet** (P2).
+  *Gate passed: FM golden `2447db6f` unchanged, drums `ba67b0d3`, native ==
+  WASM for both, budget +4.3 KB flash / +2.5 KB RAM; unit 1689/1689, engine
+  7/7, e2e audio/meters/scope/fx/boot 35/35.*
+  - `reset_engine` forgets kits like patches: P2's snapshot must re-send them.
+  - The Mixer's strip preview plays note 60, which no drum answers to.
+  - The master filter (old, FM too) breaks at an 8 kHz sample rate; 22 kHz and
+    up are fine.
+- **P2 — track.** "Drums" on an empty strip adds the default kit; save, reload,
+  export, import, collaboration, auditioning and emergency stop keep it; a
+  patch dropped on the strip turns it back into FM. `SCHEMA_VERSION` 3. One
+  shared "has a sound" check replaces the `voiceData` tests (voicebank,
+  `sendVoiceSnapshot`, project-shelf, audition).
+- **P3 — editing.** A kit panel from the strip (pads + knobs), drum names on
+  the roll's rows, short ones (BD, SD, CH) in the Tracker.
+
 ### Cut one sound out of a longer .wav before the upload — phases agreed 2026-12-25, P1 DONE, P2 ready for review
 
 The user's request: isolate a sound from a .wav containing many, on the client,

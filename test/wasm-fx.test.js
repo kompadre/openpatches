@@ -329,6 +329,35 @@ describe('ducking', () => {
     });
 });
 
+describe('the delay bus as global parameters', () => {
+    // Two ids per setting reach one bus: the per-channel ones older callers
+    // use, and the global ones the project's rack sends.
+    test('sound exactly as the per-channel ones do', () => {
+        const at = (set) => {
+            fxOff();
+            exp.set_fx_param(0, FxParam.FX_DELAY_MIX, 0.5);
+            exp.set_fx_enabled(0, FxEnable.FX_EN_DELAY);
+            set();
+            freshRender([0], 4096);              // let the new time settle in
+            return freshRender([0], SR);
+        };
+        const perTrack = (ms, fb) => () => {
+            exp.set_fx_param(0, FxParam.FX_DELAY_TIME, ms);
+            exp.set_fx_param(0, FxParam.FX_DELAY_FEEDBACK, fb);
+        };
+        const global = (ms, fb) => () => {
+            exp.set_global_fx_param(FxGlobalParam.FX_G_DELAY_TIME, ms);
+            exp.set_global_fx_param(FxGlobalParam.FX_G_DELAY_FEEDBACK, fb);
+        };
+        const short = at(perTrack(60, 0.5));
+        const long = at(perTrack(300, 0.8));
+        assert.notDeepEqual(short, long, 'the settings are audible');
+        assert.deepEqual(at(global(60, 0.5)), short);
+        assert.deepEqual(at(global(300, 0.8)), long);
+        fxOff();
+    });
+});
+
 describe('reset_engine and fx state', () => {
     test('drops the delay tail but keeps the parameters', () => {
         fxOff();

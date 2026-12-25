@@ -8,7 +8,7 @@ const logMidi = () => {};
 // file (a stale cached copy: an old processor silently ignores messages it
 // does not know, e.g. 'meters'). MUST equal ENGINE_PROTOCOL in
 // audio-manager.js; bump both whenever either side's messages change.
-const ENGINE_PROTOCOL = 2;
+const ENGINE_PROTOCOL = 3;
 
 // Full scale in the engine's render units: its output stage does `>> 4` and
 // clips against 1 << 24, so 1 << 28 is exactly where the master clips.
@@ -158,6 +158,11 @@ class DX7Processor extends AudioWorkletProcessor {
       case 'patch':
         this.loadPatch(msg.data, msg.slot || 0);
         break;
+      case 'kit':
+        // A drum kit onto a channel (perc-params.js), which plays drums
+        // until a patch is loaded into it again.
+        this.loadKit(msg.data, msg.slot);
+        break;
       case 'voice-snapshot':
         // Load all voices from VoiceBank: [{slot, data}]
         // Channel N always maps to slot N — no ProgramChange needed
@@ -283,6 +288,14 @@ class DX7Processor extends AudioWorkletProcessor {
     } else {
       this.exp.load_voice_from_buffer();
     }
+  }
+
+  loadKit(data, slot) {
+    const kit = new Uint8Array(data);
+    if (kit.length < 128 || !this.exp.load_kit_channel_from_buffer) return;
+    this.refreshHeap();
+    this.patchView.set(kit.subarray(0, 128));
+    this.exp.load_kit_channel_from_buffer(slot);
   }
 
   /**

@@ -26,7 +26,7 @@ const DEFAULT_VOLUME = 100;   // Must match voicebank.js DEFAULT_VOLUME
 // and Chrome's AudioWorklet module fetch ignores both a hard reload and
 // DevTools' "Disable cache". The server sends no-cache now (deploy/Caddyfile,
 // server.py), but copies cached before that are never revalidated.
-const ENGINE_PROTOCOL = 2;
+const ENGINE_PROTOCOL = 3;
 
 let ctx = null;
 let dx7Node = null;
