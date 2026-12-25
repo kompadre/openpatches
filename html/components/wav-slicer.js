@@ -134,3 +134,37 @@ export function cutWav(samples, sampleRate, start, end) {
     for (let i = 0; i < n; i++) view.setInt16(44 + i * 2, Math.round(samples[from + i] / peak * 32767), true);
     return buffer;
 }
+
+// --- What the dialog (wav-cutter.js) decides, kept here so it can be tested ---
+
+export const COMPARED_S = 2;    // the matcher compares this much of a sound…
+const ACCEPTED_S = 4;           // …and the server cuts off anything after this
+
+/** Whether there is anything to choose, or the file is one short sound already. */
+export function needsCutting(sounds, length, sampleRate) {
+    return sounds.length > 1 || length > ACCEPTED_S * sampleRate;
+}
+
+/** Index of the found sound at a sample, or -1. */
+export function soundAt(sounds, sample) {
+    return sounds.findIndex((s) => sample >= s.start && sample < s.end);
+}
+
+/**
+ * A selection with one edge moved. It may go past any found sound — a tremolo
+ * comes apart into several, and the hand knows better — but not past the
+ * recording, nor closer to the other edge than the shortest sound.
+ */
+export function moveEdge(selection, edge, to, length, sampleRate) {
+    const shortest = Math.min(length, Math.round(MIN_SOUND_S * sampleRate));
+    const moved = { ...selection };
+    if (edge === 'start') moved.start = Math.round(Math.max(0, Math.min(to, selection.end - shortest)));
+    else moved.end = Math.round(Math.min(length, Math.max(to, selection.start + shortest)));
+    return moved;
+}
+
+/** `drums #3.wav` for a found sound, `drums 1.24s.wav` for a stretch marked by hand. */
+export function cutName(fileName, index, start, sampleRate) {
+    const base = fileName.replace(/\.[^.]+$/, '');
+    return index >= 0 ? `${base} #${index + 1}.wav` : `${base} ${(start / sampleRate).toFixed(2)}s.wav`;
+}

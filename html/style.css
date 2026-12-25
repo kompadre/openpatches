@@ -325,6 +325,70 @@ body {
     margin: 0.5rem 0;
 }
 
+/* Picking one sound out of a longer .wav (wav-cutter.js) */
+.wav-cutter {
+    max-width: 860px;
+}
+
+.wav-cutter .wav-cutter-hint {
+    margin: 0 0 0.6rem;
+}
+
+.wav-cutter canvas {
+    display: block;
+    width: 100%;
+    border: 1px solid #2a2a3e;
+    border-radius: 4px;
+    cursor: pointer;
+    touch-action: none;
+}
+
+.wav-cutter-overview {
+    height: 70px;
+    margin-bottom: 0.5rem;
+}
+
+.wav-cutter-closeup {
+    height: 170px;
+}
+
+.wav-cutter-info {
+    margin: 0.5rem 0;
+    min-height: 1.6em;
+    font-variant-numeric: tabular-nums;
+}
+
+.wav-cutter-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.wav-cutter-actions button {
+    padding: 0.5rem 1rem;
+    font-size: 0.9rem;
+}
+
+.wav-cutter-actions button:not(.wav-cutter-import) {
+    background-color: #2a2a4e;
+}
+
+.wav-cutter-actions button:not(.wav-cutter-import):hover:enabled {
+    background-color: #3a3a66;
+}
+
+.wav-cutter-actions button:disabled {
+    opacity: 0.5;
+}
+
+.wav-cutter-play {
+    min-width: 4.5rem;
+}
+
+.wav-cutter-gap {
+    flex: 1;
+}
+
 /* ============================================================
    2. Typography & buttons
    ============================================================ */

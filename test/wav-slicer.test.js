@@ -3,7 +3,7 @@
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { findSounds, cutWav } from '../html/components/wav-slicer.js';
+import { findSounds, cutWav, needsCutting, soundAt, moveEdge, cutName } from '../html/components/wav-slicer.js';
 import { decodeWav } from '../html/components/patch.js';
 
 const RATE = 44100;
@@ -97,5 +97,37 @@ describe('cutWav', () => {
     test('too loud a float file is turned down, not clipped', () => {
         const { samples } = decodeWav(cutWav(Float32Array.from([0.5, 2, -1]), RATE, 0, 3));
         assert.ok(Math.abs(samples[1] - 1) < 1e-3 && Math.abs(samples[0] - 0.25) < 1e-3);
+    });
+});
+
+describe('what the dialog decides', () => {
+    const one = [{ start: 0, end: RATE }];
+    const two = [{ start: 0, end: RATE }, { start: 2 * RATE, end: 3 * RATE }];
+
+    test('one short sound needs no dialog; two, or a long one, do', () => {
+        assert.equal(needsCutting(one, 2 * RATE, RATE), false);
+        assert.equal(needsCutting([], RATE, RATE), false);
+        assert.equal(needsCutting(two, 3 * RATE, RATE), true);
+        assert.equal(needsCutting(one, 10 * RATE, RATE), true);
+    });
+
+    test('soundAt', () => {
+        assert.equal(soundAt(two, 2.5 * RATE), 1);
+        assert.equal(soundAt(two, 1.5 * RATE), -1);
+    });
+
+    test('an edge goes past other sounds, but not past the file or the other edge', () => {
+        const length = 5 * RATE;
+        const to = (edge, at) => moveEdge(two[0], edge, at, length, RATE);
+        assert.deepEqual(to('end', 4 * RATE), { start: 0, end: 4 * RATE });
+        assert.equal(to('end', 99 * RATE).end, length);
+        assert.ok(to('end', -5).end > 0);
+        assert.equal(to('start', -5).start, 0);
+        assert.ok(to('start', 4 * RATE).start < RATE);
+    });
+
+    test('names', () => {
+        assert.equal(cutName('My.drums.wav', 2, 0, RATE), 'My.drums #3.wav');
+        assert.equal(cutName('drums.wav', -1, 1.236 * RATE, RATE), 'drums 1.24s.wav');
     });
 });

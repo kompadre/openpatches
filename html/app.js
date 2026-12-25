@@ -26,6 +26,9 @@ import { profileStore } from './components/profile-store.js';
 import { createProjectSession } from './components/project-session.js';
 import { attachSaveIndicator, attachSaveWarning } from './components/save-indicator.js';
 import { openModal, el } from './components/modal.js';
+import { decodeWav } from './components/patch.js';
+import { findSounds, needsCutting, cutWav } from './components/wav-slicer.js';
+import { openWavCutter } from './components/wav-cutter.js';
 import { planStorage, formatBytes } from './components/storage-gc.js';
 import { importCandidates, planImport } from './components/project-merge.js';
 import { createCollab } from './components/collab.js';
@@ -627,10 +630,28 @@ fileInput.addEventListener('change', async () => {
     // Clear the input first: re-picking the same file otherwise fires no
     // change event, so the second import silently does nothing.
     fileInput.value = '';
-    const job = Job.create({ fileName: file.name });
-    await job.probe(file, jobOpts);
+    const sound = await pickSound(file);
+    if (!sound) return;
+    const job = Job.create({ fileName: sound.name });
+    await job.probe(sound, jobOpts);
     refreshCanvas();
 });
+
+/**
+ * The one sound of a .wav to import, as a small 16-bit mono file: the file's
+ * only one, or the one the user picks. Null if they dismiss the choice. A
+ * file the page cannot read goes to the server as it is, which says why not.
+ */
+async function pickSound(file) {
+    const wav = decodeWav(await file.arrayBuffer());
+    if (!wav || wav.samples.length === 0) return file;
+    const { samples, sampleRate } = wav;
+    const sounds = findSounds(samples, sampleRate);
+    const cut = needsCutting(sounds, samples.length, sampleRate)
+        ? await openWavCutter({ fileName: file.name, samples, sampleRate, sounds })
+        : { bytes: cutWav(samples, sampleRate, 0, samples.length), name: file.name };
+    return cut && new File([cut.bytes], cut.name, { type: 'audio/wav' });
+}
 
 // A dismissed picker must not leave its intent behind for the next pick.
 fileInput.addEventListener('cancel', () => { pickKind = null; });
