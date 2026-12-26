@@ -13,7 +13,8 @@ import { createProject, hasSound } from './project-model.js';
 import { createPatch } from './patch-model.js';
 
 export const PATCH_KIND = 'openpatches.patch';
-const PATCH_VERSION = 1;
+export const CONTAINER_KIND = 'openpatches.container';
+const PATCH_VERSION = 1;        // of both
 const MAX_NAME = 80;
 
 const isId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id) && id !== '__proto__';
@@ -107,15 +108,48 @@ export function projectDocument(project, name) {
     return exportProject({ ...publicProject(project), name });
 }
 
-export function patchDocument(patch, name) {
+/** A patch without what only means something here. */
+function barePatch(patch, name) {
     const { id, created, source, ...rest } = cleanPatch('x', patch) || {};
-    if (!rest.voice_data) throw new ImportError('That patch has no sound in it.');
-    return { kind: PATCH_KIND, schemaVersion: PATCH_VERSION, patch: { ...rest, name } };
+    return rest.voice_data ? { ...rest, name } : null;
 }
 
-/** A shared document as `{ project }` or `{ patch }`. Throws ImportError. */
+export function patchDocument(patch, name) {
+    const bare = barePatch(patch, name);
+    if (!bare) throw new ImportError('That patch has no sound in it.');
+    return { kind: PATCH_KIND, schemaVersion: PATCH_VERSION, patch: bare };
+}
+
+/**
+ * The containers with something to share in them, as `[{ id, name, tags,
+ * patches: [{ patch, name }] }]`. `nameOf(patch)` is what the user sees.
+ */
+export function shareableContainers(project, nameOf = (p) => p.name) {
+    const files = fileNames(project.jobs);
+    return entries(project.canvas && project.canvas.containers).map(([id, c]) => ({
+        id,
+        name: files.has(c.name) ? 'Import' : text(c.name, 'Container'),
+        tags: tagList(c.tags),
+        patches: [...new Set(list(c.patchIds))]
+            .map(pid => (Object.hasOwn(project.patches, pid) ? project.patches[pid] : null))
+            .filter(p => p && isVoice(p.voice_data))
+            .map(patch => ({ patch, name: nameOf(patch) })),
+    })).filter(c => c.patches.length > 0);
+}
+
+/** @param {Array} patches `[{ patch, name }]` */
+export function containerDocument(patches, name) {
+    const bare = patches.map(p => barePatch(p.patch, p.name)).filter(Boolean);
+    if (!bare.length) throw new ImportError('That container has no sound in it.');
+    return { kind: CONTAINER_KIND, schemaVersion: PATCH_VERSION, container: { name, patches: bare } };
+}
+
+// The id comes from the bytes and the name, as for any patch.
+const arrived = (p) => createPatch({ ...p, id: undefined, created: Date.now(), source: 'shared' });
+
+/** A shared document as `{ project }`, `{ patch }` or `{ patches }`. Throws ImportError. */
 export function readShared(doc) {
-    if (!doc || doc.kind !== PATCH_KIND) {
+    if (!doc || (doc.kind !== PATCH_KIND && doc.kind !== CONTAINER_KIND)) {
         try {
             return { project: publicProject(importProject(doc)) };
         } catch (e) {
@@ -124,10 +158,14 @@ export function readShared(doc) {
         }
     }
     if (!(Number(doc.schemaVersion) <= PATCH_VERSION)) {
-        throw new ImportError('That patch was shared by a newer version of OpenPatches. Reload the page and try again.');
+        throw new ImportError('That was shared by a newer version of OpenPatches. Reload the page and try again.');
+    }
+    if (doc.kind === CONTAINER_KIND) {
+        const patches = list(doc.container && doc.container.patches).map(p => cleanPatch('x', p)).filter(Boolean);
+        if (!patches.length) throw new ImportError('That container has no sound in it.');
+        return { patches: patches.map(arrived) };
     }
     const p = cleanPatch('x', doc.patch);
     if (!p) throw new ImportError('That patch has no sound in it.');
-    // The id comes from the bytes and the name, as for any patch.
-    return { patch: createPatch({ ...p, id: undefined, created: Date.now(), source: 'shared' }) };
+    return { patch: arrived(p) };
 }

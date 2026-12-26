@@ -17,7 +17,8 @@ const strings = (v) => (Array.isArray(v) ? v.filter(s => typeof s === 'string') 
 /** "120 BPM · 3 sections" — whatever of it the server knows. */
 export function describeItem(item) {
     const s = item.summary || {};
-    const parts = [item.kind === 'patch' ? 'Patch' : 'Project'];
+    const parts = [{ patch: 'Patch', container: 'Container' }[item.kind] || 'Project'];
+    if (Number.isFinite(s.count)) parts.push(s.count === 1 ? '1 patch' : `${s.count} patches`);
     if (Number.isFinite(s.bpm)) parts.push(`${s.bpm} BPM`);
     if (Number.isFinite(s.sections)) parts.push(s.sections === 1 ? '1 section' : `${s.sections} sections`);
     if (Number.isFinite(item.updated)) parts.push(new Date(item.updated).toLocaleDateString());
@@ -28,7 +29,8 @@ export function describeItem(item) {
  * @param {object} opts
  * @param {object} opts.api        share-api.js
  * @param {object} opts.preview    shared-preview.js
- * @param {object} opts.actions    openCopy(project), importParts(project), addPatch(patch), playPatch(patch), share()
+ * @param {object} opts.actions    openCopy(project, item), importParts(project), addPatches(patches, item),
+ *                                 playPatch(patch), beforePreview(), share(), account()
  * @param {function} opts.showError
  * @returns {HTMLElement} the tab's content, with `refresh()` on it
  */
@@ -46,7 +48,7 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
     search.setAttribute('aria-label', 'Search what others have shared');
     const kind = el('select', 'shared-kind');
     kind.setAttribute('aria-label', 'What to show');
-    for (const [value, label] of [['', 'Everything'], ['project', 'Projects'], ['patch', 'Patches']]) {
+    for (const [value, label] of [['', 'Everything'], ['project', 'Projects'], ['container', 'Containers'], ['patch', 'Patches']]) {
         const o = el('option', null, label);
         o.value = value;
         kind.appendChild(o);
@@ -58,9 +60,12 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
     mineLabel.appendChild(el('span', null, 'Only mine'));
     const share = el('button', 'shared-share', 'Share…');
     share.type = 'button';
-    share.title = 'Share this project or one of its patches';
+    share.title = 'Share this project, a container or a patch, or save it only for yourself';
     share.addEventListener('click', () => actions.share());
-    for (const n of [search, kind, mineLabel, share]) bar.appendChild(n);
+    const account = el('button', 'shared-account', 'Log in…');
+    account.type = 'button';
+    account.addEventListener('click', () => actions.account());
+    for (const n of [search, kind, mineLabel, share, account]) bar.appendChild(n);
 
     const tagRow = el('div', 'shared-tags');
     const status = el('p', 'shared-status');
@@ -126,6 +131,18 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         return b;
     }
 
+    /** The patches of a container, each to be heard by itself. */
+    function patchRow(item, names) {
+        const row = el('div', 'shared-patches');
+        names.forEach((name, i) => row.appendChild(button('shared-patch', name || 'Untitled', 'Hear one note', async () => {
+            preview.stop();
+            await actions.playPatch((await read(item)).patches[i]);
+        })));
+        const rest = (item.summary.count || 0) - names.length;
+        if (rest > 0) row.appendChild(el('span', 'shared-patches-rest', `and ${rest} more`));
+        return row;
+    }
+
     function makeCard(item) {
         const card = el('article', 'project-card shared-card');
         card.dataset.id = item.id;
@@ -134,6 +151,8 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         card.appendChild(el('div', 'project-card-meta', describeItem(item)));
         const names = strings(item.summary && item.summary.tracks);
         if (names.length) card.appendChild(el('div', 'shared-tracks', names.join(', ')));
+        const sounds = strings(item.summary && item.summary.patches);
+        if (sounds.length) card.appendChild(patchRow(item, sounds));
         const own = el('div', 'shared-card-tags');
         for (const tag of strings(item.tags)) own.appendChild(tagButton(tag));
         if (own.children.length) card.appendChild(own);
@@ -145,7 +164,19 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
                 await actions.playPatch((await read(item)).patch);
             }));
             actionsRow.appendChild(button('project-card-open', 'Add', 'Add this patch to your project', async () => {
-                actions.addPatch((await read(item)).patch, item);
+                actions.addPatches([(await read(item)).patch], item);
+            }));
+        } else if (item.kind === 'container') {
+            actionsRow.appendChild(button('project-card-play', '▶ Play', 'Hear a note of each patch', async () => {
+                const st = preview.state();
+                preview.stop();
+                if (st && st.id === item.id) return;
+                const { patches } = await read(item);
+                actions.beforePreview();
+                await preview.playPatches(item.id, patches);
+            }));
+            actionsRow.appendChild(button('project-card-open', 'Add', 'Add this container to your project', async () => {
+                actions.addPatches((await read(item)).patches, item);
             }));
         } else {
             actionsRow.appendChild(button('project-card-play', '▶ Play', 'Hear the piece', async () => {
@@ -162,15 +193,17 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
             actionsRow.appendChild(button('project-card-open', 'Open', 'Open a copy — the project you have open now is kept', async () => {
                 const { project } = await read(item);
                 preview.stop();
-                actions.openCopy({ ...project, name: item.name });
+                actions.openCopy({ ...project, name: item.name }, item);
             }));
         }
         card.appendChild(actionsRow);
         if (item.mine) {
             const row = el('div', 'shared-card-mine');
-            row.appendChild(el('span', null, 'Shared by you'));
-            row.appendChild(button('shared-remove', 'Remove', 'Stop sharing it', async () => {
-                if (!confirm(`Stop sharing “${item.name}”? Copies others have made stay with them.`)) return;
+            row.appendChild(el('span', null, item.private ? '🔒 Only you can see it' : 'Shared by you'));
+            row.appendChild(button('shared-remove', 'Remove', item.private ? 'Delete it from the server' : 'Stop sharing it', async () => {
+                if (!confirm(item.private
+                    ? `Delete “${item.name}” from the server? What you have in this browser stays.`
+                    : `Stop sharing “${item.name}”? Copies others have made stay with them.`)) return;
                 await api.remove(item.id);
                 await refresh();
             }));
@@ -188,6 +221,7 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         play.classList.toggle('active', here);
         play.textContent = here ? '■ Stop' : '▶ Play';
         if (here) play.disabled = false;     // it stops what it has started
+        card.querySelectorAll('.shared-patch').forEach((b, i) => b.classList.toggle('active', here && st.index === i));
     }
     preview.subscribe(() => { for (const c of cards.querySelectorAll('.shared-card')) syncPreview(c); });
 
@@ -195,6 +229,7 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         const mineNow = ++generation;
         const loggedIn = api.loggedIn();
         mineLabel.hidden = !loggedIn;
+        account.textContent = loggedIn ? 'Account…' : 'Log in…';
         if (!loggedIn) { query.mine = false; mine.checked = false; }
         drawTags();
         if (!offset && !items.length) status.textContent = 'Loading…';
@@ -225,6 +260,15 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         await listed;
     }
 
+    /** Another account, or none: nothing read with the old one is kept. */
+    root.accountChanged = () => {
+        preview.stop();
+        documents.clear();
+        items = [];
+        cards.innerHTML = '';
+        query.mine = mine.checked = api.loggedIn();     // what one logs in for
+        return refresh();
+    };
     root.refresh = refresh;
     return root;
 }

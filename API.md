@@ -286,16 +286,17 @@ There only if the server runs with `-db <file>` (SQLite); without it these answe
 |---------|---------|------|
 | `POST /api/account` | | Makes an account: `{"code": "six words …", "token": "…"}`. The code is never shown again; the server keeps a hash. |
 | `GET /api/account` | yes | `{"declared": true}` once the account has declared to be responsible for what it shares |
+| `DELETE /api/account` | yes | Deletes the account with everything it has shared and saved. 204 |
 | `POST /api/login` | | `{"code": "…"}` → `{"token": "…"}`. Case and punctuation don't matter. 400 names a word no code has, 401 = no such account. |
 | `POST /api/logout` | yes | Ends the token. 204. A token unused for a year ends by itself. |
-| `GET /api/shared` | for `mine` | Newest first: `{"items": […], "more": false}` |
-| `GET /api/shared/tags` | | The most used tags: `{"tags": [{"tag": "bell", "count": 3}]}` |
-| `GET /api/shared/<id>` | | The document |
-| `POST /api/shared` | yes | Publishes `{"name", "author", "tags", "doc", "declare"}`; 201 with the item. `"declare": true` is the user's declaration to be responsible for what they share; the server keeps its date, and refuses to publish without one (403) |
-| `PUT /api/shared/<id>` | owner | The same body, a new version under the same id |
+| `GET /api/shared` | for `mine` and private items | Newest first: `{"items": […], "more": false}` |
+| `GET /api/shared/tags` | for private items | The most used tags: `{"tags": [{"tag": "bell", "count": 3}]}` |
+| `GET /api/shared/<id>` | for private items | The document |
+| `POST /api/shared` | yes | Publishes `{"name", "author", "tags", "doc", "declare"}`; 201 with the item. `"declare": true` is the user's declaration to be responsible for what they share; the server keeps its date, and refuses to publish without one (403). `"private": true` instead saves it for the owner only: no declaration needed, and for anybody else it does not exist (404) |
+| `PUT /api/shared/<id>` | owner | The same body, a new version under the same id. It cannot turn something private public or the other way round (404) |
 | `DELETE /api/shared/<id>` | owner | 204 |
 
-`GET /api/shared` takes `q` (every word has to occur in the name, the author or a tag), `tag` (repeatable, all have to be there), `kind` (`project` or `patch`), `mine=1`, `limit` (24, at most 100) and `offset`.
+`GET /api/shared` takes `q` (every word has to occur in the name, the author or a tag), `tag` (repeatable, all have to be there), `kind` (`project`, `container` or `patch`), `mine=1`, `limit` (24, at most 100) and `offset`.
 
 An item:
 
@@ -314,9 +315,11 @@ An item:
 }
 ```
 
-A document is what `project-io.js` writes to disk (`"kind": "openpatches.project"`), or `{"kind": "openpatches.patch", "schemaVersion": 1, "patch": {"name", "voice_data"}}` with 128 bytes in base64. The server drops a project's `jobs`, which name the user's recordings, and refuses a project in which nothing sounds.
+A private item has `"private": true` as well. The summary of a container is `{"count": 32, "patches": ["Bell", …]}`, with the first 16 names.
 
-Limits: 2 MB each, 200 per account, 1 GB together (507 when full); per address 5 new accounts an hour, 10 logins in ten minutes, 60 uploads an hour (429).
+A document is what `project-io.js` writes to disk (`"kind": "openpatches.project"`), or `{"kind": "openpatches.patch", "schemaVersion": 1, "patch": {"name", "voice_data"}}` with 128 bytes in base64, or `{"kind": "openpatches.container", "schemaVersion": 1, "container": {"name", "patches": [{"name", "voice_data"}]}}` with 1 to 128 of them. The server drops a project's `jobs`, which name the user's recordings, and refuses a project in which nothing sounds, unless it is private.
+
+Limits: 4 kB for a patch, 64 kB for a container, 512 kB for a project (413; the server stops reading a longer request); 200 items and 20 MB per account, 1 GB together (507 when full); per address 5 new accounts an hour, 10 logins in ten minutes, 60 uploads an hour (429).
 
 ---
 

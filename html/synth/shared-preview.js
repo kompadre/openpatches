@@ -11,16 +11,24 @@ import { createProject } from '../components/project-model.js';
 /** Enough to judge a piece by, and a limit on what a stranger's file may cost. */
 const MAX_SECONDS = 5 * 60;
 
+/** How long each patch of a container is held, and the pause after it. */
+const NOTE_MS = 1200;
+const GAP_MS = 250;
+
 const startWorker = () => new Worker(new URL('./piece-worker.js', import.meta.url), { type: 'module' });
 
 /**
  * @param {function} soundOf     audio-manager's
  * @param {function} playFile    audio-manager's: plays an <audio>, stoppable by the emergency stop
  * @param {function} trackSound  audio-manager's
+ * @param {function} startNote   async (patch) → a function that lets the key go, or null
  */
-export function createSharedPreview({ soundOf, playFile, trackSound, createWorker = startWorker }) {
+export function createSharedPreview({
+    soundOf, playFile, trackSound, startNote, createWorker = startWorker,
+    wait = (ms) => new Promise(done => setTimeout(done, ms)),
+}) {
     const subscribers = new Set();
-    let current = null;      // { id, phase: 'rendering'|'playing', end }
+    let current = null;      // { id, phase: 'rendering'|'playing', index?, end }
 
     function set(next) {
         current = next;
@@ -83,10 +91,42 @@ export function createSharedPreview({ soundOf, playFile, trackSound, createWorke
             });
         },
 
+        /** A container: a note of each patch in turn; `state().index` is the one sounding. */
+        async playPatches(id, patches) {
+            api.stop();
+            let release = null;
+            const letGo = () => { if (release) release(); release = null; };
+            const me = { id, phase: 'playing', index: 0, end: null };
+            const untrack = trackSound(() => me.end());
+            me.end = () => {
+                untrack();
+                letGo();
+                if (current === me) set(null);
+            };
+            try {
+                for (const [index, patch] of patches.entries()) {
+                    me.index = index;
+                    set(me);
+                    release = await startNote(patch);
+                    if (current !== me) { letGo(); return; }      // stopped while the synth woke up
+                    if (!release) throw new Error('The synth is not ready.');
+                    await wait(NOTE_MS);
+                    if (current !== me) return;
+                    letGo();
+                    await wait(GAP_MS);
+                    if (current !== me) return;
+                }
+            } finally { if (current === me) me.end(); }
+        },
+
         stop() { if (current) current.end(); },
 
-        /** `null`, or `{ id, phase }`. */
-        state: () => (current ? { id: current.id, phase: current.phase } : null),
+        /** `null`, or `{ id, phase }`, with `index` for a container. */
+        state: () => {
+            if (!current) return null;
+            const { end, ...state } = current;
+            return state;
+        },
 
         subscribe(fn) {
             subscribers.add(fn);

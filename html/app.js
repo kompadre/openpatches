@@ -38,6 +38,8 @@ import { createUndo } from './components/undo.js';
 import { createShareApi } from './components/share-api.js';
 import { createSharedTab } from './components/shared-tab.js';
 import { openShareDialog } from './components/share-dialog.js';
+import { openAccountDialog } from './components/account-dialog.js';
+import { shareableContainers } from './components/share-model.js';
 import { createSharedPreview } from './synth/shared-preview.js';
 
 const fileInput = document.getElementById('wav-input');
@@ -1040,27 +1042,44 @@ const shareApi = createShareApi({ base: baseUrl });
 function mountSharedTab(dock) {
     const panel = dock.querySelector('.dock-panel-shared');
     const transport = dock._pianoroll && dock._pianoroll.getTransport ? dock._pianoroll.getTransport() : null;
-    const preview = createSharedPreview({ soundOf, playFile, trackSound });
+    const preview = createSharedPreview({
+        soundOf, playFile, trackSound,
+        startNote: async (patch) => {
+            await acquire();
+            return playNoteRealtime(patch.voice_data, patch.midi_note || 60);
+        },
+    });
     if (transport) transport.subscribe(() => { if (transport.isRunning()) preview.stop(); });
     sharedTab = createSharedTab({
         api: shareApi, preview, showError,
         actions: {
             beforePreview: () => { if (transport && transport.isRunning()) transport.stop(); },
-            openCopy: (project) => openAsNew(project, 'shared'),
+            openCopy(project, item) {
+                const opened = openAsNew(project, 'shared');
+                // One's own: sharing or saving it again is a new version of it.
+                if (item.mine) shareApi.rememberShared(opened.id, item);
+            },
             importParts: chooseParts,
-            addPatch(patch, item) {
-                if (patchStore.get(patch.id)) { appendLog(`${patch.name} is already in this project`); return; }
-                patchStore.bulkPut([patch]);
-                addContainer(item.author ? `${item.name} by ${item.author}` : item.name, { patchIds: [patch.id] });
+            addPatches(patches, item) {
+                const fresh = [...new Map(patches.map(p => [p.id, p])).values()].filter(p => !patchStore.get(p.id));
+                if (!fresh.length) { appendLog(`${item.name} is already in this project`); return; }
+                patchStore.bulkPut(fresh);
+                addContainer(item.author ? `${item.name} by ${item.author}` : item.name, { patchIds: fresh.map(p => p.id) });
                 refreshCanvas();
-                appendLog(`Added patch ${patch.name}`);
+                appendLog(`Added ${item.kind} ${item.name}`);
             },
             playPatch,
             share: shareSomething,
+            account: () => openAccountDialog({ api: shareApi, onChange: accountChanged }),
         },
     });
     panel.appendChild(sharedTab);
     dock.querySelector('.dock-tab-shared').addEventListener('click', () => sharedTab.refresh());
+}
+
+function accountChanged(what) {
+    appendLog({ login: 'Logged in', logout: 'Logged out', delete: 'Account deleted' }[what]);
+    if (sharedTab) sharedTab.accountChanged();
 }
 
 function shareSomething() {
@@ -1070,6 +1089,7 @@ function shareSomething() {
     const identity = profileStore.get().identity;
     openShareDialog({
         api: shareApi, project, appendLog,
+        containers: shareableContainers(project, p => renamed[p.id] || p.name),
         patches: patchStore.getAll().filter(p => p.voice_data)
             .map(patch => ({ patch, name: renamed[patch.id] || patch.name }))
             .sort((a, b) => a.name.localeCompare(b.name)),
@@ -1432,6 +1452,7 @@ function openAsNew(body, source) {
     const project = projectSession.createFrom(body, source);
     afterProjectChange();
     appendLog(`Imported project ${project.name}`);
+    return project;
 }
 document.getElementById('menu-status').addEventListener('click', renameCurrentProject);
 
@@ -1520,7 +1541,10 @@ document.getElementById('menu-show-log').addEventListener('click', () => {
 // list of keys. The WAVs go first: once the bodies are gone, nothing knows
 // which blobs were ever referenced.
 document.getElementById('menu-clear-delete-all').addEventListener('click', async () => {
-    if (!confirm('Delete all projects, patches and uploads? This cannot be undone.')) return;
+    const loggedIn = shareApi.loggedIn();
+    const online = loggedIn
+        ? ' You will also be logged out; what you shared or saved online stays there, and only your six words get you back to it.' : '';
+    if (!confirm('Delete all projects, patches and uploads? This cannot be undone.' + online)) return;
     jobManager.stopAll();
     try {
         await dbClearUploads();
@@ -1529,8 +1553,11 @@ document.getElementById('menu-clear-delete-all').addEventListener('click', async
     }
     await projectStore.clear();
     profileStore.clear();
+    await shareApi.logout();
+    shareApi.forget();
     await projectSession.init();
     afterProjectChange();
+    if (loggedIn && sharedTab) sharedTab.accountChanged();
     appendLog('Everything deleted');
 });
 document.getElementById('menu-emergency-stop').addEventListener('click', doEmergencyStop);

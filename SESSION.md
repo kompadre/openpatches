@@ -47,7 +47,7 @@ stay private: only patches and notes are shared.
   words; the server keeps a hash of it, so a lost code cannot be recovered.
   Volume `shared` in docker-compose.yml. `server.py` passes on PUT, DELETE and
   the login header.
-- **P2 — the "Shared" tab, ready for review.** `shared-tab.js`: search, tags,
+- **P2 — the "Shared" tab, DONE.** `shared-tab.js`: search, tags,
   cards; play, open a copy, import parts, add a patch, remove one's own.
   `share-dialog.js` (File › Share…, and the tab): project or patch, name, tags.
   - **No moderation** (user): what causes problems is deleted by hand. Instead
@@ -65,9 +65,26 @@ stay private: only patches and notes are shared.
     are already in the share dialog; P3 is the rest.
   - e2e `shared` runs against a stand-in; `SHARE_SERVER=1 FMGUESSR=host:port`
     runs it against a real server started with `-db`.
-- **P3 — login.** Log in and out outside of sharing, delete the account with
-  everything in it; what Delete All Data does with it. Privacy page, and the
-  footer's "All data stored locally in your browser": drafts for the user.
+- **P3 — login, private saves, containers, size limits — DONE.**
+  The last three are the user's (2026-12-26).
+  - `account-dialog.js` (Shared tab › Log in… / Account…): log in, log out,
+    delete the account with everything in it. Delete All Data logs out too and
+    says that what is online stays.
+  - **Saved for oneself**: "Who can see it: Only me" in the share dialog. The
+    same items with `private`; for anyone else they don't exist. A new version
+    never changes who sees an item, so the private and the public version of a
+    project are two items (`saved` and `shared` in `openpatches_account`).
+    Opening one's own item links the copy to it: sharing or saving again
+    replaces it.
+  - **Containers** are a third kind: heard patch by patch or in turn, added as
+    a container. One still named after its recording is proposed as "Import".
+  - **Limits**: patch 4 kB, container 64 kB / 128 patches, project 512 kB,
+    20 MB per account (typical project 40 kB, very large 350 kB).
+  - Database version 2 (`steps` in fmguessr's store.go).
+  - Privacy: legal/PRIVACY.md §4, the same in short in index.html, the footer's
+    note. Caddy's access log (IP addresses) stays, against abuse, capped at
+    3 × 10 MB in docker-compose.yml.
+  - Known: saved from two browsers, the later one wins. That is P4's.
 - **P4 — sync.** While logged in, projects are saved on the server too. Both
   versions are kept when two devices changed the same project.
 

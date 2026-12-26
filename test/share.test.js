@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { installBrowserEnv } from './harness.js';
 
 installBrowserEnv();
-const { publicProject, projectDocument, patchDocument, readShared, hasMusic } = await import('../html/components/share-model.js');
+const { publicProject, projectDocument, patchDocument, containerDocument, shareableContainers, readShared, hasMusic } = await import('../html/components/share-model.js');
 const { createShareApi } = await import('../html/components/share-api.js');
 const { createSharedPreview } = await import('../html/synth/shared-preview.js');
 const { createSharedTab } = await import('../html/components/shared-tab.js');
@@ -74,6 +74,25 @@ describe('what leaves', () => {
     });
 });
 
+describe('containers', () => {
+    test('those with patches, by the names the user sees, and never by a recording\'s', () => {
+        const got = shareableContainers(song(), p => (p.id === 'p1' ? 'My bass' : p.name));
+        assert.deepEqual(got.map(c => [c.id, c.name, c.patches.map(p => p.name)]), [['c1', 'Import', ['My bass']]]);
+        const doc = JSON.parse(JSON.stringify(containerDocument(got[0].patches, 'Basses')));
+        assert.doesNotMatch(JSON.stringify(doc), /granny|wav/);
+        const { patches } = readShared(doc);
+        assert.deepEqual(patches.map(p => [p.name, p.voice_data, p.source]), [['My bass', voice(), 'shared']]);
+    });
+
+    test('an empty or odd one is refused in words', () => {
+        assert.throws(() => containerDocument([], 'x'), /no sound/);
+        for (const container of [null, 5, {}, { patches: 'x' }, { patches: [null, { voice_data: 'AAAA' }] }]) {
+            assert.throws(() => readShared({ kind: 'openpatches.container', schemaVersion: 1, container }), /no sound/);
+        }
+        assert.throws(() => readShared({ kind: 'openpatches.container', schemaVersion: 9 }), /newer version/);
+    });
+});
+
 describe('what is let in', () => {
     const doc = (project) => ({ kind: 'openpatches.project', schemaVersion: 3, project });
 
@@ -126,6 +145,30 @@ describe('the client', () => {
         assert.doesNotMatch(localStorage.getItem('openpatches_account'), /a b c/);
         assert.equal(await api.declared(), false);
         assert.equal(calls[1].headers.Authorization, 'Bearer T');
+    });
+
+    test('what is shared and what is saved are kept apart, and outlive a logout but not the account', async () => {
+        const { api, calls } = server([[201, { code: 'c', token: 'T' }], [204], [200, { token: 'U' }], [204]]);
+        await api.createAccount();
+        api.rememberShared('p', { id: 'pub', name: 'Song' });
+        api.rememberShared('p', { id: 'own', name: 'Song wip', private: true });
+        await api.logout();
+        assert.equal(calls[1].headers.Authorization, 'Bearer T');
+        assert.equal(api.loggedIn(), false);
+        assert.doesNotMatch(localStorage.getItem('openpatches_account'), /"T"/);
+        await api.login('c');
+        assert.deepEqual([api.sharedAs('p').id, api.sharedAs('p', true).id, api.sharedAs('q', true)], ['pub', 'own', null]);
+        await api.deleteAccount();
+        assert.equal(calls[3].method, 'DELETE');
+        assert.equal(localStorage.getItem('openpatches_account'), null);
+    });
+
+    test('logged out here even if the server does not answer', async () => {
+        localStorage.setItem('openpatches_account', JSON.stringify({ token: 'T', shared: {} }));   // as phase 2 wrote it
+        const api = createShareApi({ fetch: async () => { throw new TypeError('x'); } });
+        assert.equal(api.loggedIn(), true);
+        await api.logout();
+        assert.equal(api.loggedIn(), false);
     });
 
     test('a question with everything in it', async () => {
@@ -189,6 +232,28 @@ describe('the preview', () => {
         assert.ok(s.workers[1].dead);
         assert.equal(s.preview.state().id, 'c');
         assert.equal(s.stops.size, 1);
+    });
+
+    test('a container: every patch in turn, and each key let go, also when stopped', async () => {
+        const log = [];
+        let onWait = () => {};
+        const stops = new Set();
+        const preview = createSharedPreview({
+            trackSound: (stop) => { stops.add(stop); return () => stops.delete(stop); },
+            startNote: async (p) => { log.push('+' + p); return () => log.push('-' + p); },
+            wait: async () => onWait(),
+        });
+        const seen = [];
+        preview.subscribe(st => seen.push(st && st.index));
+        await preview.playPatches('c', ['a', 'b']);
+        assert.deepEqual(log, ['+a', '-a', '+b', '-b']);
+        assert.deepEqual(seen, [0, 1, null]);
+        log.length = 0;
+        onWait = () => { for (const stop of [...stops]) stop(); };
+        await preview.playPatches('c', ['a', 'b']);
+        assert.deepEqual(log, ['+a', '-a']);
+        assert.equal(preview.state(), null);
+        assert.equal(stops.size, 0);
     });
 
     test('nothing in the piece: its first section; nothing at all: said so', async () => {

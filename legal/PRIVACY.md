@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: August 10, 2026
+Last updated: December 26, 2026
 
 OpenPatches respects your privacy. This policy explains how we handle your data.
 
@@ -17,16 +17,26 @@ OpenPatches stores your work (patches, canvas state, job history) locally in you
 - **LocalStorage**: For patch metadata and UI state.
 - **IndexedDB**: For temporary storage of uploaded audio binaries.
 
-This data remains on your device and is not synchronized to our servers unless you explicitly export it.
+This data remains on your device unless you share it, save it online or work on it together with someone.
 
-## 4. Cookies
+## 4. Sharing and Saving Online
+You can put projects, containers and patches on our server, either for everyone or only for yourself.
+- **Shared with everyone**: anyone can see, play and copy it, with the name, author name and tags you give it. Copies others have made remain if you remove it.
+- **Saved for yourself**: it is shown only to you, after logging in. It is not encrypted; whoever runs the server could read it.
+- Your audio recordings and their file names are never part of it.
+- The account is a code of six random words. We ask for no name, email address or password, and store the code only as a hash, so we cannot restore a lost one. We also store the date on which you declared to be responsible for what you share.
+- Your browser keeps a login token until you log out. Logins that are not used for a year end by themselves.
+- Your IP address is used to limit how often an address can log in or upload, and appears in the web server's access log, which we keep to protect the Service against abuse. It is not stored with your account or with what you share.
+- You can delete each item, or the account with everything in it, at any time in the Shared tab. We may remove shared content that causes problems.
+
+## 5. Cookies
 We do not use tracking cookies. We use standard browser storage for application functionality only.
 
-## 5. Security
+## 6. Security
 We use industry-standard security measures (HTTPS, security headers) to protect data in transit to our API.
 
-## 6. Third-Party Links
+## 7. Third-Party Links
 The Service may contain links to GitHub or other external sites. We are not responsible for the privacy practices of those sites.
 
-## 7. Contact
+## 8. Contact
 If you have any questions about this Privacy Policy, please contact us via GitHub.

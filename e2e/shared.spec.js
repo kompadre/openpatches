@@ -20,32 +20,40 @@ function standIn() {
         const id = url.pathname.split('/')[3];
         if (url.pathname === '/api/account') {
             if (req.method() === 'GET') return say(200, { declared: me.declared });
+            if (req.method() === 'DELETE') {
+                for (let i = items.length; i--;) if (items[i].owner === me) items.splice(i, 1);
+                for (const t of Object.keys(tokens)) if (tokens[t] === me) delete tokens[t];
+                return say(204);
+            }
             const token = 't' + Object.keys(tokens).length;
             tokens[token] = { declared: false };
             return say(201, { code: 'zoo zebra youth yellow year yard', token });
         }
         if (url.pathname === '/api/login') return say(200, { token: Object.keys(tokens)[0] });
+        if (url.pathname === '/api/logout') return say(204);         // its account stays
+        const visible = items.filter(i => !i.private || i.owner === me);
         if (id === 'tags') {
             const n = {};
-            for (const t of items.flatMap(i => i.tags)) n[t] = (n[t] || 0) + 1;
+            for (const t of visible.flatMap(i => i.tags)) n[t] = (n[t] || 0) + 1;
             return say(200, { tags: Object.entries(n).map(([tag, count]) => ({ tag, count })) });
         }
         if (req.method() === 'DELETE') { items.splice(items.findIndex(i => i.id === id), 1); return say(204); }
-        if (req.method() === 'GET' && id) return say(200, docs[id]);
+        if (req.method() === 'GET' && id) return visible.some(i => i.id === id) ? say(200, docs[id]) : say(404, { error: 'There is no such item' });
         if (req.method() === 'GET') {
             const q = (url.searchParams.get('q') || '').toLowerCase().split(' ').filter(Boolean);
             const tags = url.searchParams.getAll('tag');
-            return say(200, { more: false, items: items.filter(i => q.every(w => (i.name + i.author + i.tags).toLowerCase().includes(w)) && tags.every(t => i.tags.includes(t)))
+            return say(200, { more: false, items: visible.filter(i => (!url.searchParams.has('mine') || i.owner === me) && q.every(w => (i.name + i.author + i.tags).toLowerCase().includes(w)) && tags.every(t => i.tags.includes(t)))
                 .map(({ owner, ...i }) => ({ ...i, mine: !!me && owner === me })) });
         }
         const b = req.postDataJSON();
-        if (!me.declared && !b.declare) return say(403, { error: 'Declare first' });
-        me.declared = true;
+        if (!me.declared && !b.declare && !b.private) return say(403, { error: 'Declare first' });
+        me.declared ||= !!b.declare;
         const old = req.method() === 'PUT' && items.find(i => i.id === id);
         const p = b.doc.project;
+        const c = b.doc.container;
         const item = Object.assign(old || { id: 'id' + items.length }, {
-            kind: p ? 'project' : 'patch', name: b.name, author: b.author, tags: b.tags, updated: Date.now(), owner: me,
-            summary: p ? { bpm: p.bpm, sections: p.sections.length, tracks: p.tracks.map(t => t.name) } : {},
+            kind: p ? 'project' : c ? 'container' : 'patch', private: !!b.private, name: b.name, author: b.author, tags: b.tags, updated: Date.now(), owner: me,
+            summary: p ? { bpm: p.bpm, sections: p.sections.length, tracks: p.tracks.map(t => t.name) } : c ? { count: c.patches.length, patches: c.patches.map(x => x.name) } : {},
         });
         if (!old) items.unshift(item);
         docs[item.id] = b.doc;
@@ -54,7 +62,7 @@ function standIn() {
 }
 
 async function open(page, server) {
-    if (!REAL) await page.route(/\/api\/(account|login|shared)/, server);
+    if (!REAL) await page.route(/\/api\/(account|login|logout|shared)/, server);
     await openApp(page);
 }
 
@@ -189,6 +197,107 @@ test('logging in with a code while sharing', async ({ page }) => {
     await dialog.locator('.share-go').click();
     await expect(dialog.locator('.share-done')).toBeVisible();
     await expect(dialog.locator('.share-code-words')).toHaveCount(0);
+});
+
+test('saved for oneself, and back after logging in elsewhere', async ({ page, browser }) => {
+    const server = standIn();
+    const song = 'Diary' + unique;
+    await open(page, server);
+    await seed(page, song);
+    await page.evaluate(async () => {
+        const { addContainer } = await import('/html/components/canvas.js');
+        addContainer('Plings', { patchIds: ['p1'] });
+    });
+    await tab(page);
+    await page.locator('.shared-share').click();
+    const dialog = page.locator('.share-dialog');
+    await dialog.locator('.share-who').selectOption('me');
+    await expect(dialog.locator('.share-declare')).toBeHidden();
+    await dialog.locator('.share-go').click();
+    await expect(dialog.locator('.share-done')).toContainText('Only you');
+    const code = await dialog.locator('.share-code-words').textContent();
+    await dialog.locator('.share-go').click();
+    await expect(card(page, song).locator('.shared-card-mine')).toContainText('Only you');
+
+    // A container, for everyone.
+    await page.locator('.shared-share').click();
+    await expect(dialog.locator('.share-who')).toHaveValue('me');      // the project stays private until told otherwise
+    await dialog.locator('.share-what').selectOption({ label: 'Container: Plings (1 patch)' });
+    await dialog.locator('.share-who').selectOption('everyone');
+    await dialog.locator('.share-name').fill('Plings' + unique);
+    await expect(dialog.locator('.share-go')).toBeDisabled();
+    await dialog.locator('.share-declare input').check();
+    await dialog.locator('.share-go').click();
+    await dialog.locator('.share-go').click();
+    await expect(card(page, 'Plings' + unique)).toHaveCount(1);
+
+    // Elsewhere: the container is there, the project only after logging in.
+    const other = await (await browser.newContext({ baseURL: page.url() })).newPage();
+    await other.addInitScript(() => { localStorage.setItem('openpatches_tutorial', 'completed'); localStorage.setItem('openpatches_demo_offered', '1'); });
+    await open(other, server);
+    await tab(other);
+    const plings = card(other, 'Plings' + unique);
+    await expect(plings.locator('.shared-patch')).toHaveText(['Pling']);
+    await expect(card(other, song)).toHaveCount(0);
+    await plings.locator('.project-card-play').click();
+    await expect(plings.locator('.shared-patch.active')).toHaveCount(1);
+    await expect(plings.locator('.project-card-play')).toHaveText('▶ Play', { timeout: 10000 });
+    await plings.getByText('Add', { exact: true }).click();
+    expect(await other.evaluate(() => { const p = window.__opProject.get(); return Object.values(p.canvas.containers).map(c => [c.name, c.patchIds.length]); }))
+        .toEqual([['Plings' + unique, 1]]);
+
+    await other.locator('.shared-account').click();
+    await other.locator('.share-code').fill(code.toUpperCase());
+    await other.locator('.share-dialog .share-go').click();
+    await expect(other.locator('.shared-mine input')).toBeChecked();
+    await card(other, song).getByText('Open', { exact: true }).click();
+    await expect.poll(() => other.evaluate(() => window.__opProject.get().name)).toBe(song);
+
+    // Saved again from here, it is a new version of the same item.
+    await tab(other);
+    await other.locator('.shared-share').click();
+    await expect(other.locator('.share-who')).toHaveValue('me');
+    await expect(other.locator('.share-replace input')).toBeChecked();
+    await other.locator('.share-dialog .share-go').click();
+    await other.locator('.share-dialog .share-go').click();
+    await expect(card(other, song)).toHaveCount(1);
+
+    // Out, and nothing private is left on the screen.
+    await other.locator('.shared-account').click();
+    await other.locator('.share-dialog .share-go').click();
+    await expect(other.locator('.shared-account')).toHaveText('Log in…');
+    await expect(card(other, 'Plings' + unique)).toHaveCount(1);
+    await expect(card(other, song)).toHaveCount(0);
+
+    // The account, deleted from the first browser, takes everything along.
+    page.once('dialog', d => d.accept());
+    await page.locator('.shared-account').click();
+    await page.locator('.share-delete-account').click();
+    await expect(page.locator('.shared-account')).toHaveText('Log in…');
+    await expect(card(page, 'Plings' + unique)).toHaveCount(0);
+    expect(await page.evaluate(() => window.__opProject.get().name)).toBe(song);
+    await other.context().close();
+});
+
+test('Delete All Data logs out, says so, and leaves what is online', async ({ page }) => {
+    await open(page, standIn());
+    await seed(page, 'Kept' + unique);
+    await tab(page);
+    await page.locator('.shared-share').click();
+    const dialog = page.locator('.share-dialog');
+    await dialog.locator('.share-declare input').check();
+    await dialog.locator('.share-go').click();
+    await dialog.locator('.share-go').click();
+    await expect(card(page, 'Kept' + unique).locator('.shared-card-mine')).toBeVisible();
+    let asked = '';
+    page.once('dialog', d => { asked = d.message(); d.accept(); });
+    await page.locator('[data-menu="history"] .menu-label').click();
+    await page.locator('#menu-clear-delete-all').click();
+    await expect(page.locator('.shared-account')).toHaveText('Log in…');
+    expect(asked).toContain('six words');
+    await expect(card(page, 'Kept' + unique)).toHaveCount(1);
+    await expect(card(page, 'Kept' + unique).locator('.shared-card-mine')).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('openpatches_account'))).toBeNull();
 });
 
 test('on a phone it is under Misc, and fits', async ({ browser }) => {

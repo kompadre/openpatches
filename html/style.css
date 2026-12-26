@@ -3304,12 +3304,25 @@ button.voicebank-patch:focus-visible {
     padding: 0.35rem 0.5rem; font-size: 0.8rem; min-width: 0;
 }
 .shared-mine { display: flex; align-items: center; gap: 0.3rem; }
-.shared-mine[hidden], .shared-more[hidden], .share-check[hidden] { display: none; }
+.shared-mine[hidden], .shared-more[hidden], .share-check[hidden], .share-field[hidden] { display: none; }
 .shared-share, .share-go {
     background: #1b5e20; color: #fff; border: 1px solid #4caf50; border-radius: 4px;
     padding: 0.35rem 0.9rem; font-size: 0.8rem; cursor: pointer;
 }
 .shared-share { margin-left: auto; }
+.shared-account, .share-delete-account {
+    background: transparent; color: #ccc; border: 1px solid #444; border-radius: 4px;
+    padding: 0.35rem 0.7rem; font-size: 0.8rem; cursor: pointer;
+}
+.shared-account:hover, .share-delete-account:hover { border-color: #e94560; color: #fff; }
+.share-actions { display: flex; justify-content: space-between; gap: 0.5rem; }
+.shared-patches { display: flex; flex-wrap: wrap; gap: 0.25rem; max-height: 6rem; overflow-y: auto; }
+.shared-patch {
+    background: #1a2744; color: #ddd; border: 1px solid #3a4a78; border-radius: 3px;
+    padding: 0.05rem 0.4rem; font-size: 0.68rem; cursor: pointer;
+}
+.shared-patch:hover, .shared-patch.active { border-color: #e94560; color: #fff; }
+.shared-patches-rest { color: #888; font-size: 0.68rem; align-self: center; }
 .share-go:disabled { opacity: 0.5; cursor: not-allowed; }
 .shared-tags, .shared-card-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .shared-tags { margin: 0.5rem 0; }

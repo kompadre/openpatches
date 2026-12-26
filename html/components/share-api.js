@@ -1,6 +1,10 @@
 // Talks to the server about shared projects and patches (API.md, "Accounts
 // and shared projects") and remembers the account on this browser: a session
-// token, never the code, and which of the own projects was shared as what.
+// token, never the code, and which of the own projects was shared with
+// everyone (`shared`) or saved for oneself (`saved`) as what. The latter two
+// outlive a logout, so that after the next login the same project is still
+// the same item; for another account the server answers 404 and the dialog
+// makes a new one.
 
 const KEY = 'openpatches_account';
 
@@ -13,18 +17,16 @@ export function createShareApi({ base = '', fetch = (...a) => globalThis.fetch(.
     const load = () => {
         try {
             const a = JSON.parse(localStorage.getItem(KEY));
-            return a && typeof a.token === 'string' ? { token: a.token, shared: a.shared || {} } : null;
-        } catch { return null; }
+            return { token: typeof a.token === 'string' ? a.token : null, shared: a.shared || {}, saved: a.saved || {} };
+        } catch { return { token: null, shared: {}, saved: {} }; }
     };
-    const save = (account) => {
-        if (account) localStorage.setItem(KEY, JSON.stringify(account));
-        else localStorage.removeItem(KEY);
-    };
+    const save = (account) => localStorage.setItem(KEY, JSON.stringify(account));
+    const forgetToken = () => save({ ...load(), token: null });
 
     async function call(method, path, body) {
-        const account = load();
+        const { token } = load();
         const headers = {};
-        if (account) headers.Authorization = 'Bearer ' + account.token;
+        if (token) headers.Authorization = 'Bearer ' + token;
         if (body !== undefined) headers['Content-Type'] = 'application/json';
         let resp;
         try {
@@ -33,12 +35,12 @@ export function createShareApi({ base = '', fetch = (...a) => globalThis.fetch(.
         let answer = null;
         try { answer = resp.status === 204 ? null : await resp.json(); } catch { /* not ours: below */ }
         if (resp.ok && (answer || resp.status === 204)) return answer;
-        if (resp.status === 401 && account && path !== '/api/login') save(null);     // the session has ended
+        if (resp.status === 401 && token && path !== '/api/login') forgetToken();     // the session has ended
         throw new ShareError((answer && answer.error) || 'This server has no shared projects.', resp.status);
     }
 
     return {
-        loggedIn: () => !!load(),
+        loggedIn: () => !!load().token,
 
         /** Whether the account has taken responsibility for what it shares. */
         async declared() { return (await call('GET', '/api/account')).declared === true; },
@@ -46,13 +48,27 @@ export function createShareApi({ base = '', fetch = (...a) => globalThis.fetch(.
         /** A new account, logged in. Returns its code: the only time it is seen. */
         async createAccount() {
             const { code, token } = await call('POST', '/api/account');
-            save({ token, shared: {} });
+            save({ token, shared: {}, saved: {} });
             return code;
         },
 
         async login(code) {
             const { token } = await call('POST', '/api/login', { code });
-            save({ token, shared: {} });
+            save({ ...load(), token });
+        },
+
+        /** Out on this browser even if the server cannot be told. */
+        async logout() {
+            if (!load().token) return;
+            const told = call('POST', '/api/logout');
+            forgetToken();
+            try { await told; } catch (e) { console.warn('[share] logout:', e.message); }
+        },
+
+        /** The account and everything in it, on the server. */
+        async deleteAccount() {
+            await call('DELETE', '/api/account');
+            this.forget();
         },
 
         /** `{ items, more }`. */
@@ -80,15 +96,17 @@ export function createShareApi({ base = '', fetch = (...a) => globalThis.fetch(.
 
         remove: (id) => call('DELETE', '/api/shared/' + encodeURIComponent(id)),
 
-        /** What the project here was last shared as, `{ id, name, author, tags }`, or null. */
-        sharedAs(projectId) {
-            const a = load();
-            return (a && Object.hasOwn(a.shared, projectId) && a.shared[projectId]) || null;
+        /** Leaves no trace of the account in this browser. */
+        forget: () => localStorage.removeItem(KEY),
+
+        /** What the project here was last shared, or saved privately, as: `{ id, name, author, tags }`, or null. */
+        sharedAs(projectId, isPrivate = false) {
+            const map = load()[isPrivate ? 'saved' : 'shared'];
+            return (Object.hasOwn(map, projectId) && map[projectId]) || null;
         },
-        rememberShared(projectId, { id, name, author = '', tags = [] }) {
+        rememberShared(projectId, { id, name, author = '', tags = [], private: isPrivate = false }) {
             const a = load();
-            if (!a) return;
-            a.shared[projectId] = { id, name, author, tags };
+            a[isPrivate ? 'saved' : 'shared'][projectId] = { id, name, author, tags };
             save(a);
         },
     };

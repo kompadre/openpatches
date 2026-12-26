@@ -1,10 +1,12 @@
-// Share…: publish the open project or one of its patches. The first time it
-// also makes the account (or logs into one) and asks for the declaration
-// that the user is responsible for what they share; the server insists on it.
+// Share…: put the open project, one of its containers or one of its patches
+// online, for everyone or only for oneself. The first time it also makes the
+// account (or logs into one). Before anything goes to everyone it asks once
+// for the declaration that the user is responsible for what they share; the
+// server insists on it.
 
 import { openModal, el } from './modal.js';
 import { createTagEditor } from './tag-editor.js';
-import { projectDocument, patchDocument, hasMusic } from './share-model.js';
+import { projectDocument, patchDocument, containerDocument, hasMusic } from './share-model.js';
 
 export const DECLARATION = 'I may share this, there is nothing unlawful or offensive in it, '
     + 'and I am responsible for it and for everything I share from now on.';
@@ -14,10 +16,11 @@ export const DECLARATION = 'I may share this, there is nothing unlawful or offen
  * @param {object} opts.api        share-api.js
  * @param {object} opts.project    the open project's body
  * @param {Array}  opts.patches    `[{ patch, name }]` with the names the user sees
+ * @param {Array}  opts.containers share-model.js `shareableContainers()`
  * @param {string} opts.author     proposed author name
  * @param {function} opts.onShared (item) after it worked
  */
-export async function openShareDialog({ api, project, patches = [], author = '', onShared = () => {}, appendLog = () => {} }) {
+export async function openShareDialog({ api, project, patches = [], containers = [], author = '', onShared = () => {}, appendLog = () => {} }) {
     // Asked first, so the dialog is complete when it opens.
     let declared = false;
     if (api.loggedIn()) {
@@ -49,14 +52,34 @@ export async function openShareDialog({ api, project, patches = [], author = '',
             o.value = value;
             what.appendChild(o);
         };
-        if (hasMusic(project)) option('project', `This project: ${project.name}`);
-        for (const { patch, name } of patches) option(patch.id, `Patch: ${name}`);
+        const audible = hasMusic(project);
+        if (audible || patches.length) option('project', `This project: ${project.name}`);
+        // What can be picked, by the option's value; the project is ''.
+        const things = new Map();
+        for (const c of containers) {
+            option('container:' + c.id, `Container: ${c.name} (${c.patches.length === 1 ? '1 patch' : `${c.patches.length} patches`})`);
+            things.set('container:' + c.id, { ...c, document: (title) => containerDocument(c.patches, title) });
+        }
+        for (const { patch, name } of patches) {
+            option('patch:' + patch.id, `Patch: ${name}`);
+            things.set('patch:' + patch.id, { name, tags: patch.tags || [], document: (title) => patchDocument(patch, title) });
+        }
         if (what.children.length === 0) {
             body.innerHTML = '';
             body.appendChild(el('p', null, 'There is nothing to share yet: no track has a sound, and there are no patches.'));
             return;
         }
         what.value = what.children[0].value;
+        const who = field('Who can see it', el('select', 'share-who'));
+        for (const [value, label] of [['everyone', 'Everyone'], ['me', 'Only me']]) {
+            const o = el('option', null, label);
+            o.value = value;
+            who.appendChild(o);
+        }
+        // A project saved for oneself only stays that until told otherwise.
+        const onlySaved = what.value === 'project' && api.sharedAs(project.id, true) && !api.sharedAs(project.id);
+        who.value = onlySaved ? 'me' : 'everyone';
+        const isPrivate = () => who.value === 'me';
         const name = field('Name', el('input', 'share-name'));
         name.maxLength = 80;
         const by = field('Your name (optional)', el('input', 'share-author'));
@@ -69,37 +92,48 @@ export async function openShareDialog({ api, project, patches = [], author = '',
         tagField.appendChild(tagSlot);
         body.appendChild(tagField);
 
-        const replace = check('share-replace', 'Replace the version I shared before');
+        const replace = check('share-replace', '');
         replace.box.checked = true;
         body.appendChild(replace.row);
         const contents = el('p', 'share-contents');
         body.appendChild(contents);
 
-        const picked = () => patches.find(p => p.patch.id === what.value) || null;
+        const picked = () => things.get(what.value) || null;
+        const earlier = () => (picked() ? null : api.sharedAs(project.id, isPrivate()));
         function sync() {
             const p = picked();
-            const before = p ? null : api.sharedAs(project.id);
+            const before = earlier();
             name.value = p ? p.name : before ? before.name : project.name;
             if (before && before.author) by.value = before.author;
-            target.tags = p ? [...(p.patch.tags || [])] : before ? [...before.tags] : [];
+            target.tags = p ? [...p.tags] : before ? [...before.tags] : [];
             tagSlot.innerHTML = '';
             tagSlot.appendChild(createTagEditor(target, () => {}));
-            replace.row.hidden = !before;
-            const n = Object.keys(project.patches || {}).length;
-            contents.textContent = p
-                ? 'Everyone can see, play and copy this patch.'
-                : 'Everyone can see, play and copy it: tracks, patterns and sections'
-                    + (n ? `, and ${n === 1 ? 'the patch' : `all ${n} patches`} on the Patches tab, names included` : '')
-                    + '. Your recordings and their file names stay here.';
+            syncWho();
         }
-        what.addEventListener('change', sync);
-        sync();
+        /** What depends on who sees it, and nothing the user may have typed. */
+        function syncWho() {
+            const before = earlier();
+            replace.row.hidden = !before;
+            replace.row.querySelector('span').textContent = isPrivate() ? 'Replace the version I saved before' : 'Replace the version I shared before';
+            const n = Object.keys(project.patches || {}).length;
+            const whole = 'tracks, patterns and sections'
+                + (n ? `, and ${n === 1 ? 'the patch' : `all ${n} patches`} on the Patches tab, names included` : '');
+            if (!picked() && !audible && !isPrivate()) {
+                contents.textContent = 'No track in this project has a sound yet, so there is nothing for others to hear. You can save it for yourself.';
+            } else contents.textContent = (isPrivate()
+                ? 'Only you can see it, wherever you log in with your code'
+                : 'Everyone can see, play and copy it')
+                + (picked() ? '.' : `: ${whole}. Your recordings and their file names stay here.`);
+            by.parentNode.hidden = isPrivate();
+            declare.row.hidden = declared || isPrivate();
+            go.textContent = isPrivate() ? 'Save' : 'Share';
+        }
 
         // --- The account, only while there is none ---
         const account = el('div', 'share-account');
         let code = null;
         if (!api.loggedIn()) {
-            account.appendChild(el('p', null, 'Sharing makes an account for you: a code of six words, no name and no address. '
+            account.appendChild(el('p', null, 'This makes an account for you: a code of six words, no name and no address. '
                 + 'You see it once, right after this.'));
             code = el('input', 'share-code');
             code.placeholder = 'six words';
@@ -113,16 +147,21 @@ export async function openShareDialog({ api, project, patches = [], author = '',
         body.appendChild(account);
 
         const declare = check('share-declare', DECLARATION);
-        if (!declared) body.appendChild(declare.row);
+        body.appendChild(declare.row);
 
         const error = el('p', 'share-error');
         error.setAttribute('role', 'alert');
         const go = el('button', 'share-go', 'Share');
         go.type = 'button';
-        const ready = () => { go.disabled = !(declared || declare.box.checked) || !name.value.trim(); };
+        const ready = () => { 
+            const allowed = isPrivate() || ((declared || declare.box.checked) && (audible || !!picked()));
+            go.disabled = !allowed || !name.value.trim();
+        };
         declare.box.addEventListener('change', ready);
         name.addEventListener('input', ready);
-        what.addEventListener('change', ready);
+        what.addEventListener('change', () => { sync(); ready(); });
+        who.addEventListener('change', () => { syncWho(); ready(); });
+        sync();
         ready();
         body.appendChild(error);
         body.appendChild(go);
@@ -135,8 +174,8 @@ export async function openShareDialog({ api, project, patches = [], author = '',
             }, true);
             account.innerHTML = '';
             account.classList.add('share-new-code');
-            account.appendChild(el('p', null, 'This is your code. Write it down: with it you can log in elsewhere and change or '
-                + 'remove what you shared. We cannot show or replace it.'));
+            account.appendChild(el('p', null, 'This is your code. Write it down: with it you can log in elsewhere, open what '
+                + 'you saved, and change or remove what you shared. We cannot show or replace it.'));
             account.appendChild(el('output', 'share-code-words', words));
             const copy = el('button', 'share-copy', 'Copy');
             copy.type = 'button';
@@ -149,7 +188,7 @@ export async function openShareDialog({ api, project, patches = [], author = '',
         function finish(item) {
             const keep = account.classList.contains('share-new-code') ? account : null;
             body.innerHTML = '';
-            body.appendChild(el('p', 'share-done', `“${item.name}” is shared.`));
+            body.appendChild(el('p', 'share-done', item.private ? `“${item.name}” is saved. Only you can see it.` : `“${item.name}” is shared.`));
             if (keep) body.appendChild(keep);
             const done = el('button', 'share-go', keep ? 'I have written it down' : 'Close');
             done.type = 'button';
@@ -163,7 +202,7 @@ export async function openShareDialog({ api, project, patches = [], author = '',
             try {
                 const p = picked();
                 const title = name.value.trim();
-                const doc = p ? patchDocument(p.patch, title) : projectDocument(project, title);
+                const doc = p ? p.document(title) : projectDocument(project, title);
                 if (!api.loggedIn()) {
                     if (code && code.value.trim()) {
                         await api.login(code.value);
@@ -173,8 +212,10 @@ export async function openShareDialog({ api, project, patches = [], author = '',
                     }
                     code = null;
                 }
-                const send = { name: title, author: by.value, tags: target.tags, doc, declare: declare.box.checked };
-                const before = p || !replace.box.checked ? null : api.sharedAs(project.id);
+                const send = isPrivate()
+                    ? { name: title, tags: target.tags, doc, private: true }
+                    : { name: title, author: by.value, tags: target.tags, doc, declare: declare.box.checked };
+                const before = replace.box.checked ? earlier() : null;
                 let item;
                 try {
                     item = await api.publish({ ...send, replace: before && before.id });
@@ -183,7 +224,7 @@ export async function openShareDialog({ api, project, patches = [], author = '',
                     item = await api.publish(send);      // removed in the meantime
                 }
                 if (!p) api.rememberShared(project.id, item);
-                appendLog(`Shared ${item.kind} ${item.name}`);
+                appendLog(`${item.private ? 'Saved online:' : 'Shared'} ${item.kind} ${item.name}`);
                 onShared(item);
                 finish(item);
             } catch (e) {
