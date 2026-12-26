@@ -61,4 +61,4 @@ SOFTWARE.
 
 ---
 
-The shared reverb in `external/msfa-wasm/fx.cc` follows the **Freeverb** design (Jezar at Dreampoint, 2000), eight damped comb filters into four allpasses, with its published tunings. Freeverb was released into the public domain; the implementation here is original code in that shape.
+The shared reverb in `src/fx.cc` of the `msfa-engine` repository follows the **Freeverb** design (Jezar at Dreampoint, 2000), eight damped comb filters into four allpasses, with its published tunings. Freeverb was released into the public domain; the implementation here is original code in that shape.

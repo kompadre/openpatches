@@ -12,7 +12,9 @@ Every note was cut 1.5 ms after its key went up, a safeguard against stuck sound
 - **Emergency Stop, Mute and both Panic buttons** end every sound: the transport, the engine, WAV files, the tuning fork and the MIDI output. Before, WAV files and the fork played on, and the Panic buttons only reached the MIDI device. Whoever starts a sound outside the engine registers it (`playFile()`, `trackSound()` in `audio-manager.js`).
 - **A hidden page** stops everything after 5 s, a running song or recording included, and suspends the audio until the page is back (`stopWhenHidden()`).
 
-Tests: 1742 unit; engine 14; full e2e 207, all green. `wav-cutter` › "pick a found sound" fails about 1 run in 36 on a revoked blob URL, with and without this change.
+- **Later that day** (`msfa-engine` 0fd23aa): a released note with tremolo is no longer cut off in the pause between two beeps, and `external/msfa-wasm`, the engine copy nothing used any more, is gone.
+
+Tests: 1742 unit; engine 15; full e2e 207, all green. `wav-cutter` › "pick a found sound" fails about 1 run in 36 on a revoked blob URL, with and without this change.
 
 ## 2026-12-25: Percussion engine — a drum kit on one track, engine swap, recent patches
 
