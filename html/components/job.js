@@ -4,6 +4,7 @@
 import { jobStore, canvasStore, patchStore, createPatch, patchIdFromVoiceData } from './patch-model.js';
 import { addContainer, refreshCanvas, activateContainer } from './canvas.js';
 import { decodeWavSamples, drawMiniWaveform } from './patch.js';
+import { renderEchoOffer } from './echo-offer.js';
 
 const PROBE_FIELDS = ['attack_ms', 'decay_ms', 'sustain_level', 'release_ms', 'gate_ms', 'brightness', 'harmonicity'];
 const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
@@ -536,6 +537,11 @@ export class Job {
 
         panel.appendChild(form);
         targetEl.appendChild(panel);
+
+        const offer = this.isCompleted && this.resultData && renderEchoOffer({
+            echo: this.resultData.echo, containerId: this.containerId, session: opts.session, appendLog,
+        });
+        if (offer) bodyEl.appendChild(offer);
     }
 }
 

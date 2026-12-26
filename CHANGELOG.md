@@ -2,6 +2,16 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-26: The delay on an imported sound comes along
+
+The matcher now takes a clear delay off a recording before it matches, so the patches are dry. The finished import says what was found, "Delay found: 300 ms, feedback 36%, mix 28%", with an **Apply** button (`echo-offer.js`).
+
+- **Apply** sets the project's delay time and feedback, and switches the delay on, with its mix, for the tracks playing a patch from that import (by patch id or `voiceKey`). With no such track it says so.
+- **One delay for all tracks:** if that changes the delay under another track, it asks first and names the track.
+- The settings are `echo` (`time_ms`, `feedback`, `mix`) in the finished job; fmguessr 6ff5a9e. Rooms, tape wobble and multi-tap delays are not looked for.
+
+Tests: 1758 unit, full e2e 212, all green.
+
 ## 2026-12-26: Export Piece to .WAV
 
 File → **Export Piece to .WAV…** saves the whole piece as Piece mode plays it, without playing it: about two minutes of music in under half a second.

@@ -598,6 +598,7 @@ const jobOpts = {
     jobManager,
     toggleFork,
     noteToFreq,
+    session: projectSession,
 };
 
 // Initialize jobManager with opts

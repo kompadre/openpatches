@@ -1195,6 +1195,38 @@ h1 {
     outline: none;
 }
 
+.echo-offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.6rem;
+    width: 100%;
+    padding: 0.4rem 0.5rem;
+    font-size: 0.75rem;
+    color: #ccc;
+    background: rgba(76,175,80,0.12);
+    border-radius: 4px;
+}
+
+.echo-offer-text {
+    flex: 1 1 12rem;
+}
+
+.echo-offer-apply {
+    padding: 0.3rem 0.8rem;
+    font-size: 0.75rem;
+    background-color: #4caf50;
+}
+
+.echo-offer-apply:hover {
+    background-color: #3d8b40;
+}
+
+.echo-offer-note:not(:empty) {
+    flex-basis: 100%;
+    color: #888;
+}
+
 .probe-details-finalized summary:hover {
     color: #ccc;
     background: rgba(255,255,255,0.05);
