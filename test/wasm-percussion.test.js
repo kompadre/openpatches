@@ -94,7 +94,8 @@ describe('a channel with a kit', () => {
         render(50);
         loadKit(0);
         off(0, 60);
-        render(100);
+        // It plays its own release, and the engine ends any note after 6 s.
+        for (let s = 0; s < 6; s += 2) render(2000);
         assert.equal(peak(render(50)), 0);
     });
 

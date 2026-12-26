@@ -496,12 +496,94 @@ export function allNotesOff() {
     }
 }
 
+// --- Sounds outside the engine ---
+//
+// WAV files play through <audio> elements and the tuning fork is an
+// oscillator, so no engine reset reaches them. Whoever starts such a sound
+// registers it here, or neither the emergency stop nor a hidden page ends it.
+const outsideSounds = new Set();
+
+/** Register a playing sound by its stop function. Returns the unregister function. */
+export function trackSound(stop) {
+    outsideSounds.add(stop);
+    return () => outsideSounds.delete(stop);
+}
+
+/** Play an <audio> element so that it can be stopped from here. A stopped one reports 'ended', like one that finished. */
+export function playFile(audio) {
+    const stop = () => {
+        audio.pause();
+        audio.dispatchEvent(new Event('ended'));
+    };
+    const untrack = trackSound(stop);
+    audio.addEventListener('ended', untrack);
+    audio.addEventListener('pause', untrack);
+    audio.addEventListener('error', untrack);
+    return audio.play();
+}
+
+function stopOutsideSounds() {
+    const stops = [...outsideSounds];
+    outsideSounds.clear();
+    for (const stop of stops) {
+        try { stop(); } catch (e) { console.warn('[audio] a sound failed to stop:', e); }
+    }
+}
+
+// --- Hidden page ---
+
+const HIDDEN_STOP_MS = 5000;
+const FADE_OUT_MS = 1000;
+
+/**
+ * Stop everything a few seconds after the page is hidden, a running song
+ * included: nobody should have to find the tab that is making the noise. The
+ * context is suspended until the page is back, not closed — the worklet module
+ * is loaded once per page. `stopPlayers` stops what this module does not know
+ * about, such as the transport.
+ */
+export function stopWhenHidden(stopPlayers) {
+    let timer = null;
+    let suspending = null;
+    let suspended = false;
+    let first = true;
+    const check = () => {
+        const running = ctx && ctx.state === 'running' && !suspending;
+        if (!first && !running && outsideSounds.size === 0) return;
+        first = false;
+        stopPlayers();
+        stopOutsideSounds();
+        allNotesOff();
+        if (!running) return;
+        // Not at once: a suspended worklet reads no messages, and the notes
+        // would be heard ending when the page comes back.
+        suspending = setTimeout(() => {
+            suspending = null;
+            suspended = true;
+            ctx.suspend().then(() => setState(getState())).catch(() => {});
+        }, FADE_OUT_MS);
+    };
+    document.addEventListener('visibilitychange', () => {
+        clearInterval(timer);
+        clearTimeout(suspending);
+        timer = suspending = null;
+        if (document.visibilityState === 'hidden') {
+            first = true;
+            timer = setInterval(check, HIDDEN_STOP_MS);
+        } else if (suspended) {
+            suspended = false;
+            if (ctx) ctx.resume().then(() => setState(getState())).catch(() => {});
+        }
+    });
+}
+
 /**
  * Emergency stop: silence everything and reset the MSFA engine to a fresh
  * SynthUnit. Channel volumes survive (static in WASM); loaded patches do
  * not — the caller must re-send the voice snapshot.
  */
 export function emergencyStop() {
+    stopOutsideSounds();
     releaseAllNotes();
     lastSentSound.fill(null);
     clearFxCache();

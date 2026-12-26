@@ -7,6 +7,7 @@
 // byte for byte what Import sends.
 
 import { openModal, el } from './modal.js';
+import { playFile } from '../synth/audio-manager.js';
 import { cutWav, soundAt, moveEdge, cutName, COMPARED_S } from './wav-slicer.js';
 
 const BLOCK = 256;              // samples per entry of the precomputed peaks
@@ -145,7 +146,7 @@ export function openWavCutter({ fileName, samples, sampleRate, sounds }) {
                 draw();
             };
             mine.addEventListener('ended', over);
-            mine.play().then(tick, over);
+            playFile(mine).then(tick, over);
         }
 
         function tick() {

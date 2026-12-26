@@ -6,7 +6,7 @@ import { createKitEditor } from './kit-panel.js';
 import { createTagEditor } from './tag-editor.js';
 import * as midiManager from '../synth/midi-manager.js';
 import { decodeVoiceData, encodeVoiceData, readOp, writeOp, readGlobal, writeGlobal, freqDisplay, CURVE_NAMES, WAVEFORM_NAMES, renderAlgoSvg, renderEnvGraph } from './dx7-params.js';
-import { acquire, isReady, playNoteRealtime } from '../synth/audio-manager.js';
+import { acquire, isReady, playFile, playNoteRealtime } from '../synth/audio-manager.js';
 
 let editSlot = null;
 let editSlotB = null;
@@ -811,7 +811,7 @@ async function runMorphEdit() {
 
         if (showProgressRef) showProgressRef(100);
         statusEl.textContent = `Done — distance: ${data.source_dist.toFixed(4)} → ${data.morph_dist.toFixed(4)} (${ratioLabel(data.ratio)})`;
-        if (data.wav_url) new Audio(baseUrlRef + data.wav_url).play();
+        if (data.wav_url) playFile(new Audio(baseUrlRef + data.wav_url));
         if (hideProgressRef) setTimeout(hideProgressRef, 500);
 
         const morphPatch = createPatch({
@@ -877,7 +877,7 @@ async function previewParamsEdit() {
         const d = await resp.json();
         if (d.wav_url) {
             const audio = new Audio(baseUrlRef + d.wav_url);
-            audio.play();
+            playFile(audio);
             audio.addEventListener('ended', () => { previewPlaying = false; if (playBtn) playBtn.classList.remove('playing'); });
         } else {
             statusEl.textContent = 'Error: no WAV returned';
@@ -924,7 +924,7 @@ async function saveParamsEdit() {
                 });
                 if (resp.ok) {
                     const playData = await resp.json();
-                    if (playData.wav_url) new Audio(baseUrlRef + playData.wav_url).play();
+                    if (playData.wav_url) playFile(new Audio(baseUrlRef + playData.wav_url));
                 }
             } catch (_) {}
         }
@@ -1015,7 +1015,7 @@ async function runRandomMutate() {
         const playData = await resp.json();
         if (playData.wav_url) {
             currentMutation.wav_url = playData.wav_url;
-            new Audio(baseUrlRef + playData.wav_url).play();
+            playFile(new Audio(baseUrlRef + playData.wav_url));
         }
 
         const goBtn = document.getElementById('edit-go');
@@ -1057,7 +1057,7 @@ async function saveMutation() {
             source: 'random',
         });
 
-        if (currentMutation.wav_url) new Audio(baseUrlRef + currentMutation.wav_url).play();
+        if (currentMutation.wav_url) playFile(new Audio(baseUrlRef + currentMutation.wav_url));
 
         patchStore.put(newPatch);
         if (onPatchCreated) onPatchCreated(newPatch);

@@ -4,7 +4,7 @@
 import { parseSyxFile, voiceRawToBase64 } from './components/syx-parser.js';
 import { patternToMidi } from './components/midi-builder.js';
 import { batchRenderWaveforms } from './synth/dx7-synth.js';
-import { acquire, loadGuestSound, setGuestVolume, shutdownAll, extendIdle, playNoteRealtime, playNoteOnChannel, releaseAllNotes, sendVoiceSnapshot, setChannelVolume, base64ToUint8Array, renderOffline, isReady, getState, setOnStatusChange, setPianorollStop, emergencyStop, sendFxSnapshot, setFxParam, setGlobalFxParam, setKitLive } from './synth/audio-manager.js';
+import { acquire, loadGuestSound, setGuestVolume, shutdownAll, extendIdle, playNoteRealtime, playNoteOnChannel, releaseAllNotes, sendVoiceSnapshot, setChannelVolume, base64ToUint8Array, renderOffline, isReady, getState, setOnStatusChange, setPianorollStop, emergencyStop, stopWhenHidden, playFile, trackSound, sendFxSnapshot, setFxParam, setGlobalFxParam, setKitLive } from './synth/audio-manager.js';
 import { FX_FIELDS, FX_GLOBAL_FIELDS, FX_ENABLE_FIELDS, FX_RANGES, FX_GLOBAL_RANGES, FxParam, FxGlobalParam } from './synth/fx-params.js';
 import { patchStore, canvasStore, jobStore, createPatch, bindProjectSession, loadPatchNames, savePatchNames } from './components/patch-model.js';
 import { initCanvas, addContainer, addPatchToContainer, refreshCanvas } from './components/canvas.js';
@@ -299,15 +299,25 @@ function flushProjectAfterTake() {
 
 // --- Emergency stop ---
 
-// Silences everything and resets the engine to a fresh SynthUnit. Channel
-// volumes survive the reset (static in WASM); loaded patches don't, so the
-// VoiceBank snapshot is re-sent once the fresh engine is up.
-function doEmergencyStop() {
-    emergencyStop();
-    midiManager.panic();
+function stopTransport() {
     if (pianoDockWrapper && pianoDockWrapper._pianoroll && pianoDockWrapper._pianoroll.stopPlayback) {
         pianoDockWrapper._pianoroll.stopPlayback();
     }
+}
+
+stopWhenHidden(() => {
+    stopTransport();
+    midiManager.panic();
+});
+
+// Silences everything, whatever plays it: the transport, the engine, WAV files,
+// the tuning fork and the MIDI output. The engine is reset to a fresh SynthUnit.
+// Channel volumes survive that (static in WASM); loaded patches don't, so the
+// VoiceBank snapshot is re-sent once the fresh engine is up.
+function doEmergencyStop() {
+    stopTransport();   // first, or it starts new notes
+    emergencyStop();
+    midiManager.panic();
     setTimeout(() => {
         if (pianoDockWrapper && pianoDockWrapper._voiceBank) {
             const entries = pianoDockWrapper._voiceBank._getEntries();
@@ -414,7 +424,7 @@ async function playNote(midi, voiceData, durationMs, channel, noteOpts = {}) {
             const data = await resp.json();
             if (data.wav_url) {
                 const audio = new Audio(baseUrl + data.wav_url);
-                audio.play();
+                playFile(audio);
                 return () => { audio.pause(); };
             }
         } catch (err) {
@@ -470,7 +480,7 @@ async function playPatch(patch, midi) {
             if (!resp.ok) throw new Error('Server returned ' + resp.status);
             const data = await resp.json();
             if (data.wav_url) {
-                new Audio(baseUrl + data.wav_url).play();
+                playFile(new Audio(baseUrl + data.wav_url));
                 return baseUrl + data.wav_url;
             }
         } catch (err) {
@@ -570,6 +580,8 @@ async function toggleFork(btn, noteSel, octSel) {
         forkOsc.start();
         toggleFork._osc = forkOsc;
         btn.classList.add('active');
+        const untrack = trackSound(() => { if (forkOsc) toggleFork(btn, noteSel, octSel); });
+        forkOsc.addEventListener('ended', untrack);
     } catch {}
 }
 
@@ -800,7 +812,7 @@ function getCanvasOpts() {
                         const revoke = () => URL.revokeObjectURL(url);
                         audio.addEventListener('ended', revoke, { once: true });
                         audio.addEventListener('error', revoke, { once: true });
-                        audio.play().catch(revoke);
+                        playFile(audio).catch(revoke);
                     }
                 });
             }
@@ -1460,11 +1472,13 @@ function openMidiDevices() {
         prepareTestNote: acquire,
         playTestNote: playLatencyTestNote,
         testVoiceData: latencyTestVoice,
+        onPanic: doEmergencyStop,
     });
 }
 document.getElementById('menu-midi-devices').addEventListener('click', openMidiDevices);
 document.getElementById('menu-midi-panic').addEventListener('click', () => {
-    appendLog(midiManager.panic() ? 'MIDI panic sent' : 'MIDI panic: no output device selected');
+    appendLog(midiManager.getOutputPort() ? 'MIDI panic sent' : 'MIDI panic: no output device selected');
+    doEmergencyStop();
 });
 
 // Help modals

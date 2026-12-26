@@ -2,6 +2,18 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-26: Real releases and tremolo; stopping stops everything
+
+Every note was cut 1.5 ms after its key went up, a safeguard against stuck sounds, and patches with tremolo played without it. Matches from fmguessr therefore sounded different here. `msfa-engine` 9ed896a.
+
+- **Releases** play as the patch describes. The safeguard is now a limit in the wasm target: 5 s after the key goes up a note is faded out, after 6 s it is silent. When all 32 voices are busy, the note released longest ago gives way first.
+- **Tremolo** (LFO amplitude modulation) works. Saved projects sound a little different: notes ring on, and patches with tremolo have it.
+- **Patch transpose** is still ignored, on purpose: saved projects contain transposed patches and would shift by octaves.
+- **Emergency Stop, Mute and both Panic buttons** end every sound: the transport, the engine, WAV files, the tuning fork and the MIDI output. Before, WAV files and the fork played on, and the Panic buttons only reached the MIDI device. Whoever starts a sound outside the engine registers it (`playFile()`, `trackSound()` in `audio-manager.js`).
+- **A hidden page** stops everything after 5 s, a running song or recording included, and suspends the audio until the page is back (`stopWhenHidden()`).
+
+Tests: 1742 unit; engine 14; full e2e 207, all green. `wav-cutter` › "pick a found sound" fails about 1 run in 36 on a revoked blob URL, with and without this change.
+
 ## 2026-12-25: Percussion engine — a drum kit on one track, engine swap, recent patches
 
 A track can play a synthesised drum kit instead of a DX7 patch. Three phases agreed up front, then two requests from the user's review. Commits 2dce0df, b763098, 292b856, 2f3f2cf, 51017ba; `msfa-engine` a63b37d, b0171e3, 9cc8c84.

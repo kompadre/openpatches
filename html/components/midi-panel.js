@@ -418,10 +418,11 @@ export function openMidiSettings(opts = {}) {
         });
 
         const panicBtn = el('button', 'midi-panic-btn', '⚠ Panic (All Notes Off)');
-        panicBtn.title = 'Send All Sound Off + All Notes Off on all 16 channels';
+        panicBtn.title = 'Stop everything here, and send All Sound Off + All Notes Off on all 16 channels';
         panicBtn.addEventListener('click', () => {
             if (midi.panic()) appendLog('MIDI panic sent to ' + portName(midi.getOutputPort()));
             else appendLog('MIDI panic: no output device selected');
+            if (opts.onPanic) opts.onPanic();   // and everything the app itself plays
         });
         outputArea.appendChild(panicBtn);
 
