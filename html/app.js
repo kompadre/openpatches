@@ -34,6 +34,7 @@ import { planStorage, formatBytes } from './components/storage-gc.js';
 import { importCandidates, planImport } from './components/project-merge.js';
 import { createCollab } from './components/collab.js';
 import { attachCollabChip, openCollabDialog } from './components/collab-panel.js';
+import { createUndo } from './components/undo.js';
 
 const fileInput = document.getElementById('wav-input');
 
@@ -1471,6 +1472,62 @@ document.getElementById('menu-clear-delete-all').addEventListener('click', async
     appendLog('Everything deleted');
 });
 document.getElementById('menu-emergency-stop').addEventListener('click', doEmergencyStop);
+
+// --- Undo ---
+
+const undoKey = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl+';
+const undoButtons = { undo: document.getElementById('menu-undo'), redo: document.getElementById('menu-redo') };
+const undoer = createUndo({
+    session: projectSession,
+    // Notes typed into the Tracker are announced when typing stops.
+    settle: () => { if (pianoDockWrapper && pianoDockWrapper._tracker) pianoDockWrapper._tracker.commit(); },
+    onChange: () => queueMicrotask(renderUndoMenu),
+});
+
+function renderUndoMenu() {
+    for (const [what, word, next, key] of [['undo', 'Undo', undoer.next(), 'Z'], ['redo', 'Redo', undoer.nextRedo(), 'Shift+Z']]) {
+        const btn = undoButtons[what];
+        btn.disabled = !next;
+        btn.textContent = next ? `${word} ${next}` : word;
+        const hint = document.createElement('kbd');
+        hint.textContent = undoKey + key;
+        btn.prepend(hint);
+    }
+}
+
+function doUndo(what) {
+    if (projectSession.isRecordingEdit()) { appendLog(`[${what}] Stop recording first`); return; }
+    const out = undoer[what]();
+    if (!out) return;
+    // A change in another section is not on screen: go there.
+    const id = out.section;
+    if (id && id !== projectSession.getSectionId()) projectSession.setSection(id, 'undo');
+    renderProjectName();
+    const rest = out.applied ? ', except what someone else has changed since' : ': someone else has changed it since';
+    appendLog(`${out.applied ? what === 'undo' ? 'Undid' : 'Redid' : 'Cannot ' + what} ${out.label}${out.complete ? '' : rest}`);
+}
+undoButtons.undo.addEventListener('click', () => doUndo('undo'));
+undoButtons.redo.addEventListener('click', () => doUndo('redo'));
+
+// Text fields keep their own undo; a slider or a list that still has the
+// focus does not count as one. Not while a button is held: the drag it
+// belongs to has not been announced yet.
+let pointerHeld = false;
+for (const type of ['pointerdown', 'pointerup', 'pointercancel']) {
+    window.addEventListener(type, () => { pointerHeld = type === 'pointerdown'; }, true);
+}
+document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const key = e.key.toLowerCase();
+    const what = key === 'z' ? (e.shiftKey ? 'redo' : 'undo') : key === 'y' && !e.shiftKey ? 'redo' : null;
+    if (!what) return;
+    const el = e.target;
+    if (el && (el.isContentEditable || el.tagName === 'TEXTAREA'
+        || el.tagName === 'INPUT' && !['range', 'checkbox', 'button', 'color'].includes(el.type))) return;
+    if ([...document.querySelectorAll('.modal-overlay')].some(m => m.offsetParent !== null || getComputedStyle(m).display !== 'none')) return;
+    e.preventDefault();
+    if (!pointerHeld) doUndo(what);
+});
 
 // MIDI menu
 // The latency-calibration tone: INIT VOICE on the preview channel, so it is

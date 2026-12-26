@@ -1410,6 +1410,7 @@ export function createTracker(opts) {
         // (touchPattern below) closes it. Nothing of it travels in between.
         if (!dirty.has(pattern.id) && session.beginEdit) session.beginEdit({ patternId: pattern.id }, 'tracker');
         dirty.set(pattern.id, pattern);
+        if (session.markEdit) session.markEdit({ patternId: pattern.id }, 'tracker');
         // Audible on the next pass without waiting for the commit.
         if (transport && transport.refresh) transport.refresh();
         clearTimeout(commitTimer);
@@ -2499,6 +2500,8 @@ export function createTracker(opts) {
             if (shown) render();
         },
         getViewport: viewport,
+        /** Announce what was typed now, without waiting for the pause. */
+        commit,
         dropPattern,
         enterKey,
         /**

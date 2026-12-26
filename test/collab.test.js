@@ -614,6 +614,34 @@ describe('collab: guest edits', () => {
         assert.equal(s.host.session.getSectionId(), h[0].id, 'the host stays on its own section');
     });
 
+    test('undo takes back one’s own edit for everyone, and only that', async () => {
+        const { createUndo } = await import('../html/components/undo.js');
+        const s = setup();
+        await joined(s);
+        const undoGuest = createUndo({ session: s.guest.session });
+        const undoHost = createUndo({ session: s.host.session });
+        const write = async (who, midi, start) => {
+            who.session.getPattern(s.pattern.id).notes.push({ midi, start, dur: 2, lane: 0 });
+            who.session.touchPattern(s.pattern.id, 'roll');
+            await null;
+            settle(s);
+        };
+        await write(s.guest, 62, 4);
+        await write(s.host, 64, 8);
+        const both = (want) => {
+            for (const x of [s.host, s.guest]) assert.deepEqual(notesOf(x.session, s.pattern.id).map(n => n[0]).sort(), want);
+        };
+        both([60, 62, 64]);
+        undoGuest.undo(); settle(s);
+        both([60, 64]);
+        assert.equal(undoGuest.next(), null);
+        undoHost.undo(); settle(s);
+        both([60]);
+        undoGuest.redo(); settle(s);
+        both([60, 62]);
+        assert.equal(s.host.collab.status().conflicts.length + s.guest.collab.status().conflicts.length, 0);
+    });
+
     test('switching section is the guest’s own business', async () => {
         const s = setup();
         const sec = s.host.session.addSection({ name: 'B' }, 'test');

@@ -34,6 +34,30 @@ before anything is uploaded. One sound per import; several at once may come late
 - **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
   new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
 
+### Undo and redo — asked for 2026-12-26, DONE
+
+`html/components/undo.js` watches the session like a collab session does: it
+keeps the project's atoms (`collab-ops.js`) as of the last announced change,
+and what differs after the next one is a step. Undo applies it backwards,
+announced with source `undo`, so no editor knows about it. Ctrl/Cmd+Z,
+Shift+Z or Y, and History › Undo / Redo with what they would act on.
+
+- **Steps:** patterns, tracks and effects, sections, the piece, tempo, name.
+  Not the bench (patches, containers, jobs) nor mute, solo, loop, folding.
+  Everything one action announces in a tick is one step; the same atoms from
+  the same source within 1 s too (sliders); a take is one step.
+- **Packets** (user): similar steps in a row are undone one by one while they
+  are the latest; a step of another sort packs them into one. The Tracker
+  announces after a typing pause, so it marks each keystroke
+  (`session.markEdit`) and undo cuts the change there.
+- **An editor holding unannounced changes** must be able to announce them at
+  once: `tracker.commit()`, called through `settle`.
+- **Shared projects:** own edits only. A group whose atoms someone changed
+  since is left alone, and nothing is undone that would break an invariant.
+- In memory, 200 steps, dropped when another project opens.
+- `scopePrefix` moved from collab.js to collab-ops.js. Tests: `undo` (unit,
+  e2e), `collab` › "undo takes back…".
+
 ### The page talks to its own address only — asked for 2026-12-25, DONE
 
 On any address containing "localhost" the page asked `localhost:8080`, which

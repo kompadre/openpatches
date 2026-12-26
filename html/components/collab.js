@@ -43,7 +43,7 @@ import {
     hintFor, joinHints, readParts, diffParts, recordChanges, applyParts,
     message, readMessage, makeCode,
 } from './collab-model.js';
-import { readAtoms, readAtom, diffAtoms, groupOps, applyOps } from './collab-ops.js';
+import { readAtoms, readAtom, diffAtoms, groupOps, applyOps, scopePrefix } from './collab-ops.js';
 import { createReferee, stampEdit } from './collab-referee.js';
 import { createProject, normalizeProject } from './project-model.js';
 import { profileStore } from './profile-store.js';
@@ -71,16 +71,6 @@ export function broadcastChannel(room, onMessage) {
 }
 
 const clone = (body) => createProject(JSON.parse(JSON.stringify(body)));
-
-/** The atom prefix an open edit's scope covers, or null for "nothing in particular". */
-function scopePrefix(scope) {
-    if (!scope) return null;
-    if (scope.recording) return '';            // a take: everything, until it ends
-    if (scope.patternId) return 'pattern/' + scope.patternId + '/';
-    if (scope.trackId) return 'track/' + scope.trackId + '/';
-    if (scope.sectionId) return 'section/' + scope.sectionId + '/';
-    return null;
-}
 
 /** The relay's address for a room, on the server this page came from. */
 export function relayUrl(room, peer, loc = globalThis.location) {

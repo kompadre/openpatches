@@ -251,6 +251,16 @@ export function readAtom(body, atom) {
     }
 }
 
+/** The atom prefix an open edit's scope covers, or null for "nothing in particular". */
+export function scopePrefix(scope) {
+    if (!scope) return null;
+    if (scope.recording) return '';            // a take: everything, until it ends
+    if (scope.patternId) return 'pattern/' + scope.patternId + '/';
+    if (scope.trackId) return 'track/' + scope.trackId + '/';
+    if (scope.sectionId) return 'section/' + scope.sectionId + '/';
+    return null;
+}
+
 // --- Diffing ---
 
 /**

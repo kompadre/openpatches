@@ -59,6 +59,7 @@ export function createProjectSession(store) {
     const isGuest = () => !!(store.isEphemeral && store.isEphemeral());
     const subscribers = new Set();
     const beginSubscribers = new Set();
+    const markSubscribers = new Set();
     // Edits begun and not yet announced, by source + scope (see beginEdit).
     const open = new Map();
     const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
@@ -154,6 +155,17 @@ export function createProjectSession(store) {
                 try { fn(ev); } catch (e) { console.warn('[project-session] subscriber failed:', e); }
             }
             return true;
+        },
+
+        /**
+         * One action inside an edit still open is done: a note typed, with
+         * more to come before the edit is announced. Only undo listens
+         * (`subscribe(fn, { mark: true })`), to take them back one by one.
+         */
+        markEdit(scope, source) {
+            for (const fn of [...markSubscribers]) {
+                try { fn({ kind: 'mark', source, scope }); } catch (e) { console.warn('[project-session] subscriber failed:', e); }
+            }
         },
 
         /** The edits begun and not yet announced: `[{ source, scope, since }]`. */
@@ -576,10 +588,11 @@ export function createProjectSession(store) {
         /** Resolves when no write is in flight — what Play waits on. */
         whenIdle() { return store.whenIdle(); },
 
-        subscribe(fn, { begin = false } = {}) {
+        subscribe(fn, { begin = false, mark = false } = {}) {
             subscribers.add(fn);
             if (begin) beginSubscribers.add(fn);
-            return () => { subscribers.delete(fn); beginSubscribers.delete(fn); };
+            if (mark) markSubscribers.add(fn);
+            return () => { subscribers.delete(fn); beginSubscribers.delete(fn); markSubscribers.delete(fn); };
         },
     };
 

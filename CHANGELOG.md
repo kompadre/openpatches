@@ -2,6 +2,18 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-26: Undo and redo
+
+Ctrl/Cmd+Z takes back the last change to the project, Shift+Z or Ctrl+Y brings it back; both are in the History menu, which names what comes next. `undo.js` watches the session like a shared session does, so no editor knows about it.
+
+- **Covered:** patterns and their notes, tracks with their sounds and effects, sections, the piece, tempo, names. Not the bench, and not mute, solo, loop or folding.
+- **Steps:** one action, one slider move or one recorded take. Similar steps in a row go back one by one while they are the latest thing done; a step of another sort packs them into one ("notes in Bassline (4 changes)").
+- **Tracker:** it announces typing only after a pause, so it marks each keystroke (`session.markEdit`) and undo cuts the change there.
+- **Shared sessions:** only one's own edits, and nothing someone else has changed since.
+- In memory, 200 steps, dropped when another project opens.
+
+Tests: 1776 unit; e2e `undo`, `collab` and `tracker` (39), all green. The full e2e run is put off until the shared projects are in.
+
 ## 2026-12-26: The delay on an imported sound comes along
 
 The matcher now takes a clear delay off a recording before it matches, so the patches are dry. The finished import says what was found, "Delay found: 300 ms, feedback 36%, mix 28%", with an **Apply** button (`echo-offer.js`).
