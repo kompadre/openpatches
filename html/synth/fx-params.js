@@ -128,6 +128,26 @@ export const FX_ENABLE_FIELDS = {
     crush: 'FX_EN_BITCRUSH',
 };
 
+/**
+ * The whole rack as the engine takes it: every channel's parameters and
+ * mask — a slot without a track is switched off, not skipped, or a deleted
+ * track's delay would ring on — and the shared reverb, delay and ducker.
+ *
+ * @returns {{channels: {channel, mask, params: [number, number][]}[], global: [number, number][]}}
+ */
+export function fxSnapshot(tracks, globalFx) {
+    const pairs = (fx, fields, ids) => Object.entries(fields)
+        .map(([field, name]) => [ids[name], fx ? fx[field] : undefined])
+        .filter(([, value]) => typeof value === 'number' && Number.isFinite(value));
+    const channels = [];
+    for (let channel = 0; channel < FX_CHANNELS; channel++) {
+        const track = (tracks || []).filter(t => t && t.slot === channel).pop();
+        const fx = (track && track.fx) || null;
+        channels.push({ channel, mask: fxEnableMask(fx), params: pairs(fx, FX_FIELDS, FxParam) });
+    }
+    return { channels, global: pairs(globalFx, FX_GLOBAL_FIELDS, FxGlobalParam) };
+}
+
 /** The enable bitmask for a `track.fx` record. */
 export function fxEnableMask(fx) {
     let mask = 0;

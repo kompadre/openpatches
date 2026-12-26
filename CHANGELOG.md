@@ -2,6 +2,18 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-26: Export Piece to .WAV
+
+File → **Export Piece to .WAV…** saves the whole piece as Piece mode plays it, without playing it: about two minutes of music in under half a second.
+
+- **The file:** 44.1 kHz, 16-bit, mono. The piece once through, then up to 10 s of releases and echoes. Not in it: external MIDI gear and other people's tracks in a shared session.
+- **How:** `piece-render.js` walks the sequence, Player and tempo that playback uses without a clock, and a worker (`piece-worker.js`) renders the notes with its own engine. The page and playback carry on meanwhile.
+- **The dialog** (`piece-export.js`) shows progress and can cancel. It stays open only to say that the mix distorts, naming the loudest tracks, or that a jump in the Tracker keeps the piece from ending (it stops at 20 minutes).
+- **Effects:** `fxSnapshot()` in `fx-params.js` is now the one description of the rack, for playback and the export.
+- **Known:** notes start on the engine's 64-sample grid, at most 0.7 ms off. DX7 envelopes ignore the sample rate, so at the browser's usual 48 kHz patches fade about 9 % faster live than in the file.
+
+Tests: 1753 unit, full e2e 210, all green.
+
 ## 2026-12-26: Real releases and tremolo; stopping stops everything
 
 Every note was cut 1.5 ms after its key went up, a safeguard against stuck sounds, and patches with tremolo played without it. Matches from fmguessr therefore sounded different here. `msfa-engine` 9ed896a.

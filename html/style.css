@@ -325,6 +325,17 @@ body {
     margin: 0.5rem 0;
 }
 
+/* File → Export Piece to .WAV (piece-export.js) */
+.piece-export progress {
+    display: block;
+    width: 100%;
+    accent-color: #e94560;
+}
+
+.piece-export-line {
+    margin: 10px 0 14px;
+}
+
 /* Picking one sound out of a longer .wav (wav-cutter.js) */
 .wav-cutter {
     max-width: 860px;

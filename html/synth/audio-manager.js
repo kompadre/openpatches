@@ -6,9 +6,7 @@
 
 export { renderOffline } from './dx7-synth.js';
 
-import {
-    FxParam, FxGlobalParam, FX_FIELDS, FX_GLOBAL_FIELDS, fxEnableMask,
-} from './fx-params.js';
+import { fxSnapshot } from './fx-params.js';
 import { ENGINE_PERCUSSION, kitBytes } from './perc-params.js';
 
 const VOICE_BANK_SLOTS = 8;   // Voice bank uses channels 0-7
@@ -235,7 +233,7 @@ function normalizeVoiceData(voiceData) {
  * What to load for a track or a Mixer entry: `{ type, bytes }`, `type` being
  * the worklet message that carries the bytes. Null when it has no sound.
  */
-function soundOf(track) {
+export function soundOf(track) {
     if (!track) return null;
     if (track.engine === ENGINE_PERCUSSION) return { type: 'kit', bytes: kitBytes(track.kit) };
     const bytes = track.voiceData ? normalizeVoiceData(track.voiceData) : null;
@@ -375,43 +373,20 @@ export function setGlobalFxParam(param, value) {
 export function sendFxSnapshot(tracks, globalFx) {
     if (!isReady() || !dx7Node) return;
 
-    const fxBySlot = new Array(VOICE_BANK_SLOTS).fill(null);
-    for (const t of tracks || []) {
-        if (t && t.slot >= 0 && t.slot < VOICE_BANK_SLOTS) fxBySlot[t.slot] = t.fx || null;
-    }
-
+    const all = fxSnapshot(tracks, globalFx);
     const channels = [];
-    for (let ch = 0; ch < VOICE_BANK_SLOTS; ch++) {
-        const fx = fxBySlot[ch];
-        const mask = fxEnableMask(fx);
-        const params = [];
-        if (fx) {
-            for (const [field, name] of Object.entries(FX_FIELDS)) {
-                const param = FxParam[name];
-                const value = fx[field];
-                if (typeof value !== 'number' || !Number.isFinite(value)) continue;
-                const sent = lastSentFxParams[ch];
-                if (sent && sent[param] === value) continue;
-                params.push([param, value]);
-            }
-        }
+    for (const { channel: ch, mask, params: every } of all.channels) {
+        const sent = lastSentFxParams[ch] || {};
+        const params = every.filter(([param, value]) => sent[param] !== value);
         if (params.length === 0 && lastSentFxMask[ch] === mask) continue;
 
         channels.push({ channel: ch, mask, params });
-        if (!lastSentFxParams[ch]) lastSentFxParams[ch] = {};
-        for (const [param, value] of params) lastSentFxParams[ch][param] = value;
+        lastSentFxParams[ch] = { ...sent, ...Object.fromEntries(params) };
         lastSentFxMask[ch] = mask;
     }
 
-    const global = [];
-    for (const [field, name] of Object.entries(FX_GLOBAL_FIELDS)) {
-        const param = FxGlobalParam[name];
-        const value = globalFx ? globalFx[field] : undefined;
-        if (typeof value !== 'number' || !Number.isFinite(value)) continue;
-        if (lastSentGlobalFx.get(param) === value) continue;
-        global.push([param, value]);
-        lastSentGlobalFx.set(param, value);
-    }
+    const global = all.global.filter(([param, value]) => lastSentGlobalFx.get(param) !== value);
+    for (const [param, value] of global) lastSentGlobalFx.set(param, value);
 
     if (channels.length > 0 || global.length > 0) {
         dx7Node.port.postMessage({ type: 'fx-snapshot', channels, global });

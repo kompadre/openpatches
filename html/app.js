@@ -4,7 +4,7 @@
 import { parseSyxFile, voiceRawToBase64 } from './components/syx-parser.js';
 import { patternToMidi } from './components/midi-builder.js';
 import { batchRenderWaveforms } from './synth/dx7-synth.js';
-import { acquire, loadGuestSound, setGuestVolume, shutdownAll, extendIdle, playNoteRealtime, playNoteOnChannel, releaseAllNotes, sendVoiceSnapshot, setChannelVolume, base64ToUint8Array, renderOffline, isReady, getState, setOnStatusChange, setPianorollStop, emergencyStop, stopWhenHidden, playFile, trackSound, sendFxSnapshot, setFxParam, setGlobalFxParam, setKitLive } from './synth/audio-manager.js';
+import { acquire, loadGuestSound, setGuestVolume, shutdownAll, extendIdle, playNoteRealtime, playNoteOnChannel, releaseAllNotes, sendVoiceSnapshot, setChannelVolume, base64ToUint8Array, renderOffline, isReady, getState, setOnStatusChange, setPianorollStop, emergencyStop, stopWhenHidden, playFile, trackSound, soundOf, sendFxSnapshot, setFxParam, setGlobalFxParam, setKitLive } from './synth/audio-manager.js';
 import { FX_FIELDS, FX_GLOBAL_FIELDS, FX_ENABLE_FIELDS, FX_RANGES, FX_GLOBAL_RANGES, FxParam, FxGlobalParam } from './synth/fx-params.js';
 import { patchStore, canvasStore, jobStore, createPatch, bindProjectSession, loadPatchNames, savePatchNames } from './components/patch-model.js';
 import { initCanvas, addContainer, addPatchToContainer, refreshCanvas } from './components/canvas.js';
@@ -20,6 +20,7 @@ import { createProjectShelf } from './components/project-shelf.js';
 import { createAudition } from './synth/audition.js';
 import { makeInitVoice, buildBulkDump, VOICE_COUNT } from './components/syx-builder.js';
 import { downloadBytes, downloadJson, safeFilename } from './components/download.js';
+import { exportPiece } from './components/piece-export.js';
 import { exportProject, parseProjectFile, ImportError, FILE_EXTENSION, FILE_SUFFIX } from './components/project-io.js';
 import { createProjectStore, takeLostSaveMarker } from './components/project-store.js';
 import { profileStore } from './components/profile-store.js';
@@ -1224,6 +1225,21 @@ document.getElementById('menu-import-project').addEventListener('click', () => {
     // .json too: Android's download manager appends it to the exported file.
     fileInput.accept = '.' + FILE_EXTENSION + ',.json,application/json';
     fileInput.click();
+});
+
+// The whole piece as Play has it in Piece mode, rendered without playing it.
+document.getElementById('menu-export-wav').addEventListener('click', async () => {
+    const project = projectSession.get();
+    if (!project) return;
+    try {
+        const done = await exportPiece(project, soundOf);
+        if (!done) { appendLog('WAV export cancelled'); return; }
+        const s = Math.round(done.seconds);
+        appendLog(`Exported ${project.name} (${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}) to ${done.name}`);
+        for (const remark of done.remarks) appendLog(remark);
+    } catch (e) {
+        showError('WAV export failed: ' + e.message);
+    }
 });
 
 // The pattern the Pattern tab is editing, as a type-0 SMF. The whole-piece
