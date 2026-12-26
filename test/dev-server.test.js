@@ -25,7 +25,7 @@ before(async () => {
             }
             res.writeHead(202, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
-                method: req.method, url: req.url, type: req.headers['content-type'], body: body.toString('hex'),
+                method: req.method, url: req.url, type: req.headers['content-type'], auth: req.headers.authorization, body: body.toString('hex'),
             }));
         });
     });
@@ -58,6 +58,14 @@ test('exported sounds come from the match server, in the part that was asked for
     assert.equal(resp.status, 206);
     assert.equal(resp.headers.get('content-range'), 'bytes 0-3/9');
     assert.equal(await resp.text(), 'RIFF');
+});
+
+test('changing and deleting get through, with the login', async () => {
+    for (const method of ['PUT', 'DELETE']) {
+        const resp = await fetch(base + '/api/shared/abc', { method, headers: { Authorization: 'Bearer t' } });
+        const got = await resp.json();
+        assert.deepEqual([got.method, got.url, got.auth], [method, '/api/shared/abc', 'Bearer t']);
+    }
 });
 
 test('the page itself and unknown addresses are not passed on', async () => {

@@ -12,9 +12,9 @@ COPY index.html .
 COPY html/ html/
 COPY legal/ legal/
 
-RUN chmod +x server && mkdir -p exports
+RUN chmod +x server && mkdir -p exports shared
 
 EXPOSE 8080
 
 ENTRYPOINT ["./server"]
-CMD ["-port", "8080", "-generations", "20", "-population", "64", "-budget-seconds", "60"]
+CMD ["-port", "8080", "-generations", "20", "-population", "64", "-budget-seconds", "60", "-db", "shared/openpatches.db"]

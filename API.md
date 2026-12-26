@@ -278,6 +278,47 @@ Server health check.
 
 ---
 
+## Accounts and shared projects
+
+There only if the server runs with `-db <file>` (SQLite); without it these answer 404. An account is a code of six random words and nothing else. Requests that need one carry `Authorization: Bearer <token>`.
+
+| Request | Account | Does |
+|---------|---------|------|
+| `POST /api/account` | | Makes an account: `{"code": "six words …", "token": "…"}`. The code is never shown again; the server keeps a hash. |
+| `POST /api/login` | | `{"code": "…"}` → `{"token": "…"}`. Case and punctuation don't matter. 400 names a word no code has, 401 = no such account. |
+| `POST /api/logout` | yes | Ends the token. 204. A token unused for a year ends by itself. |
+| `GET /api/shared` | for `mine` | Newest first: `{"items": […], "more": false}` |
+| `GET /api/shared/tags` | | The most used tags: `{"tags": [{"tag": "bell", "count": 3}]}` |
+| `GET /api/shared/<id>` | | The document |
+| `POST /api/shared` | yes | Publishes `{"name", "author", "tags", "doc"}`; 201 with the item |
+| `PUT /api/shared/<id>` | owner | The same body, a new version under the same id |
+| `DELETE /api/shared/<id>` | owner | 204 |
+
+`GET /api/shared` takes `q` (every word has to occur in the name, the author or a tag), `tag` (repeatable, all have to be there), `kind` (`project` or `patch`), `mine=1`, `limit` (24, at most 100) and `offset`.
+
+An item:
+
+```json
+{
+  "id": "k3v9q2m7xw4a",
+  "kind": "project",
+  "name": "Night Drive",
+  "author": "Ann",
+  "tags": ["slow", "synthwave"],
+  "summary": {"bpm": 120, "sections": 2, "tracks": ["Bass", "Kit"]},
+  "size": 42393,
+  "created": 1798314036989,
+  "updated": 1798314036989,
+  "mine": true
+}
+```
+
+A document is what `project-io.js` writes to disk (`"kind": "openpatches.project"`), or `{"kind": "openpatches.patch", "schemaVersion": 1, "patch": {"name", "voice_data"}}` with 128 bytes in base64. The server drops a project's `jobs`, which name the user's recordings, and refuses a project in which nothing sounds.
+
+Limits: 2 MB each, 200 per account, 1 GB together (507 when full); per address 5 new accounts an hour, 10 logins in ten minutes, 60 uploads an hour (429).
+
+---
+
 ## Static File Routes
 
 | Route | Description |
@@ -296,4 +337,4 @@ All errors return JSON with an `error` field:
 {"error": "human-readable error message"}
 ```
 
-HTTP status codes: 400 (bad request), 404 (not found), 405 (method not allowed), 413 (payload too large), 429 (rate limited), 500 (server error).
+HTTP status codes: 400 (bad request), 401 (log in first), 404 (not found), 405 (method not allowed), 413 (payload too large), 429 (rate limited), 500 (server error), 507 (no room left).

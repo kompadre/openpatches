@@ -9,6 +9,7 @@ services:
       - GOMAXPROCS=8
     volumes:
       - exports:/app/exports
+      - shared:/app/shared
 
   caddy:
     image: caddy:2-alpine
@@ -26,5 +27,7 @@ services:
 
 volumes:
   exports:
+  # What users have published, and their accounts: the one volume to back up.
+  shared:
   caddy_data:
   caddy_config:

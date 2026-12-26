@@ -152,9 +152,11 @@ class H(http.server.SimpleHTTPRequestHandler):
             return self.pass_on()
         self.send_error(404)
 
+    do_PUT = do_DELETE = do_POST
+
     def pass_on(self):
         body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
-        headers = {k: self.headers[k] for k in ('Content-Type', 'Range') if self.headers[k]}
+        headers = {k: self.headers[k] for k in ('Content-Type', 'Range', 'Authorization') if self.headers[k]}
         conn = http.client.HTTPConnection(MATCH_SERVER, timeout=60)
         try:
             conn.request(self.command, self.path, body or None, headers)

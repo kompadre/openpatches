@@ -34,6 +34,29 @@ before anything is uploaded. One sound per import; several at once may come late
 - **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
   new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
 
+### Shared projects and patches, and a login — phases agreed 2026-12-26
+
+Find, play and import what others have published; log in on another browser
+and go on where one left off. Scope (user): search by name and tag, preview
+before opening or importing parts, SQLite on the server, no personal
+information. Publishing needs a login, browsing does not. Uploaded recordings
+stay private: only patches and notes are shared.
+
+- **P1 — server, DONE.** `pkg/share` in fmguessr, on with
+  `-db`; endpoints and limits in API.md. The login is a code of six random
+  words; the server keeps a hash of it, so a lost code cannot be recovered.
+  Volume `shared` in docker-compose.yml. `server.py` passes on PUT, DELETE and
+  the login header.
+- **P2 — the "Shared" tab.** Search box, tag filter, cards; play (audition.js),
+  open a copy, import parts (project-merge.js); add a single patch; publish and
+  remove one's own.
+- **P3 — login.** Show the code once, log in with it, log out, delete the
+  account with everything in it. Privacy page: draft for the user to check.
+- **P4 — sync.** While logged in, projects are saved on the server too. Both
+  versions are kept when two devices changed the same project.
+
+Full e2e (put off from Undo) runs once this is in.
+
 ### Undo and redo — asked for 2026-12-26, DONE
 
 `html/components/undo.js` watches the session like a collab session does: it
