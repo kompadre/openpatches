@@ -17,6 +17,12 @@ services:
     restart: unless-stopped
     ports:
       - "8000:80"
+    # The access log has IP addresses in it: kept against abuse, not forever.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ../index.html:/srv/index.html:ro
