@@ -11,6 +11,7 @@ File → **Export Piece to .WAV…** saves the whole piece as Piece mode plays i
 - **The dialog** (`piece-export.js`) shows progress and can cancel. It stays open only to say that the mix distorts, naming the loudest tracks, or that a jump in the Tracker keeps the piece from ending (it stops at 20 minutes).
 - **Effects:** `fxSnapshot()` in `fx-params.js` is now the one description of the rack, for playback and the export.
 - **Known:** notes start on the engine's 64-sample grid, at most 0.7 ms off. DX7 envelopes ignore the sample rate, so at the browser's usual 48 kHz patches fade about 9 % faster live than in the file.
+- **Later that day** (`msfa-engine` e73843a): they no longer do. An envelope takes the same time at every sample rate, so playback matches the file, and notes ring slightly longer live than before.
 
 Tests: 1753 unit, full e2e 210, all green.
 
