@@ -3293,6 +3293,67 @@ button.voicebank-patch:focus-visible {
 }
 
 /* ============================================================
+   Shared — projects and patches by others (shared-tab.js, share-dialog.js)
+   ============================================================ */
+.dock-panel-shared { overflow-y: auto; background: #0d0d1a; }
+.shared-tab { width: 100%; box-sizing: border-box; padding: 0.6rem; color: #ccc; font-size: 0.8rem; }
+.shared-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.shared-search { flex: 1 1 12rem; max-width: 24rem; }
+.shared-search, .shared-kind, .share-field input, .share-field select {
+    background: #0f0f23; color: #eee; border: 1px solid #444; border-radius: 4px;
+    padding: 0.35rem 0.5rem; font-size: 0.8rem; min-width: 0;
+}
+.shared-mine { display: flex; align-items: center; gap: 0.3rem; }
+.shared-mine[hidden], .shared-more[hidden], .share-check[hidden] { display: none; }
+.shared-share, .share-go {
+    background: #1b5e20; color: #fff; border: 1px solid #4caf50; border-radius: 4px;
+    padding: 0.35rem 0.9rem; font-size: 0.8rem; cursor: pointer;
+}
+.shared-share { margin-left: auto; }
+.share-go:disabled { opacity: 0.5; cursor: not-allowed; }
+.shared-tags, .shared-card-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.shared-tags { margin: 0.5rem 0; }
+.shared-tag { cursor: pointer; font-family: inherit; }
+.shared-tag.active { background: #e94560; border-color: #e94560; color: #fff; }
+.shared-tag-count { opacity: 0.6; }
+.shared-status { margin: 1rem 0; color: #999; }
+.shared-status:empty { display: none; }
+.shared-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.6rem; }
+.shared-card { max-height: none; }
+.shared-card .project-card-actions { margin-top: auto; padding-top: 0.2rem; }
+.shared-author { color: #aaa; font-size: 0.7rem; }
+.shared-tracks {
+    color: #aaa; font-size: 0.7rem; overflow: hidden;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.shared-card-mine {
+    display: flex; justify-content: space-between; align-items: center;
+    border-top: 1px solid #2a3558; padding-top: 0.25rem; color: #888; font-size: 0.7rem;
+}
+.shared-remove, .shared-more, .share-copy {
+    background: transparent; color: #aaa; border: 1px solid #444; border-radius: 4px;
+    padding: 0.15rem 0.5rem; font-size: 0.7rem; cursor: pointer;
+}
+.shared-remove:hover, .shared-more:hover, .share-copy:hover { border-color: #e94560; color: #fff; }
+.shared-more { display: block; margin: 0.8rem auto; padding: 0.4rem 1.2rem; font-size: 0.8rem; }
+.share-dialog { max-width: 30rem; }
+.share-field { display: grid; grid-template-columns: 9rem 1fr; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
+.share-check { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0.6rem 0; cursor: pointer; }
+.share-contents { color: #aaa; }
+.share-account { border-top: 1px solid #333; padding-top: 0.6rem; }
+.share-account:empty { display: none; }
+.share-code-words {
+    display: block; user-select: all; background: #0f0f23; border: 1px solid #4caf50; border-radius: 4px;
+    padding: 0.6rem; margin-bottom: 0.4rem; color: #fff; font-family: monospace; font-size: 1rem; line-height: 1.5;
+}
+.share-new-code { margin-bottom: 0.8rem; }
+.share-error { color: #ff8a80; }
+.share-error:empty { display: none; }
+@media (max-width: 600px) {
+    .share-field { grid-template-columns: 1fr; gap: 0.2rem; }
+}
+
+/* ============================================================
    Project shelf — the other projects, above the Patches canvas
    (project-shelf.js). The panel is a flex column: the shelf takes its
    own height, the sky the rest — it no longer gets 100% of the panel.

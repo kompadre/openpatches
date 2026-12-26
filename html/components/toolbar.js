@@ -121,6 +121,11 @@ export function createToolbar(opts) {
     tabDevice.innerHTML = '<span>🎛️</span><span>Device</span>';
     tabDevice.title = 'Device — the external MIDI synth';
 
+    const tabShared = document.createElement('button');
+    tabShared.className = 'dock-tab dock-tab-shared' + (effectiveInitialTab === 'shared' ? ' active' : '');
+    tabShared.innerHTML = '<span>🌐</span><span>Shared</span>';
+    tabShared.title = 'Shared — projects and patches by others';
+
     const tabLog = document.createElement('button');
     tabLog.className = 'dock-tab dock-tab-log' + (effectiveInitialTab === 'log' ? ' active' : '');
     tabLog.innerHTML = '<span>📋</span><span>Log</span>';
@@ -133,6 +138,7 @@ export function createToolbar(opts) {
     });
 
     tabBar.appendChild(tabCanvas);
+    tabBar.appendChild(tabShared);
     tabBar.appendChild(tabPianoroll);
     tabBar.appendChild(tabTracker);
     tabBar.appendChild(tabSection);
@@ -152,6 +158,10 @@ export function createToolbar(opts) {
     // Panels
     const canvasPanel = document.createElement('div');
     canvasPanel.className = 'dock-panel dock-panel-canvas' + (effectiveInitialTab === 'canvas' ? ' active' : '');
+
+    // Filled by app.js (shared-tab.js).
+    const sharedPanel = document.createElement('div');
+    sharedPanel.className = 'dock-panel dock-panel-shared' + (effectiveInitialTab === 'shared' ? ' active' : '');
 
     const pianorollPanel = document.createElement('div');
     pianorollPanel.className = 'dock-panel dock-panel-pianoroll' + (effectiveInitialTab === 'pianoroll' ? ' active' : '');
@@ -185,16 +195,16 @@ export function createToolbar(opts) {
     // them was mostly empty space.
     const isMobileLayout = window.matchMedia('(max-width: 600px)').matches;
 
-    const mainTabs = [tabCanvas, tabPianoroll, tabTracker];
-    const mainPanels = [canvasPanel, pianorollPanel, trackerPanel];
+    const mainTabs = [tabCanvas, tabShared, tabPianoroll, tabTracker];
+    const mainPanels = [canvasPanel, sharedPanel, pianorollPanel, trackerPanel];
     // Mobile: ten icons overflowed a phone's width and pushed Mute onto a
-    // second line. The less used four (Edit, Scope, Device, Log) fold under
+    // second line. The less used five (Shared, Edit, Scope, Device, Log) fold under
     // one "Misc" tab that opens a menu above the bar. They stay the same
     // buttons with the same classes and handlers — only their parent moves —
     // and the Misc tab lights while any of their panels is showing.
     let tabMisc = null;
     let miscMenu = null;
-    const miscTabs = [tabEdit, tabScope, tabDevice, tabLog];
+    const miscTabs = [tabShared, tabEdit, tabScope, tabDevice, tabLog];
     if (isMobileLayout) {
         mainTabs.push(tabSection, tabMixer, tabEdit, tabScope, tabDevice, tabLog);
         mainPanels.push(sectionPanel, mixerPanel, editPanel, scopePanel, devicePanel, logPanel);
@@ -203,7 +213,7 @@ export function createToolbar(opts) {
         tabMisc.className = 'dock-tab dock-tab-misc'
             + (miscTabs.some((t) => t.classList.contains('active')) ? ' active' : '');
         tabMisc.innerHTML = '<span>⋯</span><span>Misc</span>';
-        tabMisc.title = 'Miscellaneous — Edit, Scope, Device, Log';
+        tabMisc.title = 'Miscellaneous — Shared, Edit, Scope, Device, Log';
         tabMisc.setAttribute('aria-haspopup', 'menu');
         tabMisc.setAttribute('aria-expanded', 'false');
 
@@ -249,6 +259,7 @@ export function createToolbar(opts) {
     }
 
     centre.appendChild(canvasPanel);
+    centre.appendChild(sharedPanel);
     centre.appendChild(pianorollPanel);
     centre.appendChild(trackerPanel);
     // Desktop: the on-screen keyboard is a strip of its own under whichever
@@ -302,6 +313,7 @@ export function createToolbar(opts) {
     tabTracker.addEventListener('click', () => activateTab(tabTracker, trackerPanel));
 
     tabCanvas.addEventListener('click', () => activateTab(tabCanvas, canvasPanel));
+    tabShared.addEventListener('click', () => activateTab(tabShared, sharedPanel));
     tabPianoroll.addEventListener('click', () => {
         activateTab(tabPianoroll, pianorollPanel);
         requestAnimationFrame(positionBlackKeys);

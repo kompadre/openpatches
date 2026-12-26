@@ -47,11 +47,27 @@ stay private: only patches and notes are shared.
   words; the server keeps a hash of it, so a lost code cannot be recovered.
   Volume `shared` in docker-compose.yml. `server.py` passes on PUT, DELETE and
   the login header.
-- **P2 — the "Shared" tab.** Search box, tag filter, cards; play (audition.js),
-  open a copy, import parts (project-merge.js); add a single patch; publish and
-  remove one's own.
-- **P3 — login.** Show the code once, log in with it, log out, delete the
-  account with everything in it. Privacy page: draft for the user to check.
+- **P2 — the "Shared" tab, ready for review.** `shared-tab.js`: search, tags,
+  cards; play, open a copy, import parts, add a patch, remove one's own.
+  `share-dialog.js` (File › Share…, and the tab): project or patch, name, tags.
+  - **No moderation** (user): what causes problems is deleted by hand. Instead
+    the user declares, with the first thing they share, to be responsible for
+    it. The server refuses to publish without and keeps the date.
+  - **Playing** renders the whole piece with the WAV export's worker
+    (`synth/shared-preview.js`, at most 5 min), not the shelf's audition: that
+    is one dry section at the open project's tempo.
+  - **`share-model.js` is the filter, both ways.** Nothing a stranger wrote is
+    taken over as it is; jobs never leave, and a container still named after
+    its recording is renamed "Import n".
+  - Sharing a project again replaces its earlier version unless unticked
+    (`openpatches_account` in localStorage: token, and what was shared as what).
+  - The first share needed an account, so making one and logging in with a code
+    are already in the share dialog; P3 is the rest.
+  - e2e `shared` runs against a stand-in; `SHARE_SERVER=1 FMGUESSR=host:port`
+    runs it against a real server started with `-db`.
+- **P3 — login.** Log in and out outside of sharing, delete the account with
+  everything in it; what Delete All Data does with it. Privacy page, and the
+  footer's "All data stored locally in your browser": drafts for the user.
 - **P4 — sync.** While logged in, projects are saved on the server too. Both
   versions are kept when two devices changed the same project.
 

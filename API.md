@@ -285,12 +285,13 @@ There only if the server runs with `-db <file>` (SQLite); without it these answe
 | Request | Account | Does |
 |---------|---------|------|
 | `POST /api/account` | | Makes an account: `{"code": "six words …", "token": "…"}`. The code is never shown again; the server keeps a hash. |
+| `GET /api/account` | yes | `{"declared": true}` once the account has declared to be responsible for what it shares |
 | `POST /api/login` | | `{"code": "…"}` → `{"token": "…"}`. Case and punctuation don't matter. 400 names a word no code has, 401 = no such account. |
 | `POST /api/logout` | yes | Ends the token. 204. A token unused for a year ends by itself. |
 | `GET /api/shared` | for `mine` | Newest first: `{"items": […], "more": false}` |
 | `GET /api/shared/tags` | | The most used tags: `{"tags": [{"tag": "bell", "count": 3}]}` |
 | `GET /api/shared/<id>` | | The document |
-| `POST /api/shared` | yes | Publishes `{"name", "author", "tags", "doc"}`; 201 with the item |
+| `POST /api/shared` | yes | Publishes `{"name", "author", "tags", "doc", "declare"}`; 201 with the item. `"declare": true` is the user's declaration to be responsible for what they share; the server keeps its date, and refuses to publish without one (403) |
 | `PUT /api/shared/<id>` | owner | The same body, a new version under the same id |
 | `DELETE /api/shared/<id>` | owner | 204 |
 

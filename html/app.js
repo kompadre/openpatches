@@ -35,6 +35,10 @@ import { importCandidates, planImport } from './components/project-merge.js';
 import { createCollab } from './components/collab.js';
 import { attachCollabChip, openCollabDialog } from './components/collab-panel.js';
 import { createUndo } from './components/undo.js';
+import { createShareApi } from './components/share-api.js';
+import { createSharedTab } from './components/shared-tab.js';
+import { openShareDialog } from './components/share-dialog.js';
+import { createSharedPreview } from './synth/shared-preview.js';
 
 const fileInput = document.getElementById('wav-input');
 
@@ -191,6 +195,7 @@ let pendingSnapshot = null;
 // temporal dead zone then.
 let projectShelf = null;
 let projectAudition = null;   // window.__opAudition for the e2e suite
+let sharedTab = null;         // the Shared tab's content (shared-tab.js)
 
 setOnStatusChange((state) => {
     const el = document.getElementById('audio-status');
@@ -1020,11 +1025,59 @@ function initToolbar() {
         canvasPanel.appendChild(sky);
     }
 
+    mountSharedTab(dock);
+
     // Register pianoroll stop for audio-manager shutdown
     if (dock._pianoroll && dock._pianoroll.stopPlayback) {
         setPianorollStop(dock._pianoroll.stopPlayback);
     }
 }
+
+// --- Shared projects and patches (shared-tab.js) ---
+
+const shareApi = createShareApi({ base: baseUrl });
+
+function mountSharedTab(dock) {
+    const panel = dock.querySelector('.dock-panel-shared');
+    const transport = dock._pianoroll && dock._pianoroll.getTransport ? dock._pianoroll.getTransport() : null;
+    const preview = createSharedPreview({ soundOf, playFile, trackSound });
+    if (transport) transport.subscribe(() => { if (transport.isRunning()) preview.stop(); });
+    sharedTab = createSharedTab({
+        api: shareApi, preview, showError,
+        actions: {
+            beforePreview: () => { if (transport && transport.isRunning()) transport.stop(); },
+            openCopy: (project) => openAsNew(project, 'shared'),
+            importParts: chooseParts,
+            addPatch(patch, item) {
+                if (patchStore.get(patch.id)) { appendLog(`${patch.name} is already in this project`); return; }
+                patchStore.bulkPut([patch]);
+                addContainer(item.author ? `${item.name} by ${item.author}` : item.name, { patchIds: [patch.id] });
+                refreshCanvas();
+                appendLog(`Added patch ${patch.name}`);
+            },
+            playPatch,
+            share: shareSomething,
+        },
+    });
+    panel.appendChild(sharedTab);
+    dock.querySelector('.dock-tab-shared').addEventListener('click', () => sharedTab.refresh());
+}
+
+function shareSomething() {
+    const project = projectSession.get();
+    if (!project) return;
+    const renamed = loadPatchNames();
+    const identity = profileStore.get().identity;
+    openShareDialog({
+        api: shareApi, project, appendLog,
+        patches: patchStore.getAll().filter(p => p.voice_data)
+            .map(patch => ({ patch, name: renamed[patch.id] || patch.name }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        author: identity ? identity.alias : '',
+        onShared: () => { if (sharedTab) sharedTab.refresh(); },
+    });
+}
+document.getElementById('menu-share').addEventListener('click', shareSomething);
 
 // --- Restore on load ---
 
@@ -1286,6 +1339,11 @@ async function importIntoCurrent(file) {
         showError(e instanceof ImportError ? e.message : 'Could not read that project: ' + e.message);
         return;
     }
+    chooseParts(source);
+}
+
+/** Pick patches and patterns of another project for the open one. */
+function chooseParts(source) {
     const target = projectSession.get();
     if (!target) return;
     const c = importCandidates(source, target);
@@ -1365,9 +1423,13 @@ async function importProjectFile(file) {
         showError(e instanceof ImportError ? e.message : 'Could not read that project: ' + e.message);
         return;
     }
+    openAsNew(body, 'import');
+}
+
+function openAsNew(body, source) {
     // Always a new project: a fresh id and a free name, so importing the
     // same file twice gives two and the one on disk is never overwritten.
-    const project = projectSession.createFrom(body, 'import');
+    const project = projectSession.createFrom(body, source);
     afterProjectChange();
     appendLog(`Imported project ${project.name}`);
 }
