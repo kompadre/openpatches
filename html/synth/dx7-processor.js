@@ -8,7 +8,7 @@ const logMidi = () => {};
 // file (a stale cached copy: an old processor silently ignores messages it
 // does not know, e.g. 'meters'). MUST equal ENGINE_PROTOCOL in
 // audio-manager.js; bump both whenever either side's messages change.
-const ENGINE_PROTOCOL = 3;
+const ENGINE_PROTOCOL = 4;
 
 // Full scale in the engine's render units: its output stage does `>> 4` and
 // clips against 1 << 24, so 1 << 28 is exactly where the master clips.
@@ -38,6 +38,9 @@ const wasiStub = {
   proc_exit: () => {},
 };
 
+// The engine takes its notes at the start of such a block (as in piece-render.js).
+const NOTE_GRID = 64;
+
 class DX7Processor extends AudioWorkletProcessor {
   constructor(options) {
     super();
@@ -56,6 +59,16 @@ class DX7Processor extends AudioWorkletProcessor {
     this.ringWrite = 0;
     this.ringRead = 0;
     this.ringAvailable = 0;
+
+    // --- Notes sent ahead ---
+    // A 'midi' message with a `time` (AudioContext seconds) waits here until
+    // the render reaches it. It gets the latency a note without one has: the
+    // ring's, so the two kinds stay in step. `rendered` counts samples; the
+    // ring's last one is `ringAvailable` short of what is heard next.
+    this.queue = [];              // { due, data, id, on }, in order; an off ahead of an on
+    this.rendered = 0;
+    this.nextFrame = null;        // the context's frame the next process() starts at
+    this.lastOn = new Map();      // status channel and pitch → id of the note there
 
     // Preview playback state (fed from main-thread offline render)
     this.previewBuffer = null;
@@ -134,17 +147,50 @@ class DX7Processor extends AudioWorkletProcessor {
     if (!this.ready || this.hasError) return;
     // Fill until we have at least ringBlocks worth of audio ahead
     while (this.ringAvailable < this.ringSize) {
-      const ptr = this.exp.render_audio(this.bufsize);
+      this.sendDue();
+      const n = Math.min(this.queue.length ? NOTE_GRID : this.bufsize, this.ringSize - this.ringAvailable);
+      const ptr = this.exp.render_audio(n);
       if (!ptr) break;
+      this.rendered += n;
       this.refreshHeap();
       const i16base = ptr >> 1;
-      for (let i = 0; i < this.bufsize; i++) {
+      for (let i = 0; i < n; i++) {
         this.ringBuffer[this.ringWrite] = this.heapI16[i16base + i] * (1.0 / 32768.0);
         this.ringWrite = (this.ringWrite + 1) % this.ringSize;
       }
-      this.ringAvailable += this.bufsize;
-      if (this.scoping) this.captureScope(this.bufsize);
+      this.ringAvailable += n;
+      if (this.scoping) this.captureScope(n);
     }
+  }
+
+  /** A note for later: into the queue, at the sample it is due. */
+  sendLater({ data, id, time }) {
+    const ahead = Math.round(time * this.sr) - this.nextFrame;
+    const e = { due: this.rendered - this.ringAvailable + this.ringSize + ahead, data, id, on: (data[0] & 0xf0) === 0x90 };
+    let i = this.queue.length;
+    while (i > 0 && (this.queue[i - 1].due > e.due || (this.queue[i - 1].due === e.due && this.queue[i - 1].on && !e.on))) i--;
+    this.queue.splice(i, 0, e);
+  }
+
+  /** Hand the engine what is due by the block about to be rendered. */
+  sendDue() {
+    while (this.queue.length && this.queue[0].due < this.rendered + NOTE_GRID / 2) {
+      const { data, id, on } = this.queue.shift();
+      const key = (data[0] & 0x0f) * 128 + data[1];
+      if (on) this.lastOn.set(key, id);
+      else if (this.lastOn.get(key) !== id) continue;      // that note has been taken over
+      this.exp.send_midi(data[0], data[1], data[2]);
+    }
+  }
+
+  /** A note message for now: it also calls off what was to come on its key. */
+  callOff({ data, id }) {
+    const status = data[0] & 0xf0;
+    if (status !== 0x90 && status !== 0x80) return;
+    if (this.queue.length) {
+      this.queue = this.queue.filter(e => (e.data[0] & 0x0f) !== (data[0] & 0x0f) || e.data[1] !== data[1]);
+    }
+    if (status === 0x90) this.lastOn.set((data[0] & 0x0f) * 128 + data[1], id);
   }
 
   handleMessage(e) {
@@ -182,6 +228,8 @@ class DX7Processor extends AudioWorkletProcessor {
           const type = status === 0x90 ? 'note-on' : 'note-off';
           logMidi(`[wasm-midi] ${type} ch=${ch} note=${note} vel=${vel}`);
         }
+        if (msg.time != null && this.nextFrame != null) { this.sendLater(msg); break; }
+        this.callOff(msg);
         this.exp.send_midi(msg.data[0], msg.data[1], msg.data[2]);
         // Pre-render a few blocks so the note starts immediately
         this.fillRingBuffer();
@@ -255,6 +303,7 @@ class DX7Processor extends AudioWorkletProcessor {
       case 'all-notes-off':
         // Release every voice with the engine's 64-sample fade. Patches and
         // volumes stay loaded; buffered audio (~12 ms) drains naturally.
+        this.queue = [];
         if (this.exp && this.exp.all_notes_off) {
           this.exp.all_notes_off();
         }
@@ -263,6 +312,7 @@ class DX7Processor extends AudioWorkletProcessor {
         // Emergency stop: fresh SynthUnit, drop queued MIDI. reset_engine
         // keeps LUTs and channel volumes but forgets loaded patches — the
         // main thread re-sends the voice snapshot afterwards.
+        this.queue = [];
         if (this.exp && this.exp.reset_engine) {
           this.exp.reset_engine();
           // Discard buffered audio so the stop is immediate
@@ -404,6 +454,7 @@ class DX7Processor extends AudioWorkletProcessor {
     if (!this.ready || this.hasError) return true;
 
     const out = outputs[0][0];
+    this.nextFrame = currentFrame + this.bufsize;
 
     // Read from ring buffer
     if (this.ringAvailable >= this.bufsize) {
@@ -421,6 +472,8 @@ class DX7Processor extends AudioWorkletProcessor {
       this.ringAvailable -= this.bufsize;
     } else {
       // Ring buffer underrun — render directly as fallback
+      this.sendDue();
+      this.rendered += this.bufsize;
       const ptr = this.exp.render_audio(this.bufsize);
       if (ptr) {
         this.refreshHeap();

@@ -211,6 +211,47 @@ describe('note output', () => {
     });
 });
 
+describe('notes sent ahead', () => {
+    const later = (ms) => performance.now() + ms;
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+    test('one due soon goes out at once, stamped; one further off waits', async () => {
+        const L = midi.getOutputLatency();
+        const soon = later(10), far = later(80);
+        midi.playNoteOut(0, 60, 100, 500, { schedule: false, time: soon });
+        midi.playNoteOut(0, 62, 100, 500, { schedule: false, time: far });
+        assert.deepEqual(out().sent, [[[0x90, 60, 100], soon + L]]);
+        await wait(75);
+        assert.deepEqual(out().sent[1], [[0x90, 62, 100], far + L], 'handed over ahead of its time, stamped with it');
+    });
+
+    test('Stop calls off what has not gone out: no note, and no off for a later one to trip over', async () => {
+        const stop = midi.playNoteOut(0, 60, 100, 500, { schedule: false, time: later(5) });
+        stop(later(70));
+        midi.playNoteOut(0, 62, 100, 500, { schedule: false, time: later(70) });
+        midi.releaseAllOut();
+        const sent = msgs();
+        assert.deepEqual(sent, [[0x90, 60, 100], [0x80, 60, 0]]);
+        await wait(90);
+        assert.deepEqual(msgs(), sent);
+    });
+
+    test('a ratchet: every hit let go before the next', async () => {
+        const at = [5, 45, 85, 125].map(later);
+        let stop = null;
+        for (let i = 0; i < 3; i++) {
+            if (stop) stop(at[i]);
+            stop = midi.playNoteOut(0, 60, 100, 40, { schedule: false, time: at[i] });
+        }
+        stop(at[3]);
+        await wait(140);
+        const order = out().sent.map(([m, t], i) => ({ on: m[0] === 0x90, t, i })).sort((a, b) => a.t - b.t || a.i - b.i);
+        assert.equal(order.filter(e => e.on).length, 3);
+        order.forEach((e, i) => { if (e.on && i) assert.equal(order[i - 1].on, false, 'an off right before'); });
+        assert.equal(order.at(-1).on, false);
+    });
+});
+
 describe('output latency', () => {
     // Pin the clock so every stamp is exact. L is the only number that
     // matters here; the tests read it from the module rather than repeating

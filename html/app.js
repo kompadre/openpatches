@@ -352,16 +352,18 @@ function noteToFreq(note, octave) {
 
 // Wrap a stop function in its own safety timeout, so held notes still die if
 // the caller never releases them, and so an explicit release cancels the
-// timer instead of leaving it to fire against a reused note.
-function withTimeout(stop, durMs) {
+// timer instead of leaving it to fire against a reused note. `at` is when the
+// note starts, if not now; the stop function passes on when it ends.
+function withTimeout(stop, durMs, at) {
     if (!stop) return null;
     let done = false;
-    const timer = setTimeout(() => { done = true; stop(); }, durMs);
-    return () => {
+    const wait = at == null ? 0 : Math.max(0, at - performance.now());
+    const timer = setTimeout(() => { done = true; stop(); }, durMs + wait);
+    return (endAt) => {
         if (done) return;
-        done = true;
+        done = endAt == null;
         clearTimeout(timer);
-        stop();
+        stop(endAt);
     };
 }
 
@@ -370,7 +372,7 @@ function joinStops(...stops) {
     const live = stops.filter(Boolean);
     if (live.length === 0) return null;
     if (live.length === 1) return live[0];
-    return () => { for (const s of live) s(); };
+    return (at) => { for (const s of live) s(at); };
 }
 
 /**
@@ -392,6 +394,7 @@ async function playNote(midi, voiceData, durationMs, channel, noteOpts = {}) {
             // scheduling a note-off that far out would leave a landmine for
             // whatever reuses the pitch next.
             schedule: !noteOpts.sustained,
+            ...(noteOpts.at != null ? { time: noteOpts.at } : {}),
         });
     }
 
@@ -401,7 +404,7 @@ async function playNote(midi, voiceData, durationMs, channel, noteOpts = {}) {
         try {
             await acquire();
             if (isReady()) {
-                return joinStops(midiStop, withTimeout(playNoteOnChannel(channel, midi, noteOpts.velocity || 100), durMs));
+                return joinStops(midiStop, withTimeout(playNoteOnChannel(channel, midi, noteOpts.velocity || 100, noteOpts.at), durMs, noteOpts.at));
             }
         } catch (err) {
             console.warn('DX7 synth unavailable:', err);

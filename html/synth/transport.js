@@ -322,39 +322,28 @@ export function createTransport(opts) {
      */
     function fire(events, stale = false, at = Date.now(), early = []) {
         const ms = msPerColumn(playbackBpm());
-        const sound = (ev) => {
+        const sound = (ev, when) => {
             if (hostMuted) return;
             const entry = getSlotData(ev.slot);
-            output.noteOn(ev, ev.dur * ms, entry ? entry.voiceData : null);
+            output.noteOn(ev, ev.dur * ms, entry ? entry.voiceData : null, when);
         };
-        // A humanized note is due off the tick: `offset` rows from this
-        // tick's due time, measured on the same clock, so the worker's
-        // lateness is not added to the nudge. Early notes of the next row
-        // are due a row further on (minus their nudge). A Stop meanwhile
-        // cancels them (`startGen`).
-        const gen = startGen;
-        const later = (fn, dueMs) => {
-            setTimeout(() => {
-                if (gen !== startGen || !(playing || recording)) return;
-                try { fn(); } catch (e) { log('[transport] a humanized note failed: ' + (e && e.message)); }
-            }, Math.max(0, dueMs - Date.now()));
-        };
-        if (!stale) {
-            for (const ev of early) {
-                const due = at + (1 + ev.offset) * ms;
-                if (ev.type === 'off') later(() => output.noteOff(ev.slot, ev.midi), due);
-                else later(() => sound(ev), due);
-            }
-        }
+        // What is due off the tick goes out now, with its time: `offset`
+        // rows from this tick's due time, so the worker's lateness is not
+        // added. One clock reading for all of them keeps them even among
+        // each other. Early notes of the next row are due a row further on
+        // (minus their nudge). A Stop meanwhile calls them off (`allOff`).
+        const zero = performance.now() + at - Date.now();
+        const whenOf = (rowsOn) => zero + rowsOn * ms;
+        const nextRow = stale ? [] : early;
         for (const ev of events) {
-            if (ev.type === 'off') { output.noteOff(ev.slot, ev.midi); continue; }
+            const when = ev.offset > 0 && !stale ? whenOf(ev.offset) : undefined;
+            if (ev.type === 'off') { output.noteOff(ev.slot, ev.midi, when); continue; }
             if (stale) continue;
             // A note just played in by the user must not be echoed back at
             // them on the same pass; the flag is cleared at the loop seam.
             if (recording && ev.note && ev.note._recordedInSession) continue;
-            if (ev.offset > 0) { later(() => sound(ev), at + ev.offset * ms); continue; }
             try {
-                sound(ev);
+                sound(ev, when);
                 consecutiveErrors = 0;
             } catch (e) {
                 consecutiveErrors++;
@@ -364,6 +353,12 @@ export function createTransport(opts) {
                     return false;
                 }
             }
+        }
+        // After this row's own: they come later.
+        for (const ev of nextRow) {
+            const when = whenOf(1 + ev.offset);
+            if (ev.type === 'off') output.noteOff(ev.slot, ev.midi, when);
+            else sound(ev, when);
         }
         return true;
     }

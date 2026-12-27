@@ -58,6 +58,15 @@
 // breathes differently, every Play reproduces the same performance — and
 // `seed` is one number away from varying every time.
 //
+// **Between the rows** (2026-12-27). A note may start `tick` sixths into its
+// row and be struck `hits` times, evenly from there to its end, the last one
+// at velocity `velEnd` if it has that; humanize moves them all by the same.
+// Everything
+// has its place in ticks of the clock counted from the row now being armed;
+// what falls inside that row goes out with it, with an `offset` when it is
+// not on the row itself, and the rest waits in `queue`. A row's events are
+// in time order, an off ahead of an on at the same moment.
+//
 // **Speed** (2026-11-18, was the clock divider). A track may run at a
 // fraction of the Section's pace: at 1/n its head stays on each row for n
 // ticks (`phase` counts them) and only then steps — the whole timeline
@@ -75,6 +84,10 @@
 // synced.
 
 import { commandByLetter } from './tracker-commands.js';
+import { TICKS_PER_ROW, DEFAULT_VELOCITY } from '../components/project-model.js';
+import { hitVelocity } from '../components/note-timing.js';
+
+const sameKey = (a, b) => a.slot === b.slot && a.midi === b.midi;
 
 /**
  * @param {object} sequence  a section, piece or pattern sequence
@@ -90,6 +103,8 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
     let seam = false;              // the armed row is row 0 after a transition
     let pendingTransition = false;
     let sounding = [];             // { slot, midi, trackId, ticksLeft } — the notes out
+    let queue = [];                // { on, end }: the hits of a note still to come, `on.offset` ≥ 1
+    let carried = [];              // of `armed`, what is not from a note on this row: offs, later hits
     let passes = 0;                // scope restarts since start(): the humanize seed's pass
 
     const isPiece = sequence.kind === 'piece';
@@ -236,6 +251,67 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
         }
     }
 
+    /** A new note takes over its slot and pitch: what an older one still had to do there after `at` is off. */
+    function supersede(on, at) {
+        sounding = sounding.filter(n => !sameKey(n, on));
+        queue = queue.filter(q => !sameKey(q.on, on));
+        const before = (e) => (e.offset || 0) < at || (e.type === 'off' && (e.offset || 0) === at);
+        carried = carried.filter(e => !sameKey(e, on) || before(e));
+    }
+
+    /** One hit into this row's events `out`, or into the queue if its time is later. `end` as `offset`. */
+    function arm(on, end, out) {
+        if (on.offset >= 1) { queue.push({ on, end }); return; }
+        out.push(on);
+        sounding = sounding.filter(n => !sameKey(n, on));
+        if (end < 1) out.push(offOf(on, end));
+        else sounding.push({ slot: on.slot, midi: on.midi, trackId: on.trackId, ticksLeft: end });
+    }
+
+    const offOf = (n, at) => ({
+        type: 'off', slot: n.slot, midi: n.midi, trackId: n.trackId,
+        ...(at !== 0 ? { offset: at } : {}), ...(at < 0 ? { early: true } : {}),
+    });
+
+    /** A note of the row just arrived on, as its hits. */
+    function strike({ tick = 0, hits = 1, velEnd, ...e }, h, out) {
+        const tpr = ticksPerRow(h);
+        const rowsLong = e.dur * tpr;
+        const on = { type: 'on', ...e, dur: rowsLong };
+        humanize(on, h.row);
+        const nudge = on.offset || 0;
+        const from = tick / TICKS_PER_ROW * tpr;
+        supersede(on, from + nudge);
+        if (!tick && hits === 1) { arm(on, Math.max(1, rowsLong), out); return; }
+        const len = (rowsLong - from) / hits;
+        // One hit's end is the next one's start, to the bit: an off and an
+        // on at one moment are told apart by their order, not by rounding.
+        const at = Array.from({ length: hits }, (_, i) => from + i * len + nudge);
+        // A late nudge may carry a short last hit past the note's end.
+        const end = rowsLong + Math.max(0, nudge);
+        const moved = (on.vel ?? DEFAULT_VELOCITY) - (e.vel ?? DEFAULT_VELOCITY);
+        for (let i = 0; i < hits; i++) {
+            if (velEnd != null) on.vel = Math.max(1, Math.min(127, hitVelocity({ ...e, hits, velEnd }, i) + moved));
+            arm({ ...on, dur: len, offset: at[i], early: at[i] < 0 }, i + 1 < hits ? at[i + 1] : end, out);
+        }
+    }
+
+    /** The hits whose time has come, one tick on. */
+    function dueHits() {
+        const out = [];
+        const waiting = queue;
+        queue = [];
+        for (const { on, end } of waiting) arm({ ...on, offset: on.offset - 1 }, end - 1, out);
+        return out;
+    }
+
+    /** In time order, an off ahead of an on at the same moment. */
+    function inOrder(events) {
+        if (!events.some(e => e.offset)) return events;
+        const rank = (e) => (e.type === 'off' ? 0 : 1);
+        return events.sort((a, b) => (a.offset || 0) - (b.offset || 0) || rank(a) - rank(b));
+    }
+
     /**
      * Gather the rows the heads just arrived on as note-ons, each entered
      * into `sounding`; read every head's command. A slow head holding its
@@ -243,31 +319,23 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
      * lasting `ticksPerRow` times as many ticks.
      */
     function armOns() {
-        const ons = [];
+        const out = [];
         for (const h of heads) {
             if (h.clockOnly) continue;
             readCommand(h);
             if (h.stopped || h.phase !== 0) continue;
-            const tpr = ticksPerRow(h);
-            for (const e of scope.seq.eventsAt(h.row, h.trackId)) {
-                const on = { type: 'on', ...e, dur: e.dur * tpr };
-                humanize(on, h.row);
-                ons.push(on);
-                // A sounding slot-and-pitch hit again: superseded, one entry.
-                sounding = sounding.filter(n => !(n.slot === e.slot && n.midi === e.midi));
-                sounding.push({ slot: e.slot, midi: e.midi, trackId: e.trackId, ticksLeft: Math.max(1, on.dur) });
-            }
+            for (const e of scope.seq.eventsAt(h.row, h.trackId)) strike(e, h, out);
         }
-        return ons;
+        return out;
     }
 
-    /** Count the sounding notes one tick down; the spent ones become offs. */
+    /** Count the sounding notes one tick down; those that end in this row become offs. */
     function dueOffs() {
         const offs = [];
         const left = [];
         for (const n of sounding) {
             n.ticksLeft--;
-            if (n.ticksLeft <= 0) offs.push({ type: 'off', slot: n.slot, midi: n.midi, trackId: n.trackId });
+            if (n.ticksLeft < 1) offs.push(offOf(n, Math.max(0, n.ticksLeft)));
             else left.push(n);
         }
         sounding = left;
@@ -276,8 +344,9 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
 
     /** Everything sounding, off — the Section transition's clean slate. */
     function flushOffs() {
-        const offs = sounding.map(n => ({ type: 'off', slot: n.slot, midi: n.midi, trackId: n.trackId }));
+        const offs = sounding.map(n => offOf(n, 0));
         sounding = [];
+        queue = [];
         return offs;
     }
 
@@ -299,7 +368,6 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
     }
 
     function advance() {
-        let offs;
         if (pendingTransition) {
             scope = nextScope();
             heads = headsFor(scope);
@@ -309,18 +377,22 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
             pendingTransition = false;
             passes++;
             // All notes off at the transition — ahead of the new row 0's ons.
-            offs = flushOffs();
+            carried = flushOffs();
         } else {
             clock++;
             seam = false;
             for (const h of heads) tickHead(h);
-            offs = dueOffs();
+            carried = [...dueOffs(), ...dueHits()];
         }
+        const flushed = seam ? carried : [];
         const ons = armOns();
         // The transition's offs go out just before any early row-0 note.
         const earliest = Math.min(0, ...ons.filter(o => o.early).map(o => o.offset));
-        if (seam && earliest < 0) for (const o of offs) { o.offset = earliest - 0.01; o.early = true; }
-        armed = [...offs, ...ons];
+        if (earliest < 0 && seam) {
+            carried = flushed;
+            for (const o of carried) { o.offset = earliest - 0.01; o.early = true; }
+        }
+        armed = inOrder([...carried, ...ons]);
         if (transitionDue()) pendingTransition = true;
     }
 
@@ -352,7 +424,10 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
             passes = 0;
             // A seek never cuts a note: what sounds keeps sounding, its
             // off still counting (the transition is the one exception).
-            armed = armOns();
+            // Hits still to come belong to where we were.
+            queue = [];
+            carried = [];
+            armed = inOrder(armOns());
             noEarly();
             pendingTransition = transitionDue();
         },
@@ -425,6 +500,8 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
                 part: scope.part, pass: scope.pass, clock, pendingTransition, passes,
                 heads: heads.filter(h => !h.clockOnly).map(h => ({ trackId: h.trackId, row: h.row, phase: h.phase, looped: h.looped, stopped: h.stopped })),
                 sounding: sounding.map(n => ({ ...n })),
+                queue: queue.map(q => ({ ...q })),
+                carried: carried.map(e => ({ ...e })),
             };
         },
 
@@ -447,8 +524,11 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
             clock = snap.clock;
             sounding = snap.sounding.map(n => ({ ...n }));
             passes = snap.passes || 0;
+            queue = (snap.queue || []).map(q => ({ ...q }));
+            carried = (snap.carried || []).map(e => ({ ...e }));
             seam = false;
-            armed = armOns();
+            const ons = armOns();
+            armed = inOrder([...carried, ...ons]);
             noEarly();
             pendingTransition = snap.pendingTransition || transitionDue();
             return true;

@@ -53,6 +53,10 @@ import {
 import { ENGINE_DX7, ENGINE_PERCUSSION, createKit } from '../synth/perc-params.js';
 
 export const COLS_PER_MEASURE = 16;
+/** A row (a sixteenth) in ticks, as in the classic trackers: the finest a note is placed. */
+export const TICKS_PER_ROW = 6;
+/** How often a ratcheted note is struck at most (`note.hits`). */
+export const MAX_HITS = 8;
 export const MAX_SLOTS = 8;      // slot IS the channel, so this is the track limit
 /**
  * Highest tracker sub-lane a note can *store* (`note.lane` 1–3; 0 is
@@ -81,7 +85,8 @@ const MAX_CLIP_COL = 4096 * COLS_PER_MEASURE;
  */
 // 2: `arrangement`, the piece's play order. 3: `track.engine` and `track.kit`;
 // an older reader would keep a drum track's notes and lose its sound.
-export const SCHEMA_VERSION = 3;
+// 4: `note.tick` and `note.hits`; an older reader would straighten them.
+export const SCHEMA_VERSION = 4;
 
 // --- Small helpers ---
 
@@ -165,7 +170,7 @@ export function leastUsedPatternColor(project, id) {
 
 /**
  * @param {object} partial
- * @returns {{id, name, kind, color, measures, notes: Array<{midi,start,dur,lane?}>, created}}
+ * @returns {{id, name, kind, color, measures, notes: Array<{midi,start,dur,vel?,tick?,hits?,velEnd?,lane?}>, created}}
  */
 export function createPattern(partial = {}) {
     const measures = clampInt(partial.measures, 1, 256, 1);
@@ -208,6 +213,16 @@ function normalizeNote(n, cols) {
         const vel = clampInt(n.vel, 1, 127, NaN);
         if (Number.isFinite(vel)) note.vel = vel;
     }
+    // Off the grid: `tick` is how far into its first row the note starts
+    // (its end stays where `start` + `dur` puts it), `hits` how many times
+    // it is struck, evenly over its length. Omitted at 0 and 1.
+    const tick = Math.round(Number(n.tick));
+    if (tick > 0 && tick < TICKS_PER_ROW) note.tick = tick;
+    const hits = Math.round(Number(n.hits));
+    if (hits > 1 && hits <= MAX_HITS) note.hits = hits;
+    // The velocity the hits end at, 1–127. Omitted when they are all alike.
+    const velEnd = Math.round(Number(n.velEnd));
+    if (velEnd >= 1 && velEnd <= 127) note.velEnd = velEnd;
     // The tracker sub-lane. Omitted when 0 — most notes are — so a pattern
     // of plain notes stores exactly what it did before lanes existed.
     const lane = Math.round(Number(n.lane));

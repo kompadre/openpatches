@@ -70,7 +70,7 @@ export function assignChannels(body) {
  * @param {object} opts
  * @param {object} opts.transport   setGuest / clearGuest / setHostMuted / play / stop / isRunning
  * @param {object} opts.engine      loadSound(channel, track), setVolume(channel, vol),
- *                                  noteOn(channel, midi, vel) → stop function | null
+ *                                  noteOn(channel, midi, vel, at?) → stop function | null
  * @param {function} [opts.log]
  */
 export function createAudition({ transport, engine, log = () => {} }) {
@@ -129,7 +129,7 @@ export function createAudition({ transport, engine, log = () => {} }) {
             const output = createNoteOutput((midi, durMs, voiceData, slot, o) => {
                 const ch = channels.get(slot);
                 if (ch == null) return null;
-                return engine.noteOn(ch, midi, o && o.velocity != null ? o.velocity : 100);
+                return engine.noteOn(ch, midi, o && o.velocity != null ? o.velocity : 100, o && o.at);
             });
             const player = createPlayer(sequence);
             const c = {
@@ -147,7 +147,7 @@ export function createAudition({ transport, engine, log = () => {} }) {
             };
 
             c.guest = {
-                tick({ stale, hostCol, msPerCol }) {
+                tick({ stale, at, hostCol, msPerCol }) {
                     if (current !== c) return;
                     if (!c.started) {
                         // In on the open project's bar line; at once when the
@@ -157,16 +157,15 @@ export function createAudition({ transport, engine, log = () => {} }) {
                         player.start(sequence.range.startCol);
                     }
                     const step = player.tick();
-                    // The guest is heard on the tick: humanize offsets are
-                    // not scheduled. A note the Player releases early (due
-                    // before the next tick) sounds now — at most a tick
-                    // early — rather than not at all; an audition can afford
-                    // the approximation.
-                    for (const ev of [...step.events, ...(step.early || [])]) {
-                        if (ev.type === 'off') { output.noteOff(ev.slot, ev.midi); continue; }
-                        if (stale) continue;
-                        output.noteOn(ev, ev.dur * msPerCol, null);
-                    }
+                    // Off the tick as in the transport (its `fire`).
+                    const zero = performance.now() + (at || Date.now()) - Date.now();
+                    const play = (ev, rowsOn) => {
+                        const when = rowsOn > 0 && !stale ? zero + rowsOn * msPerCol : undefined;
+                        if (ev.type === 'off') output.noteOff(ev.slot, ev.midi, when);
+                        else if (!stale) output.noteOn(ev, ev.dur * msPerCol, null, when);
+                    };
+                    for (const ev of step.events) play(ev, ev.offset || 0);
+                    if (!stale) for (const ev of step.early || []) play(ev, 1 + ev.offset);
                 },
                 stopped() {
                     // The clock stopped (Stop, emergency stop, a mode switch,

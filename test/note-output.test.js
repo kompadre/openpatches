@@ -32,6 +32,23 @@ describe('note output', () => {
         assert.deepEqual(calls[0], { sustained: true });
     });
 
+    test('a time goes along; the note stays listed until then, for allOff to find', async () => {
+        const calls = [];
+        const stops = [];
+        const out = createNoteOutput((midi, durMs, voiceData, slot, opts) => { calls.push(opts.at); return (at) => stops.push(at); });
+        out.noteOn(on(0, 60), 500, null, 1000);
+        out.noteOff(0, 60, 1500);
+        assert.deepEqual([calls, stops], [[1000], [1500]]);
+        out.allOff();
+        assert.deepEqual(stops, [1500, undefined], 'now, after all');
+        // The stop function may come later than its off.
+        const late = createNoteOutput(() => Promise.resolve((at) => stops.push(at)));
+        late.noteOn(on(0, 62), 500, null, 2000);
+        late.noteOff(0, 62, 2500);
+        await new Promise(r => setTimeout(r));
+        assert.equal(stops.at(-1), 2500);
+    });
+
     test('an off that arrives before the stop resolves still lands', async () => {
         const stops = [];
         let resolve;

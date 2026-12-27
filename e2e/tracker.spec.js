@@ -395,7 +395,11 @@ test('Ctrl+X moves a block with the keyboard; the source shows what will go', as
     for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowDown');
     await page.keyboard.press('Control+x');
     await expect(page.locator('.tracker-status')).toContainText('cut block');
-    for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowDown');
+    for (let i = 0; i < 12; i++) {
+        await page.keyboard.press('ArrowDown');
+        // As the browser does when the page changes under a pointer at rest.
+        if (i === 5) await page.locator('.tracker-canvas').dispatchEvent('mousemove', { clientX: box.x + 40, clientY: box.y + 8 });
+    }
     await page.screenshot({ path: '/tmp/op-shots/tracker-cut.png', clip: { x: box.x - 40, y: box.y - 60, width: 420, height: 320 } });
     expect(await lane0()).toEqual([[60, 0], [67, 8]]);           // nothing gone yet
     await page.keyboard.press('Enter');

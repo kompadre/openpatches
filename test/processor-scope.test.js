@@ -30,6 +30,7 @@ class FakePort {
 
 before(async () => {
     globalThis.sampleRate = SR;
+    globalThis.currentFrame = 0;
     globalThis.AudioWorkletProcessor = class { constructor() { this.port = new FakePort(); } };
     globalThis.registerProcessor = (name, cls) => { Processor = cls; };
     await import('../html/synth/dx7-processor.js');

@@ -25,9 +25,8 @@ function makeTickWorker() {
         started: [], stopped: 0,
         postMessage() {},
         addEventListener(type, fn) { if (type === 'message') handlers.push(fn); },
-        tick(col, { stale = false } = {}) {
+        tick(col, { stale = false, at = stale ? Date.now() - 1000 : undefined } = {}) {
             // A stale tick arrives long after it was due (STALE_TICK_MS).
-            const at = stale ? Date.now() - 1000 : undefined;
             for (const fn of handlers) fn({ data: { type: 'tick', col, at } });
         },
     };
@@ -614,48 +613,76 @@ describe('per-track heads (phase 4)', () => {
     });
 });
 
-describe('humanized notes are scheduled off the tick (phase 5)', () => {
-    function withHumanize(t, level) {
-        t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+describe('what is due off the tick goes out with its time', () => {
+    const ROW = 60000 / 120 / 4;                                 // 125 ms at 120
+
+    /** A transport whose output writes down what it is given; `at` counted in rows from the first tick. */
+    function recorded(t, notes, humanize) {
+        t.mock.timers.enable({ apis: ['Date'] });
         const log = [];
+        const zero = performance.now();
+        t.mock.method(performance, 'now', () => zero + Date.now());
+        const rows = (at) => (at == null ? 'now' : Math.round((at - zero) / ROW * 1000) / 1000);
         const output = {
-            noteOn: (ev) => log.push(['on', ev.midi, Date.now()]),
-            noteOff: (slot, midi) => log.push(['off', midi, Date.now()]),
-            allOff: () => {},
+            noteOn: (ev, durMs, voiceData, at) => log.push(['on', ev.midi, rows(at)]),
+            noteOff: (slot, midi, at) => log.push(['off', midi, rows(at)]),
+            allOff: () => log.push(['all off']),
         };
-        const h = build({ tracks: [{ slot: 0, measures: 1, notes: [note(60, 0, 2), note(62, 8, 2)] }], output });
-        h.session.update((project) => { project.tracks[0].humanize = { timing: level, velocity: 0 }; }, 'test');
-        return { h, log };
+        const h = build({ tracks: [{ slot: 0, measures: 1, notes }], output });
+        if (humanize) h.session.update((project) => { project.tracks[0].humanize = humanize; }, 'test');
+        const play = (from, to) => {
+            for (let raw = from; raw <= to; raw++) { h.tickWorker.tick(raw); t.mock.timers.tick(ROW); }
+        };
+        return { h, log, play };
     }
 
-    test('a nudged note sounds within half a row of its tick, not on it; the next tick is not needed for it', (t) => {
-        const { h, log } = withHumanize(t, 1);
+    test('a humanized note is due within half a row of its tick, not on it', (t) => {
+        const { h, log, play } = recorded(t, [note(60, 0, 2), note(62, 8, 2)], { timing: 1, velocity: 0 });
         h.transport.play();
-        const ms = 60000 / 120 / 4;                              // 125 ms a row at 120
-        // Ticks 0..8 at their due times, the clock advanced in 5 ms steps so a
-        // timer's run time is read close to its due time; row 8's note is
-        // nudged one way or the other.
-        const advance = () => { for (let i = 0; i < ms / 5; i++) t.mock.timers.tick(5); };
-        for (let raw = 0; raw <= 8; raw++) { h.tickWorker.tick(raw); advance(); }
-        const on62 = log.find(e => e[0] === 'on' && e[1] === 62);
-        assert.ok(on62, 'it sounded');
-        const tick8At = 8 * ms;                                  // Date started at 0 under the mock
-        assert.ok(Math.abs(on62[2] - tick8At) <= ms / 2 + 5, 'within half a row of tick 8: ' + (on62[2] - tick8At));
-        assert.notEqual(on62[2], tick8At, 'and not exactly on it');
+        play(0, 8);
+        const on = log.find(e => e[0] === 'on' && e[1] === 62);
+        assert.ok(Math.abs(on[2] - 8) <= 0.5, 'near tick 8: ' + on[2]);
+        assert.notEqual(on[2], 8);
     });
 
-    test('Stop cancels a nudge still pending', (t) => {
-        const { h, log } = withHumanize(t, 1);
+    test('a ratchet: the first hit now, the others and their offs ahead, evenly', (t) => {
+        const { h, log, play } = recorded(t, [{ ...note(60, 1, 1), hits: 4 }]);
         h.transport.play();
-        const ms = 125;
-        for (let raw = 0; raw <= 6; raw++) { h.tickWorker.tick(raw); t.mock.timers.tick(ms); }
-        // Tick 7 hands row 8's note out early (pending) if its nudge is
-        // negative; if positive it would only be scheduled at tick 8. Stop
-        // right here: either way nothing of row 8 may sound.
-        h.tickWorker.tick(7);
+        play(0, 2);
+        assert.deepEqual(log.filter(e => e[1] === 60), [
+            ['on', 60, 'now'],
+            ['off', 60, 1.25], ['on', 60, 1.25],
+            ['off', 60, 1.5], ['on', 60, 1.5],
+            ['off', 60, 1.75], ['on', 60, 1.75],
+            ['off', 60, 'now'],
+        ]);
+    });
+
+    test('a late tick does not move them: the time counts from when the tick was due', (t) => {
+        const { h, log } = recorded(t, [{ ...note(60, 0, 2), tick: 3 }]);
+        h.transport.play();
+        t.mock.timers.tick(40);
+        h.tickWorker.tick(0, { at: 0 });
+        assert.deepEqual(log.filter(e => e[0] === 'on'), [['on', 60, 0.5]]);
+    });
+
+    test('a stale tick sounds none of them, but lets go at once', (t) => {
+        const { h, log } = recorded(t, [{ ...note(60, 0, 1), hits: 2 }, { ...note(62, 1, 1), hits: 2 }]);
+        h.transport.play();
+        h.tickWorker.tick(0);
+        log.length = 0;
+        t.mock.timers.tick(5000);
+        h.tickWorker.tick(1, { stale: true });
+        assert.deepEqual(log.filter(e => e[0] === 'on'), []);
+        assert.deepEqual(log[0], ['off', 60, 'now']);
+    });
+
+    test('Stop lets everything go, what is still to come included', (t) => {
+        const { h, log } = recorded(t, [{ ...note(60, 0, 1), hits: 2 }]);
+        h.transport.play();
+        h.tickWorker.tick(0);
         h.transport.stop();
-        t.mock.timers.tick(ms * 3);
-        assert.equal(log.filter(e => e[0] === 'on' && e[1] === 62).length, 0, 'stopped before it sounded');
+        assert.deepEqual(log.at(-1), ['all off']);
     });
 });
 

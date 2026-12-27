@@ -25,7 +25,7 @@ const DEFAULT_VOLUME = 100;   // Must match voicebank.js DEFAULT_VOLUME
 // and Chrome's AudioWorklet module fetch ignores both a hard reload and
 // DevTools' "Disable cache". The server sends no-cache now (deploy/Caddyfile,
 // server.py), but copies cached before that are never revalidated.
-const ENGINE_PROTOCOL = 3;
+const ENGINE_PROTOCOL = 4;
 
 let ctx = null;
 let dx7Node = null;
@@ -420,33 +420,60 @@ export function setGuestVolume(channel, volume) {
 
 // --- Channel-based playback ---
 
+let noteId = 0;
+
+// How far the AudioContext's clock is ahead of performance.now(), in seconds.
+// currentTime moves in steps as long as the output buffer, so one reading may
+// be 10 ms off: this is their running average. One reading serves all notes
+// sent together, or they would not be even among each other.
+let clockLead = null;
+let clockReadAt = 0;
+const times = new Map();      // `at` → its time: the same moment has to stay the same
+
+/** `at` on the performance.now() clock as `{ time }` on the AudioContext's; nothing for now. */
+function audioTime(at) {
+    if (at == null || !ctx) return {};
+    let time = times.get(at);
+    if (time === undefined) {
+        const now = performance.now();
+        if (clockLead == null || now - clockReadAt > 20) {
+            const lead = ctx.currentTime - now / 1000;
+            clockLead = clockLead == null || Math.abs(lead - clockLead) > 0.05 ? lead : clockLead + (lead - clockLead) * 0.1;
+            clockReadAt = now;
+        }
+        time = at / 1000 + clockLead;
+        if (times.size > 200) times.clear();
+        times.set(at, time);
+    }
+    return { time };
+}
+
 /**
  * Play a note on a specific MIDI channel (no patch load).
  * Tracks active notes per channel:midi — re-triggering same pair sends note-off first.
- * @returns {function|null} stop function
+ * @param {number} [at]  when, on the performance.now() clock (default: now)
+ * @returns {function|null} stop function, which takes an `at` too
  */
-export function playNoteOnChannel(channel, midi, velocity = 100) {
+export function playNoteOnChannel(channel, midi, velocity = 100, at) {
     if (!isReady() || !dx7Node) return null;
     if (channel < 0 || channel >= MIDI_CHANNELS) return null;
 
     const key = channel + ':' + midi;
     const existing = activeNotes.get(key);
     if (existing) {
-        existing();
+        existing(at);
         activeNotes.delete(key);
     }
 
-    // Increment generation to guard against stale stop functions
-    const generation = (activeNotes._gen || 0) + 1;
-    activeNotes._gen = generation;
-
-    dx7Node.port.postMessage({ type: 'midi', data: [0x90 | channel, midi, velocity] });
-    const stop = () => {
+    // The engine tells by it whose note an off that was sent ahead is for.
+    const id = ++noteId;
+    dx7Node.port.postMessage({ type: 'midi', data: [0x90 | channel, midi, velocity], id, ...audioTime(at) });
+    const stop = (at) => {
         // Only send note-off if this is still the active note
-        if (activeNotes.get(key) === stop) {
-            if (dx7Node) dx7Node.port.postMessage({ type: 'midi', data: [0x80 | channel, midi, 0] });
-            activeNotes.delete(key);
-        }
+        if (activeNotes.get(key) !== stop) return;
+        if (dx7Node) dx7Node.port.postMessage({ type: 'midi', data: [0x80 | channel, midi, 0], id, ...audioTime(at) });
+        // Sent ahead, it stays listed: until then a stop must still find it.
+        if (at == null) activeNotes.delete(key);
     };
     activeNotes.set(key, stop);
     return stop;

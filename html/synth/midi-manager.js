@@ -492,6 +492,24 @@ export function getSlotChannels() { return slotChannels.slice(); }
 // Notes we started on the device: "channel:midi" → stop function.
 const outNotes = new Map();
 
+// A note for later is handed to the port this much ahead of its time. What is
+// at the port cannot be called back (Chrome has no clear()), so it is kept
+// here until then: `waiting` holds the timers, for a stop to clear.
+const SEND_AHEAD_MS = 30;
+const waiting = new Set();
+
+/** Runs `fn` SEND_AHEAD_MS before `time`; returns how to call it off. */
+function ahead(time, fn) {
+    const timer = setTimeout(() => { waiting.delete(timer); fn(); }, time - performance.now() - SEND_AHEAD_MS);
+    waiting.add(timer);
+    return () => { clearTimeout(timer); waiting.delete(timer); };
+}
+
+function forgetWaiting() {
+    for (const t of waiting) clearTimeout(t);
+    waiting.clear();
+}
+
 /**
  * Play a note on the external device, mapping VoiceBank slot → channel.
  *
@@ -513,7 +531,7 @@ export function playNoteOut(slot, midi, velocity = 100, durMs = 0, opts = {}) {
  * `time` is when the note sounds on the performance.now() clock (default:
  * now). Everything — note-on, scheduled note-off, the bookkeeping timer —
  * is relative to it, and every message goes through sendAt() so the output
- * latency is applied uniformly.
+ * latency is applied uniformly. The stop function takes such a time, too.
  */
 function sendNoteOnChannel(ch, midi, velocity = 100, durMs = 0, { schedule = true, time = performance.now() } = {}) {
     const port = getOutputPort();
@@ -521,8 +539,22 @@ function sendNoteOnChannel(ch, midi, velocity = 100, durMs = 0, { schedule = tru
 
     const key = ch + ':' + midi;
 
+    if (!schedule && time - performance.now() > SEND_AHEAD_MS + 1) {
+        let started = null;
+        let endAt = null;
+        const callOff = ahead(time, () => {
+            started = sendNoteOnChannel(ch, midi, velocity, durMs, { schedule, time });
+            if (started && endAt != null) started(endAt);
+        });
+        return (at) => {
+            if (started) started(at);
+            else if (at != null) endAt = at;
+            else callOff();
+        };
+    }
+
     const prev = outNotes.get(key);
-    if (prev) prev();
+    if (prev) prev(time, true);
 
     try {
         sendAt(port, [0x90 | ch, midi, velocity], time);
@@ -540,14 +572,18 @@ function sendNoteOnChannel(ch, midi, velocity = 100, durMs = 0, { schedule = tru
     }
 
     let done = false;
-    const stop = () => {
-        if (done) return;
-        done = true;
-        if (outNotes.get(key) === stop) outNotes.delete(key);
+    const stop = (at, over = at == null) => {
+        // An off sent ahead must not reach the note that took the key over.
+        if (done || (at != null && outNotes.get(key) !== stop)) return;
+        if (at != null && at - performance.now() > SEND_AHEAD_MS + 1) { ahead(at, () => stop(at, over)); return; }
+        if (over) {
+            done = true;
+            if (outNotes.get(key) === stop) outNotes.delete(key);
+        }
         // Sent even when a note-off was already scheduled: a duplicate
         // note-off is harmless, a missed one is not. Goes through sendAt()
         // too — an unstamped off would overtake the still-queued on.
-        try { sendAt(port, [0x80 | ch, midi, 0]); } catch { /* port went away */ }
+        try { sendAt(port, [0x80 | ch, midi, 0], at); } catch { /* port went away */ }
     };
     outNotes.set(key, stop);
 
@@ -595,6 +631,7 @@ export function stopNoteOut(slot, midi) {
 
 /** Note-off everything we started. Lighter than panic(); use on Stop. */
 export function releaseAllOut() {
+    forgetWaiting();
     for (const stop of [...outNotes.values()]) stop();
     outNotes.clear();
 }
@@ -612,6 +649,7 @@ export function releaseAllOut() {
  * never implemented it.
  */
 export function panic() {
+    forgetWaiting();
     outNotes.clear();
     // A device left running by a closing tab is the worst kind of stuck
     // note: panic() is what pagehide calls.

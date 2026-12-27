@@ -223,6 +223,9 @@ export function createSectionSequence(project, section, opts = {}) {
                     events.push({
                         midi: n.midi,
                         vel: n.vel,
+                        ...(n.tick ? { tick: n.tick } : {}),
+                        ...(n.hits > 1 ? { hits: n.hits } : {}),
+                        ...(n.hits > 1 && n.velEnd != null ? { velEnd: n.velEnd } : {}),
                         ...(humanize ? { humanize } : {}),
                         // Cut at the clip's end: a clip stopped part-way
                         // through its pattern takes its notes with it.

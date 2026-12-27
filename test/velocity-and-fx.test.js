@@ -37,6 +37,10 @@ describe('velocity on the note', () => {
         assert.equal('vel' in setVelocity(p, 0, 0, null), false, 'cleared back to the default');
         assert.equal(setVelocity(p, 2, 0, 80), null, 'the note sounds at 2 but does not start there');
         assert.equal(setVelocity(p, 0, 1, 80), null, 'no note in that lane');
+        const off = p.notes[0].start + p.notes[0].dur;
+        assert.equal(setVelocity(p, off, 0, 30).velEnd, 30, 'on its OFF: where its hits end');
+        assert.equal('vel' in p.notes[0], false);
+        assert.equal('velEnd' in setVelocity(p, off, 0, null), false);
     });
 
     test('copy and paste carry the velocity with the note', () => {

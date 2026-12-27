@@ -65,6 +65,7 @@ import {
     COLS_PER_MEASURE, createTrack, addClip, clipCols,
     MIN_BPM, MAX_BPM, defaultPatternName, DEFAULT_VELOCITY,
 } from './project-model.js';
+import { hitSpans, hitVelocity, nudgeNotes, setEndVelocity, setHits, timingControls } from './note-timing.js';
 import { msPerColumn } from '../synth/section-sequencer.js';
 import { createTransport } from '../synth/transport.js';
 import { ENGINE_PERCUSSION, DRUM_NAMES, drumOfNote } from '../synth/perc-params.js';
@@ -507,6 +508,16 @@ export function createPianoroll(opts) {
     copyBtn.disabled = true;
     controls.appendChild(toolSplit);
     controls.appendChild(copyBtn);
+    // Hits and nudge, for the selected notes; once here, once in the more-menu.
+    const timings = [0, 1].map(() => timingControls({
+        cls: 'pianoroll-btn',
+        arrows: ['\u25C2', '\u25B8'],
+        keys: { hits: 'Alt+Up, Alt+Down', nudge: 'Alt+Left, Alt+Right' },
+        onHits: (h) => { if (setHits([...selected], h)) hitsChanged(); },
+        onEnd: (v) => { if (setEndVelocity([...selected], v)) commitNotes(); },
+        onNudge: nudgeSelected,
+    }));
+    controls.appendChild(timings[0].el);
 
     // Ellipsis menu (mobile)
     const moreBtn = document.createElement('button');
@@ -535,6 +546,7 @@ export function createPianoroll(opts) {
     const copyBtnMobile = mkBtn('pianoroll-copy', COPY_LABEL, COPY_TITLE);
     copyBtnMobile.disabled = true;
     moreMenu.appendChild(copyBtnMobile);
+    moreMenu.appendChild(timings[1].el);
     // Copy arms the stamp; Copy again while armed cancels it.
     for (const b of [copyBtn, copyBtnMobile]) b.addEventListener('click', () => { if (placing) cancelPlacement(); else copySelection(); });
 
@@ -628,7 +640,7 @@ export function createPianoroll(opts) {
         const offset = (measures - 1) * COLS_PER_MEASURE;
         const cloned = notes
             .filter(n => n.start >= offset && n.start < offset + COLS_PER_MEASURE)
-            .map(n => ({ midi: n.midi, start: n.start + COLS_PER_MEASURE, dur: n.dur }));
+            .map(n => ({ ...n, start: n.start + COLS_PER_MEASURE }));
         setMeasures(measures + 1);
         notes.push(...cloned);
         updateMeasureButtons();
@@ -722,7 +734,7 @@ export function createPianoroll(opts) {
     // follows the pointer; a click puts it down. `notes` are relative to
     // the group's top-left cell (first column, highest row); `col`/`row`
     // is that cell under the pointer, null while the pointer is off-grid.
-    let placing = null;               // {notes: [{rowOff, start, dur}], span, rows, col, row}
+    let placing = null;               // {notes: [{note, rowOff, start, dur}], span, rows, col, row}
     /**
      * Write the edited pattern(s) back and refresh playback. Only patterns
      * the roll changed are written — a pattern renamed in the Section editor
@@ -909,13 +921,26 @@ export function createPianoroll(opts) {
     function drawNote(ctx, ox, n, color, active) {
         const r = NOTES.findIndex(nn => nn.midi === n.midi);
         if (r < 0) return;
-        const x = ox + LABEL_W + n.start * COL_W;
+        const spans = hitSpans(n);
+        const x = ox + LABEL_W + (n.start + spans[0].from) * COL_W;
         const y = HEADER_H + r * ROW_H;
-        const w = n.dur * COL_W - 1;
+        const w = (n.dur - spans[0].from) * COL_W - 1;
         const isSel = active && selected.has(n);
         ctx.fillStyle = color;
-        ctx.globalAlpha = isSel ? 1 : active ? 0.85 : 0.25;
+        const alpha = isSel ? 1 : active ? 0.85 : 0.25;
+        // Hits that fade or build up: each as high as it is loud, the loudest full.
+        const ramp = n.velEnd != null && n.hits > 1;
+        ctx.globalAlpha = ramp ? alpha * 0.4 : alpha;
         ctx.fillRect(x + 1, y + 1, w, ROW_H - 2);
+        if (ramp) {
+            ctx.globalAlpha = alpha;
+            const loudest = Math.max(hitVelocity(n, 0), n.velEnd);
+            spans.forEach(({ from, to }, i) => {
+                const h = (ROW_H - 2) * hitVelocity(n, i) / loudest;
+                ctx.fillRect(x + 1 + (from - spans[0].from) / (n.dur - spans[0].from) * w, y + ROW_H - 1 - h,
+                    (to - from) / (n.dur - spans[0].from) * w, h);
+            });
+        }
         ctx.globalAlpha = 1.0;
         if (!active) return;
         ctx.strokeStyle = '#fff';
@@ -926,6 +951,10 @@ export function createPianoroll(opts) {
         ctx.fillStyle = 'rgba(255,255,255,0.5)';
         ctx.fillRect(x + 1, y + 1, handleW, ROW_H - 2);
         ctx.fillRect(x + w - handleW, y + 1, handleW, ROW_H - 2);
+        // A cut where each further hit begins, unless they would cover the note.
+        if ((spans[0].to - spans[0].from) * COL_W < 4) return;
+        ctx.fillStyle = '#0d0d1a';
+        for (const { from } of spans.slice(1)) ctx.fillRect(ox + LABEL_W + (n.start + from) * COL_W - 0.5, y + 1, 2, ROW_H - 2);
     }
 
     function drawNotes(ctx, ox) {
@@ -1095,7 +1124,7 @@ export function createPianoroll(opts) {
         // Proximity check for notes in this row (the edited track only)
         const candidates = notes.filter(n => n.midi === midi);
         for (const n of candidates) {
-            const startX = LABEL_W + n.start * COL_W;
+            const startX = LABEL_W + (n.start + hitSpans(n)[0].from) * COL_W;
             const endX = LABEL_W + (n.start + n.dur) * COL_W;
             if (Math.abs(x - endX) <= RESIZE_MARGIN) return { note: n, side: 'right' };
             if (Math.abs(x - startX) <= RESIZE_MARGIN) return { note: n, side: 'left' };
@@ -1312,6 +1341,43 @@ export function createPianoroll(opts) {
         groupResize = null;
     }
 
+    function nudgeSelected(by) {
+        if (nudgeNotes([...selected], by, { all: notes, cols: totalCols() })) commitNotes();
+    }
+
+    /** One hit more or less, from the most the selected notes have. */
+    function stepHits(by) {
+        const most = Math.max(...[...selected].map(n => n.hits || 1));
+        if (setHits([...selected], most + by)) hitsChanged();
+    }
+
+    function hitsChanged() {
+        commitNotes();
+        if (!playing && !looping) preview();
+    }
+
+    /** Sound a clicked note, or the one just given its hits, as it will play. */
+    function preview(note = selected.size === 1 ? [...selected][0] : null) {
+        if (!note) return;
+        const entry = getSlotData(currentSlot());
+        const ms = 60000 / getBpm() / 4;
+        const spans = hitSpans(note);
+        const now = performance.now();
+        spans.forEach(({ from, to }, i) => {
+            const how = {};
+            if (i) how.at = now + (from - spans[0].from) * ms;
+            if (hitVelocity(note, i) != null) how.velocity = hitVelocity(note, i);
+            playNoteFn(note.midi, (to - from) * ms, entry ? entry.voiceData : null, currentSlot(), how);
+        });
+    }
+
+    /** A click on a note that did not move it: heard, and selected. */
+    function clickNote(note, sound) {
+        if (sound) preview(note);
+        if (!selected.has(note)) { selected.clear(); selected.add(note); }
+        draw();
+    }
+
     function deleteSelected() {
         if (selected.size === 0) return;
         for (const n of selected) {
@@ -1335,7 +1401,7 @@ export function createPianoroll(opts) {
         const minRow = Math.min(...list.map(rowOf));
         const maxRow = Math.max(...list.map(rowOf));
         placing = {
-            notes: list.map(n => ({ rowOff: rowOf(n) - minRow, start: n.start - minStart, dur: n.dur })),
+            notes: list.map(n => ({ rowOff: rowOf(n) - minRow, note: { ...n }, start: n.start - minStart, dur: n.dur })),
             span: Math.max(...list.map(n => n.start + n.dur)) - minStart,
             rows: maxRow - minRow + 1,
             col: null, row: null,
@@ -1370,7 +1436,7 @@ export function createPianoroll(opts) {
         for (const c of stamp.notes) {
             const start = at + c.start;
             if (start >= totalCols()) continue;
-            const n = { midi: NOTES[top + c.rowOff].midi, start, dur: clampDur(start, c.dur) };
+            const n = { ...c.note, midi: NOTES[top + c.rowOff].midi, start, dur: clampDur(start, c.dur) };
             notes.push(n);
             selected.add(n);
         }
@@ -1418,10 +1484,11 @@ export function createPianoroll(opts) {
             b.disabled = selected.size === 0 && !placing;
             b.classList.toggle('active', !!placing);     // lit while the stamp is armed
         }
+        for (const t of timings) t.sync([...selected]);
     }
 
-    // Keyboard: Delete removes the selection, Escape drops it (or cancels an
-    // armed stamp), Ctrl/Cmd+C copies — never while typing in a field.
+    // Keyboard: Delete removes the selection, Alt+arrows nudge it and set its
+    // hits, Escape drops it (or cancels an armed stamp), Ctrl/Cmd+C copies — never while typing in a field.
     function onKeyDown(e) {
         const tag = e.target && e.target.tagName;
         if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
@@ -1431,6 +1498,13 @@ export function createPianoroll(opts) {
         if (placing && e.key === 'Escape') { cancelPlacement(); return; }
         if (selected.size === 0) return;
         if (e.key === 'Escape') { clearSelection(); return; }
+        if (e.altKey && !mod && !e.shiftKey && /^Arrow/.test(e.key)) {
+            e.preventDefault();                 // Alt+Left is the browser's Back
+            if (e.key === 'ArrowLeft') nudgeSelected(-1);
+            else if (e.key === 'ArrowRight') nudgeSelected(1);
+            else stepHits(e.key === 'ArrowUp' ? 1 : -1);
+            return;
+        }
         if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); }
     }
     document.addEventListener('keydown', onKeyDown);
@@ -1632,12 +1706,7 @@ export function createPianoroll(opts) {
                 onNotesChange();
                 saveState();
             } else {
-                // Click preview
-                const entry = getSlotData(currentSlot());
-                const voiceData = entry ? entry.voiceData : null;
-                const bpm = getBpm();
-                const msPerSixteenth = 60000 / bpm / 4;
-                playNoteFn(resizingNote.midi, resizingNote.dur * msPerSixteenth, voiceData, currentSlot());
+                clickNote(resizingNote, true);
             }
             endResize();
             return;
@@ -1647,12 +1716,7 @@ export function createPianoroll(opts) {
             if (moveCommitted) {
                 commitNotes();
             } else {
-                // Click preview — look up voice data from slot
-                const entry = getSlotData(currentSlot());
-                const voiceData = entry ? entry.voiceData : null;
-                const bpm = getBpm();
-                const msPerSixteenth = 60000 / bpm / 4;
-                playNoteFn(movingNote.midi, movingNote.dur * msPerSixteenth, voiceData, currentSlot());
+                clickNote(movingNote, true);
             }
             endMove();
             return;
@@ -1974,6 +2038,8 @@ export function createPianoroll(opts) {
                 draw();
                 onNotesChange();
                 saveState();
+            } else {
+                clickNote(resizingNote, false);
             }
             endResize();
             return;
@@ -1981,6 +2047,7 @@ export function createPianoroll(opts) {
 
         if (movingNote) {
             if (moveCommitted) commitNotes();
+            else clickNote(movingNote, false);
             endMove();
             return;
         }

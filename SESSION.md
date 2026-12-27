@@ -6,6 +6,54 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
+### Ratchet, triplets, groove, syncopation — phases agreed 2026-12-27, P1 DONE
+
+A row is six ticks, as in the classic trackers (user), so an eighth triplet is
+8 ticks and a sixteenth triplet 4. No quintuplets: too rare to be worth it (user).
+
+- **P1 — between the rows.** A note may carry `tick` (1–5: how far into its
+  first row it starts; its end stays on the grid) and `hits` (2–8: struck that
+  often, evenly from there to its end). Both absent at their defaults, so old
+  projects are stored as before; format version 4, which older pages refuse.
+  - `velEnd` (user's idea): the velocity on a ratchet's note-off, which its last
+    hit has; those between go there evenly, down or up. Tracker: the velocity
+    cell beside the OFF. Both editors: [End vel] next to [Hits], also for notes
+    without an OFF of their own. Humanize moves the whole ratchet by the same.
+    It is not sent as a MIDI release velocity.
+  - `note-timing.js`: where hits fall, nudging, the [Hits] [◂ 0 ▸] controls.
+    Pattern editor: the selected notes (a click or tap now selects a note),
+    Alt+Left/Right nudge, Alt+Up/Down hits; a nudge goes on into the next row.
+    Tracker: selection or cursor cell, Alt+Up/Down and Alt+Left/Right; stays
+    within the row, since lanes and note identity are by row. `↓3×4` = 3 ticks
+    late, 4 hits.
+  - Fixed in passing: in the Tracker a mouse move that Chrome makes up for a
+    resting pointer pulled a carried block back from where the arrows had it.
+    The Tracker's toolbar wraps on narrow screens.
+  - The browser test "a clipped row clears by tapping its meter" fails about one
+    time in five when run alone, with and without P1 (compared on HEAD).
+  - `player.js`: everything has its time in ticks of the clock; what is due
+    later than the row being armed waits in `queue`. The same pitch again on a
+    slot drops what the older note still had to do.
+  - **The time of a note off the tick is kept by the engine**, not by a page
+    timer: `at` goes along through note-output → playNote → audio-manager, and
+    the worklet renders up to it (engine protocol 4). Humanize uses it too. For
+    MIDI out the message is stamped, but held back until 30 ms before: what is
+    at the port cannot be recalled by Stop.
+  - Same in the WAV export, the MIDI export (20 file ticks each), auditions,
+    live sessions, undo, sync and sharing. The live session's note atom gained
+    the two fields; both sides need the new page to hear them.
+  - Unit: `note-timing`, `processor-queue`, `player`, `transport`,
+    `midi-output-routing`. e2e: `note-timing`.
+- **P2 — triplets.** Per beat 4, 3 or 6 steps; both editors draw such a beat with
+  its own cells beside normal ones. Notes already there stay. Needs note ends
+  between the rows and several notes of one pitch in a row, so the identity
+  `start:midi` changes then.
+- **P3 — groove.** Swing, laid back, pushed, with an amount; moves times and
+  accents, not the notes. Open: one per project with opt-out per track, or one
+  per track?
+- **P4 — syncopation.** Proposed: "Push" moves selected on-beat notes an eighth or
+  sixteenth earlier and holds them over. Open: is that what the user means?
+
 ### Cut one sound out of a longer .wav before the upload — phases agreed 2026-12-25, P1 DONE, P2 ready for review
 
 The user's request: isolate a sound from a .wav containing many, on the client,

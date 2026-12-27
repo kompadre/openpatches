@@ -15,6 +15,7 @@ let proc;
 
 before(async () => {
     globalThis.sampleRate = 44100;
+    globalThis.currentFrame = 0;
     globalThis.AudioWorkletProcessor = class {
         constructor() { this.port = { sent: [], postMessage(m) { this.sent.push(m); }, onmessage: null }; }
     };

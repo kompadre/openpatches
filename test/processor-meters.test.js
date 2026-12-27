@@ -37,6 +37,7 @@ class FakePort {
 
 before(async () => {
     globalThis.sampleRate = SR;
+    globalThis.currentFrame = 0;
     globalThis.AudioWorkletProcessor = class {
         constructor() { this.port = new FakePort(); }
     };

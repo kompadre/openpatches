@@ -6,7 +6,7 @@
 //   name · bpm · tags · fx/<field>                    the project
 //   pattern/<id>                                      exists
 //   pattern/<id>/{name,kind,color,measures,created}
-//   pattern/<id>/note/<start>:<midi>                  value: dur, or {dur, vel}
+//   pattern/<id>/note/<start>:<midi>                  value: dur, or {dur, vel?, tick?, hits?, velEnd?}
 //   track/<id>                                        exists
 //   track/<id>/{name,slot,patchId,voiceData,engine,parked,volume,mute,solo,compact,divider}
 //   track/<id>/kit/<drum>                             one drum's knobs, whole
@@ -44,7 +44,7 @@
 // Pure: no DOM, no session, no transport.
 
 import {
-    MAX_SLOTS, patternCols, clipCols, getPattern,
+    MAX_SLOTS, MAX_HITS, TICKS_PER_ROW, patternCols, clipCols, getPattern,
     createPattern, createTrack, createSection, createClip,
 } from './project-model.js';
 import { relane } from './tracker-model.js';
@@ -138,8 +138,15 @@ export function readAtoms(body) {
 
 export const noteKey = (n) => n.start + ':' + n.midi;
 
-/** A note atom's value: bare `dur`, or `{dur, vel}` once a velocity is set. */
-const noteValue = (n) => (n.vel != null ? { dur: n.dur, vel: n.vel } : n.dur);
+/** What a note may carry besides its place, pitch and length, and the range of each. */
+const NOTE_EXTRAS = { vel: [1, 127], tick: [1, TICKS_PER_ROW - 1], hits: [2, MAX_HITS], velEnd: [1, 127] };
+
+/** A note atom's value: bare `dur`, or an object once it carries more. */
+const noteValue = (n) => {
+    const v = { dur: n.dur };
+    for (const k of Object.keys(NOTE_EXTRAS)) if (n[k] != null) v[k] = n[k];
+    return Object.keys(v).length > 1 ? v : n.dur;
+};
 
 /**
  * What an atom names, or null when it names nothing: the kind and the
@@ -555,13 +562,14 @@ function setNote(p, start, midi, value) {
         for (let i = p.notes.length - 1; i >= 0; i--) if (same(p.notes[i])) p.notes.splice(i, 1);
         return;
     }
-    // Bare `dur`, or `{dur, vel}` (see noteValue).
-    const dur = value && typeof value === 'object' ? value.dur : value;
-    const vel = value && typeof value === 'object' ? Math.round(Number(value.vel)) : NaN;
-    const d = Math.max(1, Math.round(Number(dur)) || 1);
+    const v = value && typeof value === 'object' ? value : { dur: value };   // see noteValue
+    const d = Math.max(1, Math.round(Number(v.dur)) || 1);
     let n = p.notes.find(same);
     if (n) n.dur = d; else p.notes.push(n = { midi, start, dur: d });
-    if (vel >= 1 && vel <= 127) n.vel = vel; else delete n.vel;
+    for (const [k, [min, max]] of Object.entries(NOTE_EXTRAS)) {
+        const x = Math.round(Number(v[k]));
+        if (x >= min && x <= max) n[k] = x; else delete n[k];
+    }
 }
 
 // --- Invariants ---

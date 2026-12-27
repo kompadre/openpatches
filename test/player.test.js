@@ -473,6 +473,108 @@ describe('humanize (phase 5)', () => {
     });
 });
 
+describe('between the rows: ticks and hits', () => {
+    function playing(notes, track = {}) {
+        const p = createProject({ name: 'P' });
+        const t = addTrack(p, { id: 'tA', slot: 0, ...track });
+        const pat = addPattern(p, { id: 'pA', notes });
+        addClip(p, p.sections[0], { id: 'cA', trackId: t.id, patternId: pat.id, startCol: 0 });
+        return createPlayer(createSectionSequence(p, p.sections[0]));
+    }
+    /** What `ticks` ticks sound, as [type, midi, when in ticks]. */
+    function heard(player, ticks, from = 0) {
+        const out = [];
+        for (let i = from; i < from + ticks; i++) {
+            const st = player.tick();
+            for (const e of st.events) out.push([e.type, e.midi, i + (e.offset || 0)]);
+            for (const e of st.early) out.push([e.type, e.midi, i + 1 + e.offset]);
+        }
+        return out.map(([type, midi, at]) => [type, midi, Math.round(at * 1000) / 1000]);
+    }
+    const from0 = (player, ticks) => { player.start(0); return heard(player, ticks); };
+
+    test('a note starts its ticks into the row and ends where it did', () => {
+        assert.deepEqual(from0(playing([{ ...N(60, 2, 2), tick: 3 }]), 8), [['on', 60, 2.5], ['off', 60, 4]]);
+    });
+
+    test('hits are even, each ending where the next begins, the off first', () => {
+        assert.deepEqual(from0(playing([{ ...N(60, 0, 4), hits: 3 }]), 8), [
+            ['on', 60, 0],
+            ['off', 60, 1.333], ['on', 60, 1.333],
+            ['off', 60, 2.667], ['on', 60, 2.667],
+            ['off', 60, 4],
+        ]);
+    });
+
+    test('ticks and hits together: the hits share what is left of the note', () => {
+        assert.deepEqual(from0(playing([{ ...N(60, 0, 2), tick: 3, hits: 2 }]), 4),
+            [['on', 60, 0.5], ['off', 60, 1.25], ['on', 60, 1.25], ['off', 60, 2]]);
+    });
+
+    test('an end velocity: the last hit has it, the others go there evenly', () => {
+        const vels = (note, track) => {
+            const player = playing([{ ...N(60, 0, 4), ...note }], track);
+            player.start(0);
+            return Array.from({ length: 5 }, () => player.tick()).flatMap(s => [...s.events, ...s.early])
+                .filter(e => e.type === 'on').map(e => e.vel);
+        };
+        assert.deepEqual(vels({ hits: 4, velEnd: 10 }), [100, 70, 40, 10]);
+        assert.deepEqual(vels({ hits: 3, vel: 20, velEnd: 120 }), [20, 70, 120], 'upwards too');
+        assert.deepEqual(vels({ hits: 2, vel: 50 }), [50, 50]);
+        assert.deepEqual(vels({ vel: 50, velEnd: 10 }), [50], 'one hit has no way to go');
+        // Humanize moves the whole ratchet, not each hit by itself.
+        const [a, b, c] = vels({ hits: 3, vel: 80, velEnd: 40 }, { humanize: { timing: 0, velocity: 1 } });
+        assert.notEqual(a, 80);
+        assert.deepEqual([a - b, b - c], [20, 20]);
+    });
+
+    test('a plain note is what it always was: no offset, no extra fields', () => {
+        const player = playing([N(60, 0, 1), { ...N(62, 0, 1), hits: 2 }]);
+        player.start(0);
+        const on = player.tick().events.find(e => e.midi === 60);
+        for (const k of ['offset', 'early', 'tick', 'hits']) assert.ok(!(k in on), k);
+    });
+
+    test('a half-speed track stretches both', () => {
+        assert.deepEqual(from0(playing([{ ...N(60, 0, 1), tick: 3, hits: 1 }, { ...N(62, 1, 1), hits: 2 }], { divider: 2 }), 6),
+            [['on', 60, 1], ['off', 60, 2], ['on', 62, 2], ['off', 62, 3], ['on', 62, 3], ['off', 62, 4]]);
+    });
+
+    test('the same pitch again takes over: hits still to come are dropped', () => {
+        // The second note starts inside the first one's hits.
+        assert.deepEqual(from0(playing([{ ...N(60, 0, 4), hits: 4 }, N(60, 2, 1)]), 6), [
+            ['on', 60, 0], ['off', 60, 1], ['on', 60, 1], ['off', 60, 2], ['on', 60, 2], ['off', 60, 3],
+        ]);
+    });
+
+    test('a refresh in the middle changes nothing', () => {
+        const notes = [{ ...N(60, 0, 4), hits: 3 }, { ...N(62, 1, 2), tick: 4 }, { ...N(64, 2, 1), hits: 5 }];
+        const whole = from0(playing(notes), 8);
+        for (let cut = 1; cut < 8; cut++) {
+            const a = playing(notes);
+            a.start(0);
+            const first = heard(a, cut);
+            const b = playing(notes);
+            b.start(0);
+            assert.equal(b.restore(a.snapshot()), true);
+            assert.deepEqual([...first, ...heard(b, 8 - cut, cut)], whole, 'handed over after tick ' + cut);
+        }
+    });
+
+    test('every on gets its off, in time order, with humanize and over the loop', () => {
+        const notes = [{ ...N(60, 0, 3), hits: 7 }, { ...N(60, 3, 2), tick: 5, hits: 8 }, { ...N(62, 14, 2), hits: 5 }, N(60, 15, 1)];
+        const events = from0(playing(notes, { humanize: { timing: 1, velocity: 1 } }), 200);
+        let last = -1;
+        const open = new Map();
+        for (const [type, midi, at] of events) {
+            if (type === 'on') open.set(midi, at);
+            else { assert.ok(open.has(midi), 'an off without its on at ' + at); open.delete(midi); }
+        }
+        for (const [, at] of open) assert.ok(at > 195, 'left hanging since ' + at);
+        for (const [,, at] of events) { assert.ok(at >= last - 1, 'order'); last = Math.max(last, at); }
+    });
+});
+
 describe('the piece', () => {
     function piece() {
         const p = createProject({ name: 'P' });

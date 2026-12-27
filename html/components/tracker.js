@@ -36,7 +36,8 @@
 //
 // **Velocity column, per lane** (expanded tracks): each sub-lane is a note
 // cell plus a velocity cell. On the velocity cell, digits roll the note's
-// velocity (1–127; Delete returns it to the default, shown dim). Velocity
+// velocity (1–127; Delete returns it to the default, shown dim). Beside an
+// OFF they roll the velocity the note's hits end at. Velocity
 // lives on the note, so every placement of the pattern shares it.
 //
 // **Effects column, one per track**, at the track's right edge: a letter
@@ -114,6 +115,7 @@ import {
     dividerOf, defaultPatternName, DEFAULT_VELOCITY, MAX_FX_ARG, sectionFx, fxAt, setSectionFx,
     HUMANIZE_LEVELS, humanizeOf, planPush, applyPush,
 } from './project-model.js';
+import { nudgeNotes, setEndVelocity, setHits, timingControls, timingMark } from './note-timing.js';
 import { presenceOn, markPresence, onPresence } from './presence.js';
 import { describeCommand, commandByLetter } from '../synth/tracker-commands.js';
 import { reportCursor, cursorsIn, onCursors } from './cursors.js';
@@ -194,7 +196,8 @@ export function createTracker(opts) {
     // clipId }) — null while the pointer is off the grid or off any clip.
     // `source` is where it came from (pattern, its note objects, and the
     // block in section rows); `cut` removes those notes on placing.
-    let stamp = null;         // { block, at, cut, source }
+    let stamp = null;         // { block, at, cut, source, led } — led: the pointer moved it last, not the keys
+    let pointerAt = '';       // where the last mousemove was
     // The clipboard: what the last placed stamp held. Ctrl+V pastes it at
     // the cursor; Escape empties it.
     let clip = null;          // { block }
@@ -258,6 +261,17 @@ export function createTracker(opts) {
         copyBtn.disabled = !stamp && !selRect() && !cursorTarget();
         copyBtn.classList.toggle('active', !!stamp);
     }
+
+    const timing = timingControls({
+        cls: 'tracker-btn',
+        arrows: ['▴', '▾'],
+        keys: { hits: 'Alt+Left, Alt+Right', nudge: 'Alt+Up, Alt+Down' },
+        onHits: hitHere,
+        onEnd: endHere,
+        onNudge: nudgeHere,
+    });
+    controls.appendChild(timing.el);
+
     const status = document.createElement('span');
     status.className = 'tracker-status';
     controls.appendChild(status);
@@ -509,6 +523,7 @@ export function createTracker(opts) {
         drawStamp(ctx);
         drawGhosts(ctx);
         syncCopyBtn();
+        timing.sync(notesHere().notes);
         reportViewport();
     }
 
@@ -923,6 +938,15 @@ export function createTracker(opts) {
         return drums ? DRUM_NAMES[drumOfNote(midi)].short : noteName(midi);
     }
 
+    /** Ticks and hits, small, in what the note's name leaves of its cell. */
+    function drawMark(ctx, t, e, x) {
+        const mark = timingMark(e.note);
+        if (!mark) return;
+        const w = ctx.measureText(nameOn(t, e.midi)).width + 2;
+        ctx.fillStyle = '#7fc8a9';
+        ctx.fillText(mark, x + w, e.col * ROW_H + ROW_H / 2, LANE_W - 5 - w);
+    }
+
     function drawExpanded(ctx, t) {
         drawDoubles(ctx, t);
         for (const e of t.events) {
@@ -930,6 +954,7 @@ export function createTracker(opts) {
             const dbl = doubles.get(e.note);
             ctx.fillStyle = drag && drag.event === e ? '#666' : dbl ? MERGE : '#e8e8f0';
             ctx.fillText(nameOn(t, e.midi), x, e.col * ROW_H + ROW_H / 2);
+            drawMark(ctx, t, e, x);
             // The lane's velocity sub-cell: the note's, dim at the default.
             const v = e.note.vel;
             ctx.fillStyle = v != null ? '#9fb4d8' : '#454a5e';
@@ -937,6 +962,12 @@ export function createTracker(opts) {
             if (e.off) {
                 ctx.fillStyle = '#667';
                 ctx.fillText('OFF', x, e.end * ROW_H + ROW_H / 2);
+                // Beside it, the velocity its hits end at: dim where they are all alike.
+                const to = e.note.velEnd;
+                if (to != null || e.note.hits > 1) {
+                    ctx.fillStyle = to != null ? '#9fb4d8' : '#454a5e';
+                    ctx.fillText(String(to ?? v ?? DEFAULT_VELOCITY), x + LANE_W, e.end * ROW_H + ROW_H / 2, VEL_W - 6);
+                }
             }
         }
     }
@@ -950,6 +981,7 @@ export function createTracker(opts) {
             const dbl = cell.starts.some(e => doubles.has(e.note));
             ctx.fillStyle = dbl ? MERGE : first ? '#e8e8f0' : '#667';
             ctx.fillText(label, t.x + 4, col * ROW_H + ROW_H / 2, t.laneW - 8);
+            if (first && n === 1) drawMark(ctx, t, first, t.x + 4);
         }
     }
 
@@ -1501,7 +1533,31 @@ export function createTracker(opts) {
         };
     }
 
-    /** Fill (midi) or OFF (null) or empty ('clear') the selected block. */
+    /** The notes that start in the selection, or in the cursor's cell, and their pattern. */
+    function notesHere() {
+        const at = selTarget() || cursorTarget();
+        if (!at) return { notes: [] };
+        const last = at.track.compact ? MAX_LANES - 1 : at.l1;
+        return { pattern: at.pattern, notes: blockNotes(at.pattern, at.p0, at.p1, at.l0, last) };
+    }
+
+    function hitHere(hits) {
+        const { pattern, notes } = notesHere();
+        if (setHits(notes, hits)) edited(pattern);
+    }
+
+    function endHere(vel) {
+        const { pattern, notes } = notesHere();
+        if (setEndVelocity(notes, vel)) edited(pattern);
+    }
+
+    function nudgeHere(by) {
+        const { pattern, notes } = notesHere();
+        if (!notes.length) return;
+        if (nudgeNotes(notes, by, { all: pattern.notes, cols: patternCols(pattern), inRow: true })) edited(pattern);
+        else say('A nudge stays within the row: move the note to go further');
+    }
+
     /**
      * Fill (midi) or OFF (null) or empty ('clear') the selected block. A
      * note goes into the block's first lane only — the same note again in
@@ -1626,17 +1682,20 @@ export function createTracker(opts) {
         const at = target();
         if (!at) return;
         const v = Math.max(1, rollDigits(d, 127));
-        if (!setVelocity(at.pattern, at.patternCol, at.lane, v)) { say('No note starts here — velocity sits on a note'); return; }
+        const note = setVelocity(at.pattern, at.patternCol, at.lane, v);
+        if (!note) { say('No note starts here — velocity sits on a note, or on its OFF'); return; }
         edited(at.pattern);
-        say('Velocity ' + v);
+        if (note.start === at.patternCol) say('Velocity ' + v);
+        else say('End velocity ' + v + (note.hits > 1 ? '' : ' — heard once the note has more than one hit'));
     }
 
     function clearVelocity() {
         const at = target();
         if (!at) return;
-        if (!setVelocity(at.pattern, at.patternCol, at.lane, null)) { moveRow(step); return; }
+        const note = setVelocity(at.pattern, at.patternCol, at.lane, null);
+        if (!note) { moveRow(step); return; }
         edited(at.pattern);
-        say('Velocity back to the default (' + DEFAULT_VELOCITY + ')');
+        say(note.start === at.patternCol ? 'Velocity back to the default (' + DEFAULT_VELOCITY + ')' : 'End velocity cleared: every hit alike');
         moveRow(step);
     }
 
@@ -1713,6 +1772,14 @@ export function createTracker(opts) {
         }
         if (e.key === 'Escape' && clip) {
             forgetClipboard();
+            eat();
+            return;
+        }
+        // Alt+arrows: the ticks run down with the rows, the hits across.
+        if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Arrow/.test(e.key)) {
+            const by = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1;
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') nudgeHere(by);
+            else hitHere(Math.max(1, ...notesHere().notes.map(n => n.hits || 1)) + by);
             eat();
             return;
         }
@@ -2039,6 +2106,7 @@ export function createTracker(opts) {
         }
         if (!at) return;
         stamp.at = at;
+        stamp.led = false;
         draw();
         revealStamp();
     }
@@ -2063,6 +2131,7 @@ export function createTracker(opts) {
         if (was && at && was.slot === at.slot && was.lane === at.lane && was.col === at.col) return;
         if (!was && !at) return;
         stamp.at = at;
+        stamp.led = true;
         canvas.style.cursor = at ? 'copy' : 'not-allowed';
         draw();
     }
@@ -2365,7 +2434,11 @@ export function createTracker(opts) {
     // Compact `+` cells carry their full story in the canvas title.
     canvas.addEventListener('mousemove', (e) => {
         const p = pointAt(e);
-        if (stamp) { followStamp(p); return; }
+        // The browser also reports a pointer at rest, when the page scrolled
+        // or changed under it: that must not take the shadow from the keys.
+        const still = pointerAt === e.clientX + ':' + e.clientY;
+        pointerAt = e.clientX + ':' + e.clientY;
+        if (stamp) { if (!still || stamp.led) followStamp(p); return; }
         const t = trackAt(p.x);
         let tip = '';
         const button = pencils.find(h => p.x >= h.x && p.x < h.x + h.w && p.y >= h.y && p.y < h.y + h.h);
@@ -2384,7 +2457,7 @@ export function createTracker(opts) {
         } else if (t && t.track.compact && t.cells) {
             const cell = t.cells.get(p.row);
             if (cell && cell.starts.length + cell.offs.length > 1) {
-                tip = cell.starts.map(ev => nameOn(t, ev.midi) + ' (lane ' + (ev.lane + 1) + ')')
+                tip = cell.starts.map(ev => nameOn(t, ev.midi) + timingMark(ev.note) + ' (lane ' + (ev.lane + 1) + ')')
                     .concat(cell.offs.map(ev => 'OFF (lane ' + (ev.lane + 1) + ')'))
                     .join(', ');
             }

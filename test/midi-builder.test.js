@@ -31,6 +31,34 @@ describe('encodeVLQ', () => {
     });
 });
 
+describe('off the grid', () => {
+    /** [status, tick] of every note event. */
+    function times(notes) {
+        const b = [...patternToMidi({ measures: 1, notes }).subarray(22 + 7)];
+        const out = [];
+        for (let at = 0, i = 0; i < b.length;) {
+            let d = 0;
+            do d = d * 128 + (b[i] & 0x7f); while (b[i++] & 0x80);
+            at += d;
+            if (b[i] === 0xff) break;
+            out.push([b[i] === 0x90 ? 'on' : 'off', at]);
+            i += 3;
+        }
+        return out;
+    }
+    test('a tick is 20 of the file\'s, and hits are notes of their own', () => {
+        assert.deepEqual(times([{ midi: 60, start: 1, dur: 1, tick: 3 }]), [['on', 180], ['off', 240]]);
+        assert.deepEqual(times([{ midi: 60, start: 0, dur: 1, hits: 3 }]),
+            [['on', 0], ['off', 40], ['on', 40], ['off', 80], ['on', 80], ['off', 120]]);
+    });
+
+    test('hits that fade carry their velocities', () => {
+        const bytes = [...patternToMidi({ measures: 1, notes: [{ midi: 60, start: 0, dur: 1, hits: 3, vel: 90, velEnd: 30 }] })];
+        const vels = bytes.flatMap((b, i) => (b === 0x90 && bytes[i + 1] === 60 ? [bytes[i + 2]] : []));
+        assert.deepEqual(vels, [90, 60, 30]);
+    });
+});
+
 describe('patternToMidi', () => {
     // One bar, one C4 quarter: the whole file is small enough to spell out.
     const pattern = { name: 'Test', measures: 1, notes: [{ midi: 60, start: 0, dur: 4, vel: 100 }] };

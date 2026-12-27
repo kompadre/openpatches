@@ -124,6 +124,16 @@ describe('the notes of a piece', () => {
         assert.equal(on.size, 0);
     });
 
+    test('ticks and hits fall between the rows', () => {
+        const session = build();
+        const a = Object.values(session.get().patterns).find(p => p.name === 'A');
+        a.notes = [{ midi: 60, start: 1, dur: 1, tick: 3 }, { midi: 62, start: 4, dur: 2, hits: 4 }];
+        const { notes } = R.pieceNotes(session.get());
+        const ons = (midi) => notes.filter(n => n.type === 'on' && n.midi === midi).map(n => n.ms);
+        assert.deepEqual(ons(60), [187.5]);                      // 125 ms a row
+        assert.deepEqual(ons(62), [500, 562.5, 625, 687.5]);
+    });
+
     test('humanize comes out the same every time, and nothing of a second round slips in', () => {
         const session = build((p, s, s2, t1) => { t1.humanize = { velocity: 1, timing: 1 }; });
         const first = R.pieceNotes(session.get());

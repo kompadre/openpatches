@@ -16,6 +16,8 @@
 // to make the conversion exact: 480 ticks per quarter note = 120 per
 // column, and every note start/duration lands on a whole tick.
 
+import { hitSpans, hitVelocity } from './note-timing.js';
+
 /** Ticks per quarter note (the SMF "division"). */
 export const TPQN = 480;
 /** One tracker/pattern column is a 16th note: a quarter is four of them. */
@@ -46,7 +48,7 @@ const be16 = (n) => [(n >>> 8) & 0xff, n & 0xff];
 /**
  * One pattern as a type-0 SMF: one track, one tempo.
  *
- * @param pattern  `{ name?, measures, notes: [{midi, start, dur, vel?}] }`
+ * @param pattern  `{ name?, measures, notes: [{midi, start, dur, vel?, tick?, hits?, velEnd?}] }`
  *                 — start/dur in columns (16ths), as the model stores them.
  * @param opts     `bpm` (default 120) sets the tempo meta; `channel` (0–15)
  *                 picks the status nibble; `name` writes a track-name meta.
@@ -74,13 +76,13 @@ export function patternToMidi(pattern, { bpm = 120, channel = 0, name } = {}) {
     });
     for (const n of pattern.notes || []) {
         const midi = Math.max(0, Math.min(127, Math.round(n.midi)));
-        const vel = n.vel
-            ? Math.max(1, Math.min(127, Math.round(n.vel)))
-            : DEFAULT_VEL;
+        const velOf = (i) => Math.max(1, Math.min(127, Math.round(hitVelocity(n, i) || DEFAULT_VEL)));
         const start = Math.max(0, Math.round(n.start));
         const dur = Math.max(1, Math.round(n.dur));
-        events.push({ tick: start * TICKS_PER_COLUMN, order: 3, bytes: [0x90 | ch, midi, vel] });
-        events.push({ tick: (start + dur) * TICKS_PER_COLUMN, order: 2, bytes: [0x80 | ch, midi, 0] });
+        for (const [i, { from, to }] of hitSpans({ ...n, dur }).entries()) {
+            events.push({ tick: Math.round((start + from) * TICKS_PER_COLUMN), order: 3, bytes: [0x90 | ch, midi, velOf(i)] });
+            events.push({ tick: Math.round((start + to) * TICKS_PER_COLUMN), order: 2, bytes: [0x80 | ch, midi, 0] });
+        }
     }
     events.push({ tick: endTick, order: 4, bytes: [0xff, 0x2f, 0x00] });
     events.sort((a, b) => a.tick - b.tick || a.order - b.order);
