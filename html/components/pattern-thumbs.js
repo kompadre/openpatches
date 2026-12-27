@@ -14,9 +14,8 @@
 // are made synchronously, so a clip renders with its dots the first time,
 // and there is nothing to revoke.)
 
-import { COLS_PER_MEASURE } from './project-model.js';
+import { COLS_PER_MEASURE, COLS_PER_BEAT } from './project-model.js';
 
-const COLS_PER_BEAT = 4;
 
 const octaveOf = (midi) => Math.floor(midi / 12) - 1;   // MIDI 60 = C4
 

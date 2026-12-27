@@ -3039,7 +3039,7 @@ button.voicebank-patch:focus-visible {
 
 .note-timing { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 .note-timing-field { font-size: 0.72rem; color: #999; margin-right: 4px; }
-.note-timing-hits, .note-timing-end {
+.note-timing-hits, .note-timing-end, .note-timing-beat {
     background: #1e1e36;
     color: #ddd;
     border: 1px solid #3a3a55;
@@ -3048,7 +3048,7 @@ button.voicebank-patch:focus-visible {
 }
 .note-timing-end { width: 2.6rem; box-sizing: border-box; text-align: center; appearance: textfield; -moz-appearance: textfield; }
 .note-timing-end::-webkit-inner-spin-button { display: none; }
-.note-timing-hits:disabled, .note-timing-end:disabled, .note-timing button:disabled { opacity: 0.4; cursor: not-allowed; }
+.note-timing-hits:disabled, .note-timing-end:disabled, .note-timing-beat:disabled, .note-timing button:disabled { opacity: 0.4; cursor: not-allowed; }
 .note-timing-tick { min-width: 0.9rem; text-align: center; font-size: 0.72rem; color: #ccc; }
 
 .pianoroll-hint {
@@ -6178,6 +6178,7 @@ footer {
 
     /* Pianoroll controls: hide non-essential on mobile */
     .pianoroll-controls > .note-timing,
+    .pianoroll-controls > .note-timing-field,
     .pianoroll-controls .pianoroll-btn:not(.pianoroll-more) {
         display: none;
     }
@@ -6574,7 +6575,9 @@ footer {
 .tracker-btn.active { border-color: #e94560; color: #e94560; }
 
 /* Room of its own on the last line of the controls, so a message does not start a new one. */
-.tracker-status { flex: 1 1 8rem; font-size: 0.72rem; color: #e9a045; }
+/* Room for two lines whether or not it says anything: the grid below must not
+   move under the pointer when it does. */
+.tracker-status { flex: 1 1 8rem; font-size: 0.72rem; line-height: 1.15; min-height: 2.3em; margin: -0.2rem 0; align-content: center; color: #e9a045; }
 
 .tracker-field { font-size: 0.72rem; color: #999; }
 .tracker-field select {

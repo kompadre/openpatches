@@ -1,19 +1,21 @@
 // Notes off the grid: where a note's hits fall, moving a note by ticks, and
-// the controls for both, the same in the Pattern editor and the Tracker.
+// the controls for both and for a beat's steps, the same in the Pattern
+// editor and the Tracker.
 //
-// A row has six ticks. `note.tick` (1–5) is how far into its first row a note
-// starts; its end stays where `start` + `dur` puts it. `note.hits` (2–8) is
-// how often it is struck, evenly from there to its end. `note.velEnd` is the
+// Where a note starts and ends: beat-grid.js. `note.hits` (2–8) is
+// how often it is struck, evenly from its start to its end. `note.velEnd` is the
 // velocity of the last hit; those between go there evenly from `note.vel`.
 // All are absent at their defaults (see normalizeNote in project-model.js).
 
-import { TICKS_PER_ROW, MAX_HITS, DEFAULT_VELOCITY } from './project-model.js';
+import { TICKS_PER_ROW, MAX_HITS, DEFAULT_VELOCITY, patternCols } from './project-model.js';
+import { onTick, startOf, endOf, place, cellFrom } from './beat-grid.js';
 
 /** A note's hits as `{from, to}`, in rows from `note.start`. */
 export function hitSpans(note) {
     const first = (note.tick || 0) / TICKS_PER_ROW;
+    const last = note.dur - (note.cut || 0) / TICKS_PER_ROW;
     const hits = note.hits || 1;
-    const at = (i) => first + (note.dur - first) * i / hits;
+    const at = (i) => first + (last - first) * i / hits;
     return Array.from({ length: hits }, (_, i) => ({ from: at(i), to: at(i + 1) }));
 }
 
@@ -24,34 +26,35 @@ export function hitVelocity(note, i) {
     return Math.round(first + (note.velEnd - first) * i / (note.hits - 1));
 }
 
-/** How the Tracker writes it beside the note: '↓3×4' is 3 ticks late, 4 hits. */
-export function timingMark(note) {
-    return (note.tick ? '↓' + note.tick : '') + (note.hits > 1 ? '×' + note.hits : '');
+/** How many ticks into its cell of `pattern` a note starts. */
+export const ticksInCell = (pattern, note) => Math.round((startOf(note) - cellFrom(pattern, startOf(note))) * TICKS_PER_ROW);
+
+/** How the Tracker writes it beside the note: '↓3×4' is 3 ticks into the cell, 4 hits. */
+export function timingMark(note, ticks) {
+    return (ticks ? '↓' + ticks : '') + (note.hits > 1 ? '×' + note.hits : '');
 }
 
 /**
- * Move `notes` by `by` ticks, all or none. Past the last tick of a row a note
- * goes on to the next row and keeps its length in rows.
+ * Move `notes` by `by` ticks, all or none. Inside its cell a note's end stays
+ * where it is; past the cell's edge the note goes on into the next one, and
+ * its end moves along by as much.
  *
- * @param {object[]} all       every note of the pattern
- * @param {number} cols        the pattern's length
- * @param {boolean} [inRow]    refuse to leave the row
+ * @param {object} pattern     the one they are in
+ * @param {boolean} [inCell]   refuse to leave the cell
  * @returns {boolean} whether they moved
  */
-export function nudgeNotes(notes, by, { all, cols, inRow = false }) {
-    const to = notes.map((n) => {
-        const pos = n.start * TICKS_PER_ROW + (n.tick || 0) + by;
-        const start = Math.floor(pos / TICKS_PER_ROW);
-        return { start, tick: pos - start * TICKS_PER_ROW };
-    });
+export function nudgeNotes(notes, by, { pattern, inCell = false }) {
     const moving = new Set(notes);
-    const blocked = (n, { start }) => start !== n.start && (inRow || start < 0 || start + n.dur > cols
-        || all.some(o => !moving.has(o) && o.start === start && o.midi === n.midi));
-    if (!notes.length || notes.some((n, i) => blocked(n, to[i]))) return false;
-    notes.forEach((n, i) => {
-        n.start = to[i].start;
-        if (to[i].tick) n.tick = to[i].tick; else delete n.tick;
+    const to = notes.map((n) => {
+        const from = onTick(startOf(n) + by / TICKS_PER_ROW);
+        const cells = cellFrom(pattern, from) - cellFrom(pattern, startOf(n));
+        return { from, end: onTick(endOf(n) + cells), cells };
     });
+    const blocked = (n, { from, end, cells }) => (inCell && cells !== 0)
+        || from < 0 || end <= from || end > patternCols(pattern)
+        || pattern.notes.some(o => !moving.has(o) && o.midi === n.midi && startOf(o) === from);
+    if (!notes.length || notes.some((n, i) => blocked(n, to[i]))) return false;
+    notes.forEach((n, i) => place(n, to[i].from, to[i].end));
     return true;
 }
 
@@ -76,6 +79,36 @@ export function setEndVelocity(notes, vel) {
         changed = true;
     }
     return changed;
+}
+
+/**
+ * [Beat ▾]: how many steps the beats in hand have.
+ * @param {function} onSteps  (3 | 4 | 6)
+ */
+export function beatControl(onSteps) {
+    const el = document.createElement('label');
+    el.className = 'note-timing-field';
+    el.textContent = 'Beat ';
+    el.title = 'Steps in the beat: 4 sixteenths, 3 eighth triplets or 6 sixteenth triplets. The notes in it move onto the new steps';
+    const steps = document.createElement('select');
+    steps.className = 'note-timing-beat';
+    for (const [value, text] of [['', '–'], ['4', '4'], ['3', '3'], ['6', '6']]) {
+        const o = document.createElement('option');
+        o.value = value;
+        o.textContent = text;
+        o.hidden = value === '';            // shown for beats that differ
+        steps.appendChild(o);
+    }
+    steps.addEventListener('change', () => { if (steps.value) onSteps(Number(steps.value)); });
+    el.appendChild(steps);
+    return {
+        el,
+        /** `list`: the steps of each beat in hand, none when there is none. */
+        sync(list) {
+            steps.disabled = list.length === 0;
+            steps.value = !list.length ? '4' : list.every(s => s === list[0]) ? String(list[0]) : '';
+        },
+    };
 }
 
 /**
@@ -144,7 +177,8 @@ export function timingControls({ cls, arrows, keys, onHits, onEnd, onNudge }) {
 
     return {
         el,
-        sync(notes) {
+        /** The notes in hand and the pattern they are in. */
+        sync(notes, pattern) {
             const same = (f) => (notes.every(n => f(n) === f(notes[0])) ? f(notes[0]) : null);
             for (const b of [hits, earlier, later]) b.disabled = notes.length === 0;
             hits.value = String(notes.length ? same(n => n.hits || 1) ?? 0 : 1);
@@ -156,7 +190,7 @@ export function timingControls({ cls, arrows, keys, onHits, onEnd, onNudge }) {
             // What the hits have without it, or that the notes differ.
             end.placeholder = !struck.length ? '' : alike(n => n.velEnd) && alike(n => n.vel)
                 ? String(struck[0].vel ?? DEFAULT_VELOCITY) : '–';
-            tick.textContent = notes.length ? same(n => n.tick || 0) ?? '–' : '0';
+            tick.textContent = notes.length ? same(n => ticksInCell(pattern, n)) ?? '–' : '0';
         },
     };
 }

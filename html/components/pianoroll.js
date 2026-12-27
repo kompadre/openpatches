@@ -63,9 +63,12 @@ const NOTES = [
 import { selectionMade, onSelectionElsewhere } from './selection-bus.js';
 import {
     COLS_PER_MEASURE, createTrack, addClip, clipCols,
-    MIN_BPM, MAX_BPM, defaultPatternName, DEFAULT_VELOCITY,
+    MIN_BPM, MAX_BPM, defaultPatternName, DEFAULT_VELOCITY, COLS_PER_BEAT, TICKS_PER_ROW,
 } from './project-model.js';
-import { hitSpans, hitVelocity, nudgeNotes, setEndVelocity, setHits, timingControls } from './note-timing.js';
+import { hitSpans, hitVelocity, nudgeNotes, setEndVelocity, setHits, beatControl, timingControls } from './note-timing.js';
+import {
+    TICK, onTick, startOf, endOf, lengthOf, place, cellAt, cellBefore, shiftOnGrid, beatsIn, stepsOf, setBeats, dropBeats,
+} from './beat-grid.js';
 import { msPerColumn } from '../synth/section-sequencer.js';
 import { createTransport } from '../synth/transport.js';
 import { ENGINE_PERCUSSION, DRUM_NAMES, drumOfNote } from '../synth/perc-params.js';
@@ -74,7 +77,7 @@ import { reportCursor, cursorsIn, onCursors } from './cursors.js';
 const ROW_H = 20;
 const COL_W = 30;
 const LABEL_W = 36;
-const HEADER_H = 14; // reserved for measure numbers above grid
+const HEADER_H = 14; // reserved for measure numbers above grid; a click there divides the beat below it
 
 const LEGACY_KEY = 'openpatches_pianoroll';   // migrated by the session; read here only for the follow pref
 const PREFS_KEY = 'openpatches_roll_prefs';   // view-only state (follow-scroll)
@@ -517,6 +520,9 @@ export function createPianoroll(opts) {
         onEnd: (v) => { if (setEndVelocity([...selected], v)) commitNotes(); },
         onNudge: nudgeSelected,
     }));
+    // The steps of the beats the selected notes are in; for a beat without any, its header.
+    const beatControls = [0, 1].map(() => beatControl((steps) => divide(beatsOfSelected(), steps)));
+    controls.appendChild(beatControls[0].el);
     controls.appendChild(timings[0].el);
 
     // Ellipsis menu (mobile)
@@ -546,6 +552,7 @@ export function createPianoroll(opts) {
     const copyBtnMobile = mkBtn('pianoroll-copy', COPY_LABEL, COPY_TITLE);
     copyBtnMobile.disabled = true;
     moreMenu.appendChild(copyBtnMobile);
+    moreMenu.appendChild(beatControls[1].el);
     moreMenu.appendChild(timings[1].el);
     // Copy arms the stamp; Copy again while armed cancels it.
     for (const b of [copyBtn, copyBtnMobile]) b.addEventListener('click', () => { if (placing) cancelPlacement(); else copySelection(); });
@@ -626,7 +633,9 @@ export function createPianoroll(opts) {
     function setMeasures(n) {
         measures = n;
         const p = activePattern();
-        if (p) p.measures = n;
+        if (!p) return;
+        p.measures = n;
+        dropBeats(p);
     }
 
     addMeasureBtn.addEventListener('click', () => {
@@ -641,7 +650,10 @@ export function createPianoroll(opts) {
         const cloned = notes
             .filter(n => n.start >= offset && n.start < offset + COLS_PER_MEASURE)
             .map(n => ({ ...n, start: n.start + COLS_PER_MEASURE }));
+        const p = activePattern();
+        const beats = beatsIn(offset, offset + COLS_PER_MEASURE).map(b => stepsOf(p, b));
         setMeasures(measures + 1);
+        if (p) beats.forEach((steps, i) => setBeats(p, [(offset + COLS_PER_MEASURE) / COLS_PER_BEAT + i], steps));
         notes.push(...cloned);
         updateMeasureButtons();
         draw();
@@ -811,6 +823,7 @@ export function createPianoroll(opts) {
     function drawGrid(ctx, ox) {
         const cols = totalCols();
         const gridW = cols * COL_W;
+        const pattern = activePattern();
 
         // Row backgrounds
         for (let r = 0; r < NOTES.length; r++) {
@@ -824,12 +837,28 @@ export function createPianoroll(opts) {
             const x = ox + LABEL_W + c * COL_W;
             const isMeasureStart = c % COLS_PER_MEASURE === 0;
             const isBeat = c % 4 === 0;
+            if (!isBeat && stepsOf(pattern, Math.floor(c / COLS_PER_BEAT)) !== COLS_PER_BEAT) continue;
             ctx.strokeStyle = isMeasureStart ? '#666' : isBeat ? '#444' : '#2a2a3a';
             ctx.lineWidth = isMeasureStart ? 2 : isBeat ? 1.5 : 0.5;
             ctx.beginPath();
             ctx.moveTo(x, HEADER_H);
             ctx.lineTo(x, CANVAS_H);
             ctx.stroke();
+        }
+
+        // Beats of triplets: their own steps, and how many in the header.
+        ctx.textBaseline = 'top';
+        for (const [b, steps] of Object.entries((pattern && pattern.beats) || {})) {
+            const x = ox + LABEL_W + b * COLS_PER_BEAT * COL_W;
+            const w = COLS_PER_BEAT * COL_W;
+            ctx.fillStyle = '#7fc8a9';
+            ctx.globalAlpha = 0.45;
+            for (let i = 1; i < steps; i++) ctx.fillRect(x + i * w / steps - 0.5, HEADER_H, 1, CANVAS_H - HEADER_H);
+            ctx.globalAlpha = 1;
+            ctx.fillRect(x + 4, HEADER_H - 3, w - 8, 1);
+            ctx.font = 'bold 9px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(String(steps), x + w / 2, 1);
         }
 
         // Measure numbers in header area (left-aligned at each odd measure start)
@@ -897,15 +926,15 @@ export function createPianoroll(opts) {
         if (!p) return;
         for (const r of cursorsIn('roll', { patternId: p.id })) {
             let labelled = false;
-            for (const [start, midi] of r.where.notes) {
-                const n = notes.find(nn => nn.start === start && nn.midi === midi);
+            for (const [start, midi, tick] of r.where.notes) {
+                const n = notes.find(nn => nn.start === start && (nn.tick || 0) === tick && nn.midi === midi);
                 const row = NOTES.findIndex(nn => nn.midi === midi);
                 if (!n || row < 0) continue;
-                const x = ox + LABEL_W + start * COL_W;
+                const x = ox + LABEL_W + startOf(n) * COL_W;
                 const y = HEADER_H + row * ROW_H;
                 ctx.strokeStyle = r.color;
                 ctx.lineWidth = 2;
-                ctx.strokeRect(x + 0.5, y + 0.5, n.dur * COL_W - 1, ROW_H - 1);
+                ctx.strokeRect(x + 0.5, y + 0.5, lengthOf(n) * COL_W - 1, ROW_H - 1);
                 ctx.lineWidth = 1;
                 if (!labelled) {
                     ctx.fillStyle = r.color;
@@ -922,9 +951,9 @@ export function createPianoroll(opts) {
         const r = NOTES.findIndex(nn => nn.midi === n.midi);
         if (r < 0) return;
         const spans = hitSpans(n);
-        const x = ox + LABEL_W + (n.start + spans[0].from) * COL_W;
+        const x = ox + LABEL_W + startOf(n) * COL_W;
         const y = HEADER_H + r * ROW_H;
-        const w = (n.dur - spans[0].from) * COL_W - 1;
+        const w = lengthOf(n) * COL_W - 1;
         const isSel = active && selected.has(n);
         ctx.fillStyle = color;
         const alpha = isSel ? 1 : active ? 0.85 : 0.25;
@@ -937,8 +966,7 @@ export function createPianoroll(opts) {
             const loudest = Math.max(hitVelocity(n, 0), n.velEnd);
             spans.forEach(({ from, to }, i) => {
                 const h = (ROW_H - 2) * hitVelocity(n, i) / loudest;
-                ctx.fillRect(x + 1 + (from - spans[0].from) / (n.dur - spans[0].from) * w, y + ROW_H - 1 - h,
-                    (to - from) / (n.dur - spans[0].from) * w, h);
+                ctx.fillRect(x + 1 + (from - spans[0].from) / lengthOf(n) * w, y + ROW_H - 1 - h, (to - from) / lengthOf(n) * w, h);
             });
         }
         ctx.globalAlpha = 1.0;
@@ -971,14 +999,13 @@ export function createPianoroll(opts) {
 
         // Ghost note(s): where a move started from.
         if (movingNote && moveCommitted && moveOriginal) {
-            const ghosts = groupMove ? groupMove.map(g => ({ start: g.start, midi: g.midi, dur: g.note.dur }))
-                : [{ start: moveOriginal.start, midi: moveOriginal.midi, dur: movingNote.dur }];
+            const ghosts = groupMove ? groupMove : [moveOriginal];
             for (const g of ghosts) {
                 const origRow = NOTES.findIndex(nn => nn.midi === g.midi);
                 if (origRow < 0) continue;
                 const gx = ox + LABEL_W + g.start * COL_W;
                 const gy = HEADER_H + origRow * ROW_H;
-                const gw = g.dur * COL_W - 1;
+                const gw = (g.end - g.start) * COL_W - 1;
                 ctx.fillStyle = slotColor(activeTrackIdx >= 0 ? tracks[activeTrackIdx].slot : currentSlot());
                 ctx.globalAlpha = 0.12;
                 ctx.fillRect(gx + 1, gy + 1, gw, ROW_H - 2);
@@ -1012,7 +1039,8 @@ export function createPianoroll(opts) {
             for (const c of placing.notes) {
                 const r = placing.row + c.rowOff;
                 const start = placing.col + c.start;
-                const w = clampDur(start, c.dur) * COL_W - 1;
+                if (start >= totalCols()) continue;
+                const w = (Math.min(totalCols(), start + c.dur) - start) * COL_W - 1;
                 const x = ox + LABEL_W + start * COL_W;
                 const y = HEADER_H + r * ROW_H;
                 ctx.fillStyle = color;
@@ -1054,7 +1082,7 @@ export function createPianoroll(opts) {
                     const minC = Math.min(dragStart.col, endCol);
                     const maxC = Math.max(dragStart.col, endCol);
                     const x = ox + LABEL_W + minC * COL_W;
-                    const w = (maxC - minC + 1) * COL_W;
+                    const w = (cell(maxC).to - minC) * COL_W;
                     ctx.fillStyle = 'rgba(255,255,255,0.1)';
                     ctx.fillRect(x, HEADER_H + dragStart.row * ROW_H, w, ROW_H);
                 }
@@ -1079,33 +1107,21 @@ export function createPianoroll(opts) {
             drawNotes(ctx, gridWidth());
         }
         const ap = activePattern();
-        reportCursor('roll', ap ? { patternId: ap.id, notes: [...selected].map(n => [n.start, n.midi]) } : null);
+        reportCursor('roll', ap ? { patternId: ap.id, notes: [...selected].map(n => [n.start, n.midi, n.tick || 0]) } : null);
     }
     onCursors(() => draw());
 
     function pixelToCol(px) {
-        const col = Math.floor((px - LABEL_W) / COL_W);
-        return Math.max(0, Math.min(totalCols() - 1, col % totalCols()));
+        const at = Math.floor((px - LABEL_W) / COL_W * TICKS_PER_ROW) / TICKS_PER_ROW;
+        return cell(Math.max(0, Math.min(totalCols() - TICK, at % totalCols()))).from;
     }
+
+    /** The cell of the pattern on screen that holds `col`, in columns: see beat-grid.js. */
+    const cell = (col) => cellAt(activePattern(), col);
+
 
     function pixelToRow(py) {
         return Math.max(0, Math.min(NOTES.length - 1, Math.floor((py - HEADER_H) / ROW_H)));
-    }
-
-    // A note ends at the loop end at the latest; anything longer would play
-    // into the next pass and overlap its own repeat.
-    function clampDur(start, dur) {
-        return Math.max(1, Math.min(totalCols() - start, dur));
-    }
-
-    function noteAt(row, col) {
-        const midi = NOTES[row].midi;
-        return notes.find(n => n.midi === midi && col >= n.start && col < n.start + n.dur);
-    }
-
-    function activeNoteAt(row, col) {
-        const midi = NOTES[row].midi;
-        return notes.find(n => n.midi === midi && col >= n.start && col < n.start + n.dur);
     }
 
     // In follow mode the grid is drawn twice for a seamless loop; a click on
@@ -1124,10 +1140,11 @@ export function createPianoroll(opts) {
         // Proximity check for notes in this row (the edited track only)
         const candidates = notes.filter(n => n.midi === midi);
         for (const n of candidates) {
-            const startX = LABEL_W + (n.start + hitSpans(n)[0].from) * COL_W;
-            const endX = LABEL_W + (n.start + n.dur) * COL_W;
-            if (Math.abs(x - endX) <= RESIZE_MARGIN) return { note: n, side: 'right' };
-            if (Math.abs(x - startX) <= RESIZE_MARGIN) return { note: n, side: 'left' };
+            const startX = LABEL_W + startOf(n) * COL_W;
+            const endX = LABEL_W + endOf(n) * COL_W;
+            const margin = Math.min(RESIZE_MARGIN, (endX - startX) / 3);     // a middle to grab, however short
+            if (Math.abs(x - endX) <= margin) return { note: n, side: 'right' };
+            if (Math.abs(x - startX) <= margin) return { note: n, side: 'left' };
             if (x > startX && x < endX) return { note: n, side: 'move' };
         }
         return null;
@@ -1229,7 +1246,7 @@ export function createPianoroll(opts) {
         for (const n of notes) {
             const r = NOTES.findIndex(nn => nn.midi === n.midi);
             if (r < 0) continue;
-            const nx0 = LABEL_W + n.start * COL_W, nx1 = nx0 + n.dur * COL_W;
+            const nx0 = LABEL_W + startOf(n) * COL_W, nx1 = LABEL_W + endOf(n) * COL_W;
             const ny0 = HEADER_H + r * ROW_H, ny1 = ny0 + ROW_H;
             if (nx0 < right && left < nx1 && ny0 < bottom && top < ny1) selected.add(n);
         }
@@ -1241,46 +1258,33 @@ export function createPianoroll(opts) {
         if (!selected.has(note)) selected.clear();     // grabbing an unselected note drops the selection
         movingNote = note;
         moveStartPos = { x, y };
-        moveOriginal = { start: note.start, midi: note.midi, dur: note.dur };
+        moveOriginal = { note, start: startOf(note), end: endOf(note), midi: note.midi };
         moveCommitted = false;
-        groupMove = selected.size > 1 ? [...selected].map(n => ({ note: n, start: n.start, midi: n.midi })) : null;
+        groupMove = selected.size > 1 ? [...selected].map(n => ({ note: n, start: startOf(n), end: endOf(n), midi: n.midi })) : null;
     }
 
     /**
-     * Apply a move delta. A group moves as one block: the delta is clamped
-     * so that no member leaves the grid, which keeps their spacing intact.
+     * Apply a move delta, in columns as the pointer has it. The grabbed note
+     * goes from cell to cell and the others with it; the delta is clamped so
+     * that no member leaves the grid, which keeps their spacing intact.
      */
     function applyMoveDelta(colOffset, rowOffset) {
-        if (!groupMove) {
-            const newStart = Math.max(0, Math.min(totalCols() - movingNote.dur, moveOriginal.start + colOffset));
-            const newRow = Math.max(0, Math.min(NOTES.length - 1, NOTES.findIndex(nn => nn.midi === moveOriginal.midi) + rowOffset));
-            movingNote.start = newStart;
-            movingNote.midi = NOTES[newRow].midi;
-            return;
-        }
-        let minStart = Infinity, maxEnd = -Infinity, minRow = Infinity, maxRow = -Infinity;
-        for (const g of groupMove) {
-            const r = NOTES.findIndex(nn => nn.midi === g.midi);
-            minStart = Math.min(minStart, g.start);
-            maxEnd = Math.max(maxEnd, g.start + g.note.dur);
-            minRow = Math.min(minRow, r);
-            maxRow = Math.max(maxRow, r);
-        }
-        const dc = Math.max(-minStart, Math.min(totalCols() - maxEnd, colOffset));
-        const dr = Math.max(-minRow, Math.min(NOTES.length - 1 - maxRow, rowOffset));
-        for (const g of groupMove) {
-            g.note.start = g.start + dc;
-            g.note.midi = NOTES[NOTES.findIndex(nn => nn.midi === g.midi) + dr].midi;
+        const group = groupMove || [moveOriginal];
+        const rowOf = (g) => NOTES.findIndex(nn => nn.midi === g.midi);
+        const by = shiftOnGrid(activePattern(), moveOriginal.start, colOffset) - moveOriginal.start;
+        const dc = Math.max(-Math.min(...group.map(g => g.start)), Math.min(totalCols() - Math.max(...group.map(g => g.end)), by));
+        const dr = Math.max(-Math.min(...group.map(rowOf)), Math.min(NOTES.length - 1 - Math.max(...group.map(rowOf)), rowOffset));
+        for (const g of group) {
+            place(g.note, g.start + dc, g.end + dc);
+            g.note.midi = NOTES[rowOf(g) + dr].midi;
         }
     }
 
     /** Put a move back where it started (mouseleave / touchcancel). */
     function restoreMove() {
-        if (groupMove) {
-            for (const g of groupMove) { g.note.start = g.start; g.note.midi = g.midi; }
-        } else if (movingNote && moveOriginal) {
-            movingNote.start = moveOriginal.start;
-            movingNote.midi = moveOriginal.midi;
+        for (const g of groupMove || (moveOriginal ? [moveOriginal] : [])) {
+            place(g.note, g.start, g.end);
+            g.note.midi = g.midi;
         }
     }
 
@@ -1301,35 +1305,33 @@ export function createPianoroll(opts) {
         resizingNote = note;
         resizeSide = side;
         moveStartPos = { x, y };
-        moveOriginal = { start: note.start, dur: note.dur };
+        moveOriginal = { note, start: startOf(note), end: endOf(note) };
         moveCommitted = false;
-        groupResize = selected.size > 1 ? [...selected].map(n => ({ note: n, start: n.start, dur: n.dur })) : null;
+        groupResize = selected.size > 1 ? [...selected].map(n => ({ note: n, start: startOf(n), end: endOf(n) })) : null;
     }
 
     /**
-     * Apply a resize delta in columns. A selection takes the same delta on
-     * the same edge, each note clamped on its own (at least a column, inside
-     * the pattern) — a short note bottoming out does not hold the others.
+     * Apply a resize delta, in columns as the pointer has it. A selection
+     * takes the same delta on the same edge, each note from cell to cell and
+     * clamped on its own (at least a cell, inside the pattern) — a short note
+     * bottoming out does not hold the others.
      */
     function applyResizeDelta(colDelta) {
-        const originals = groupResize || [{ note: resizingNote, start: moveOriginal.start, dur: moveOriginal.dur }];
-        for (const o of originals) {
+        const p = activePattern();
+        for (const { note, start, end } of groupResize || [moveOriginal]) {
             if (resizeSide === 'right') {
-                o.note.dur = clampDur(o.start, o.dur + colDelta);
+                const to = shiftOnGrid(p, end, colDelta);
+                place(note, start, Math.max(cell(start).to, Math.min(totalCols(), to)));
             } else {
-                const maxStart = o.start + o.dur - 1;
-                const newStart = Math.max(0, Math.min(maxStart, o.start + colDelta));
-                o.note.start = newStart;
-                o.note.dur = o.dur - (newStart - o.start);
+                const from = Math.max(0, shiftOnGrid(p, start, colDelta));
+                place(note, from < end ? from : cellBefore(p, end), end);
             }
         }
     }
 
     /** Put a resize back where it started (mouseleave / touchcancel). */
     function restoreResize() {
-        const originals = groupResize || (resizingNote && moveOriginal
-            ? [{ note: resizingNote, start: moveOriginal.start, dur: moveOriginal.dur }] : []);
-        for (const o of originals) { o.note.start = o.start; o.note.dur = o.dur; }
+        for (const o of groupResize || (resizingNote && moveOriginal ? [moveOriginal] : [])) place(o.note, o.start, o.end);
     }
 
     function endResize() {
@@ -1342,7 +1344,21 @@ export function createPianoroll(opts) {
     }
 
     function nudgeSelected(by) {
-        if (nudgeNotes([...selected], by, { all: notes, cols: totalCols() })) commitNotes();
+        if (nudgeNotes([...selected], by, { pattern: activePattern() })) commitNotes();
+    }
+
+    /** The beats the selected notes sound in. */
+    const beatsOfSelected = () => [...new Set([...selected].flatMap(n => beatsIn(startOf(n), endOf(n))))];
+
+    function divide(beats, steps) {
+        ensureActiveTrack();
+        if (setBeats(activePattern(), beats, steps)) commitNotes();
+    }
+
+    /** A click on the header: the beat below it goes 4, 3, 6 steps and round again. */
+    function divideAt(x) {
+        const beat = Math.floor(pixelToCol(foldX(x)) / COLS_PER_BEAT);
+        divide([beat], { 4: 3, 3: 6, 6: 4 }[stepsOf(activePattern(), beat)]);
     }
 
     /** One hit more or less, from the most the selected notes have. */
@@ -1396,13 +1412,13 @@ export function createPianoroll(opts) {
     function copySelection() {
         if (selected.size === 0) return false;
         const list = [...selected];
-        const minStart = Math.min(...list.map(n => n.start));
+        const minStart = Math.min(...list.map(n => cell(startOf(n)).from));
         const rowOf = (n) => NOTES.findIndex(nn => nn.midi === n.midi);
         const minRow = Math.min(...list.map(rowOf));
         const maxRow = Math.max(...list.map(rowOf));
         placing = {
-            notes: list.map(n => ({ rowOff: rowOf(n) - minRow, note: { ...n }, start: n.start - minStart, dur: n.dur })),
-            span: Math.max(...list.map(n => n.start + n.dur)) - minStart,
+            notes: list.map(n => ({ rowOff: rowOf(n) - minRow, note: { ...n }, start: onTick(startOf(n) - minStart), dur: lengthOf(n) })),
+            span: onTick(Math.max(...list.map(endOf)) - minStart),
             rows: maxRow - minRow + 1,
             col: null, row: null,
         };
@@ -1416,7 +1432,7 @@ export function createPianoroll(opts) {
     function moveStamp(x, y) {
         if (!placing) return;
         const col = pixelToCol(foldX(x)), row = pixelToRow(y);
-        placing.col = Math.max(0, Math.min(totalCols() - Math.min(placing.span, totalCols()), col));
+        placing.col = cell(Math.max(0, Math.min(totalCols() - Math.min(placing.span, totalCols()), col))).from;
         placing.row = Math.max(0, Math.min(NOTES.length - placing.rows, row));
         draw();
     }
@@ -1436,11 +1452,11 @@ export function createPianoroll(opts) {
         for (const c of stamp.notes) {
             const start = at + c.start;
             if (start >= totalCols()) continue;
-            const n = { ...c.note, midi: NOTES[top + c.rowOff].midi, start, dur: clampDur(start, c.dur) };
+            const n = place({ ...c.note, midi: NOTES[top + c.rowOff].midi }, start, Math.min(totalCols(), start + c.dur));
             notes.push(n);
             selected.add(n);
         }
-        if (stepCol >= 0) seekStep(Math.min(totalCols() - 1, at + stamp.span) % totalCols());
+        if (stepCol >= 0) seekStep(at + stamp.span);
         commitNotes();
         return true;
     }
@@ -1484,7 +1500,8 @@ export function createPianoroll(opts) {
             b.disabled = selected.size === 0 && !placing;
             b.classList.toggle('active', !!placing);     // lit while the stamp is armed
         }
-        for (const t of timings) t.sync([...selected]);
+        for (const t of timings) t.sync([...selected], activePattern());
+        for (const b of beatControls) b.sync(beatsOfSelected().map(i => stepsOf(activePattern(), i)));
     }
 
     // Keyboard: Delete removes the selection, Alt+arrows nudge it and set its
@@ -1513,7 +1530,7 @@ export function createPianoroll(opts) {
     // the step cursor is shown (the clock is stopped — playCol owns the
     // header otherwise). The toolbar is told so its own cursor follows.
     function seekStep(col) {
-        col = Math.max(0, Math.min(totalCols() - 1, col));
+        col = cell(Math.max(0, Math.min(totalCols() - TICK, col))).from;
         if (col === stepCol) return;
         stepCol = col;
         draw();
@@ -1542,6 +1559,8 @@ export function createPianoroll(opts) {
             if (stepCol >= 0) {
                 seekingPlayhead = true;
                 stepSeekTo(x);
+            } else if (x >= LABEL_W) {
+                divideAt(x);
             }
             return;
         }
@@ -1645,7 +1664,7 @@ export function createPianoroll(opts) {
             if (!moveCommitted) canvas.style.cursor = 'ew-resize';
             moveCommitted = true;
 
-            applyResizeDelta(Math.round(dx / COL_W));
+            applyResizeDelta(dx / COL_W);
             draw();
             return;
         }
@@ -1660,7 +1679,7 @@ export function createPianoroll(opts) {
                 canvas.style.cursor = 'grabbing';
             }
             moveCommitted = true;
-            applyMoveDelta(Math.round(dx / COL_W), Math.round(dy / ROW_H));
+            applyMoveDelta(dx / COL_W, Math.round(dy / ROW_H));
             draw();
             return;
         }
@@ -1671,6 +1690,9 @@ export function createPianoroll(opts) {
         }
 
         // Hover cursor
+        const tip = y <= HEADER_H && stepCol < 0 && x >= LABEL_W
+            ? 'Click to divide this beat: 4 steps, 3 (eighth triplets) or 6 (sixteenth triplets)' : '';
+        if (canvas.title !== tip) canvas.title = tip;
         const target = findInteractionTarget(x, y);
         if (target) {
             if (target.side === 'left' || target.side === 'right') {
@@ -1680,6 +1702,8 @@ export function createPianoroll(opts) {
             }
         } else if (y > HEADER_H && nearPlayhead(x, PLAYHEAD_GRAB)) {
             canvas.style.cursor = 'ew-resize';
+        } else if (y <= HEADER_H && stepCol < 0 && x >= LABEL_W) {
+            canvas.style.cursor = 'pointer';
         } else {
             canvas.style.cursor = isSelecting() ? 'cell' : tool === 'erase' ? 'pointer' : 'crosshair';
         }
@@ -1736,11 +1760,10 @@ export function createPianoroll(opts) {
         if (endRow === dragStart.row) {
             const minC = Math.min(dragStart.col, endCol);
             const maxC = Math.max(dragStart.col, endCol);
-            const dur = maxC - minC + 1;
             const midi = NOTES[dragStart.row].midi;
 
             ensureActiveTrack();
-            notes.push({ midi, start: minC, dur });
+            notes.push(place({ midi }, minC, cell(maxC).to));
             commitNotes();
         }
 
@@ -1784,8 +1807,8 @@ export function createPianoroll(opts) {
         const midi = NOTES[row].midi;
         const candidates = notes.filter(n => n.midi === midi);
         for (const n of candidates) {
-            const startX = LABEL_W + n.start * COL_W;
-            const endX = LABEL_W + (n.start + n.dur) * COL_W;
+            const startX = LABEL_W + startOf(n) * COL_W;
+            const endX = LABEL_W + endOf(n) * COL_W;
             if (Math.abs(x - endX) <= TOUCH_RESIZE_MARGIN) return { note: n, side: 'right' };
             if (Math.abs(x - startX) <= TOUCH_RESIZE_MARGIN) return { note: n, side: 'left' };
             if (x > startX && x < endX) return { note: n, side: 'move' };
@@ -1818,6 +1841,8 @@ export function createPianoroll(opts) {
             if (stepCol >= 0) {
                 seekingPlayhead = true;
                 stepSeekTo(x);
+            } else if (x >= LABEL_W) {
+                divideAt(x);
             }
             return;
         }
@@ -1888,7 +1913,7 @@ export function createPianoroll(opts) {
                 longPressPos = null;
                 const midi = NOTES[row].midi;
                 ensureActiveTrack();
-                notes.push({ midi, start: col, dur: 1 });
+                notes.push(place({ midi }, col, cell(col).to));
                 draw();
                 renderLegend();
                 onNotesChange();
@@ -1961,7 +1986,7 @@ export function createPianoroll(opts) {
             const dx = x - moveStartPos.x;
             if (!moveCommitted && Math.abs(dx) < MOVE_THRESHOLD) return;
             moveCommitted = true;
-            applyResizeDelta(Math.round(dx / COL_W));
+            applyResizeDelta(dx / COL_W);
             draw();
             return;
         }
@@ -1971,7 +1996,7 @@ export function createPianoroll(opts) {
             const dy = y - moveStartPos.y;
             if (!moveCommitted && Math.abs(dx) < MOVE_THRESHOLD && Math.abs(dy) < MOVE_THRESHOLD) return;
             moveCommitted = true;
-            applyMoveDelta(Math.round(dx / COL_W), Math.round(dy / ROW_H));
+            applyMoveDelta(dx / COL_W, Math.round(dy / ROW_H));
             draw();
             return;
         }
@@ -2063,10 +2088,9 @@ export function createPianoroll(opts) {
         if (endRow === dragStart.row) {
             const minC = Math.min(dragStart.col, endCol);
             const maxC = Math.max(dragStart.col, endCol);
-            const dur = maxC - minC + 1;
             const midi = NOTES[dragStart.row].midi;
             ensureActiveTrack();
-            notes.push({ midi, start: minC, dur });
+            notes.push(place({ midi }, minC, cell(maxC).to));
             draw();
             renderLegend();
             onNotesChange();
@@ -2244,7 +2268,7 @@ export function createPianoroll(opts) {
             let track = clipId ? tracks.find(t => t.clipId === clipId) : null;
             if (!track || !track.pattern) track = ensureTrackForSlot(target);
             selectSlot(currentSlot());
-            const note = { midi, start, dur };
+            const note = place({ midi }, start, start + dur);
             // The default velocity is not stored (project-model's rule).
             if (vel != null && vel !== DEFAULT_VELOCITY) note.vel = Math.max(1, Math.min(127, Math.round(vel)));
             track.pattern.notes.push(note);
@@ -2279,13 +2303,13 @@ export function createPianoroll(opts) {
         },
         /**
          * Change a note's length in place — the step record grows a held
-         * note a sixteenth at a time. Saved like any edit; no clamping
+         * note a step at a time. Saved like any edit; no clamping
          * here, the caller knows the pattern's end.
          */
         setNoteDur(note, dur) {
             const owner = tracks.find(t => t.pattern && t.pattern.notes.indexOf(note) >= 0);
-            if (!owner || !(dur >= 1) || note.dur === dur) return false;
-            note.dur = dur;
+            if (!owner || !(dur > 0) || lengthOf(note) === onTick(dur)) return false;
+            place(note, startOf(note), startOf(note) + dur);
             draw();
             if (onNotesChange) onNotesChange();
             saveState([owner.pattern]);
@@ -2312,7 +2336,7 @@ export function createPianoroll(opts) {
         setTool(id) { setTool(id); },
         getTool() { return tool; },
         setStepCursor(col) {
-            stepCol = col >= 0 ? col : -1;
+            stepCol = col >= 0 ? cell(col).from : -1;
             draw();
             if (stepCol >= 0) this.revealCol(stepCol);
         },
@@ -2450,6 +2474,8 @@ export function createPianoroll(opts) {
          * — the data comes from storage and may be stale or hand-edited.
          */
         totalCols() { return totalCols(); },
+        /** The pattern whose beats the step record and a take snap to. */
+        getGrid() { return activePattern(); },
         renderLegend,
         saveState,
     };

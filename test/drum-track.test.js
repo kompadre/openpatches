@@ -102,9 +102,9 @@ describe('files', () => {
         assert.deepEqual(back.tracks[0].kit, louder());
     });
 
-    test('are format 4, which a reader of format 3 refuses', () => {
+    test('are of the current format, which a reader of an older one refuses', () => {
         const doc = exportProject(createProject({ tracks: [drums()] }));
-        assert.equal(doc.schemaVersion, 4);
+        assert.equal(doc.schemaVersion, SCHEMA_VERSION);
         assert.throws(() => importProject({ ...doc, schemaVersion: SCHEMA_VERSION + 1 }), ImportError);
     });
 

@@ -13,6 +13,7 @@
 import { test, before, beforeEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { installBrowserEnv, installMidiStub } from './harness.js';
+import { setBeats, startOf, endOf } from '../html/components/beat-grid.js';
 
 let createToolbar, makeProjectSession, M;
 let midi;
@@ -462,5 +463,42 @@ describe('handing over to the clock', () => {
         h.rec.dispatch('click');
         assert.equal(h.notes()[0].dur, 4, 'two full seconds: two doublings');
         assert.equal(h.roll.getStepCursor(), -1);
+    });
+});
+
+describe('in a beat of triplets', () => {
+    /** The pattern on screen, its first beat divided into three. */
+    function triplets() {
+        const h = build();
+        h.roll.addNote({ midi: 40, start: 12, dur: 1, slot: 0 });
+        const pattern = h.roll.getGrid();
+        setBeats(pattern, [0], 3);
+        h.took = () => pattern.notes.filter(n => n.midi !== 40).map(n => [n.midi, Math.round(startOf(n) * 6), Math.round(endOf(n) * 6)]);
+        return h;
+    }
+
+    test('a sixteenth is one of its steps, and after three the next beat has rows again', async () => {
+        const h = triplets();
+        h.rec.dispatch('click');
+        for (const midi of [60, 62, 64, 65]) await h.tap(midi);
+        assert.deepEqual(h.took(), [[60, 0, 8], [62, 8, 16], [64, 16, 24], [65, 24, 30]]);
+        assert.equal(h.roll.getStepCursor(), 5);
+    });
+
+    test('a take goes to the nearest step, not the nearest row', async () => {
+        const h = triplets();
+        h.roll.startPlayback();
+        h.rec.dispatch('click');
+        const row = 60000 / h.session.get().bpm / 4;
+        const from = clock;
+        const strike = async (midi, on, off) => {
+            clock = from + on * row; h.down(midi); await flush();
+            clock = from + off * row; h.up(midi); await flush();
+        };
+        for (let c = 0; c < 8; c++) h.tickWorker.tick(c);
+        await strike(60, 1.45, 2.6);        // the second of three begins at 1.33, the third at 2.67
+        await strike(62, 2.8, 3.1);
+        await strike(64, 5.2, 6.1);         // a plain beat: rows, as ever
+        assert.deepEqual(h.took(), [[60, 8, 16], [62, 16, 24], [64, 30, 36]]);
     });
 });

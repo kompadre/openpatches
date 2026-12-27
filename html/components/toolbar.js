@@ -3,6 +3,8 @@
 // Replaces piano-dock.js. Pianoroll/Log logic moved here; Edit tab delegates to edit-panel.js.
 
 import { createPianoroll } from './pianoroll.js';
+import { COLS_PER_BEAT } from './project-model.js';
+import { onTick, startOf, lengthOf, cellAt, cellTo, nearestCell, stepEnd, stepBack, stepsOf } from './beat-grid.js';
 import { createSectionEditor } from './section-editor.js';
 import { createTransportBar } from './transport-bar.js';
 import { createVoiceBank } from './voicebank.js';
@@ -768,7 +770,7 @@ export function createToolbar(opts) {
             const col = mapped && (mapped.fresh ? ((press.startCol % tc) + tc) % tc : mapped.patternCol);
             if (mapped && col > 0) {
                 logRecord(`[record] seam-split midi=${midi} startCol=${press.startCol} endCol=${pos.rawCol}`);
-                addRecordedNote(midi, press.startCol, pos.rawCol, press.velocity);
+                addRecordedNote(midi, press.startCol, pos.rawCol, press.velocity, { from: exactCol(press.when), to: pos.rawCol });
                 activePresses.delete(midi);
             }
         }
@@ -1015,13 +1017,15 @@ export function createToolbar(opts) {
     // hardware sent it rather than the moment our handler happened to run.
     const now = () => performance.now();
 
-    function colAt(when) {
+    /** The nearest column to a moment of the take; `exactCol`, before rounding. */
+    const colAt = (when) => Math.round(exactCol(when));
+    function exactCol(when) {
         // The transport's tempo, not the project's: under an external clock
         // they differ, and the columns must match what is being heard.
         const bpm = transport && transport.getEffectiveBpm ? transport.getEffectiveBpm()
             : pianorollRef && pianorollRef.getBpm ? pianorollRef.getBpm() : 120;
         const msPerSixteenth = (60000 / bpm) / 4;
-        return Math.round((when - recordStartTime) / msPerSixteenth);
+        return (when - recordStartTime) / msPerSixteenth;
     }
 
     const LOWEST_KEY = PIANO_NOTES[0].midi;
@@ -1080,7 +1084,7 @@ export function createToolbar(opts) {
         if (stepping) {
             stepNoteOn(midi, when);
         } else if (recording) {
-            activePresses.set(midi, { startCol: colAt(when), velocity });
+            activePresses.set(midi, { startCol: colAt(when), when, velocity });
             logRecord(`[record] note-on midi=${midi} vel=${velocity} slot=${slot}`);
         }
 
@@ -1116,7 +1120,7 @@ export function createToolbar(opts) {
             activePresses.delete(midi);
             const endCol = colAt(when);
             logRecord(`[record] note-off midi=${midi} startCol=${press.startCol} endCol=${endCol}`);
-            addRecordedNote(midi, press.startCol, endCol, press.velocity);
+            addRecordedNote(midi, press.startCol, endCol, press.velocity, { from: exactCol(press.when), to: exactCol(when) });
         }
     }
 
@@ -1269,12 +1273,18 @@ export function createToolbar(opts) {
         return pianorollRef && pianorollRef.totalCols ? pianorollRef.totalCols() : 16;
     }
 
+    /** The pattern on screen, for its beats: in one of triplets a step is one of those (beat-grid.js). */
+    const stepGrid = () => (pianorollRef && pianorollRef.getGrid ? pianorollRef.getGrid() : null);
+
+    /** How long a step of `len` sixteenths from `col` is, in rows; never past the end of the pattern. */
+    const stepRows = (col, len) => onTick(Math.min(stepEnd(stepGrid(), col, len), stepTotalCols()) - col);
+
     /** Put one step length at the cursor, in the pattern on screen. */
     function addStepNote(midi) {
         if (!pianorollRef || !pianorollRef.addNote) return null;
         const t = pianorollRef.getEditTarget ? pianorollRef.getEditTarget() : null;
         const note = pianorollRef.addNote({
-            midi, start: stepCol, dur: Math.min(stepLen(), stepTotalCols() - stepCol),
+            midi, start: stepCol, dur: stepRows(stepCol, stepLen()),
             slot: t ? t.slot : recordSlot(),
             clipId: t ? t.clipId : null,
             reveal: 'row',
@@ -1296,8 +1306,8 @@ export function createToolbar(opts) {
     function syncStepNote(midi, press, at) {
         if (!press.note) return;
         const held = Math.max(0, Math.floor((at - press.startTime) / STEP_MS_PER_UNIT));
-        const dur = Math.max(1, Math.min(stepLen() * (2 ** held), stepTotalCols() - press.note.start));
-        if (dur !== press.note.dur && pianorollRef.setNoteDur) pianorollRef.setNoteDur(press.note, dur);
+        const dur = stepRows(startOf(press.note), stepLen() * (2 ** held));
+        if (dur !== lengthOf(press.note) && pianorollRef.setNoteDur) pianorollRef.setNoteDur(press.note, dur);
     }
 
     function growHeldSteps() {
@@ -1315,13 +1325,13 @@ export function createToolbar(opts) {
         const press = stepPresses.get(midi);
         stepPresses.delete(midi);
         syncStepNote(midi, press, when);
-        if (press.note) stepMaxDur = Math.max(stepMaxDur, press.note.dur);
+        if (press.note) stepMaxDur = Math.max(stepMaxDur, lengthOf(press.note));
         if (stepPresses.size > 0) return;
         // Last key up: the step is done, the cursor moves past its longest
         // note. (A press that put nothing on the grid — no pattern to land
         // in — leaves the cursor where it was.)
         stopStepTimer();
-        if (stepMaxDur > 0) stepCol = (stepCol + stepMaxDur) % stepTotalCols();
+        if (stepMaxDur > 0) stepCol = cellTo(stepGrid(), stepCol + stepMaxDur) % stepTotalCols();
         stepMaxDur = 0;
         if (pianorollRef.setStepCursor) pianorollRef.setStepCursor(stepCol);
     }
@@ -1332,7 +1342,10 @@ export function createToolbar(opts) {
     function nudgeStep(dir) {
         if (!stepping || stepPresses.size > 0) return;
         const total = stepTotalCols();
-        stepCol = ((stepCol + dir * stepLen()) % total + total) % total;
+        const grid = stepGrid();
+        stepCol = dir > 0 ? cellTo(grid, stepEnd(grid, stepCol, stepLen())) % total
+            : stepBack(grid, stepCol || total, stepLen());
+        stepCol = (stepCol + total) % total;
         if (pianorollRef.setStepCursor) pianorollRef.setStepCursor(stepCol);
     }
     btnStepBack.addEventListener('click', () => nudgeStep(-1));
@@ -1344,7 +1357,8 @@ export function createToolbar(opts) {
     const kb = document.createElement('div');
     kb.className = 'keyboard';
 
-    function addRecordedNote(midi, startCol, endCol, vel) {
+    /** `exact`: the same `{from, to}` before rounding, for a beat of triplets, which has other cells to round to. */
+    function addRecordedNote(midi, startCol, endCol, vel, exact) {
         if (!pianorollRef || !pianorollRef.addNote) return;
         // The take writes into the track on screen, where *its* head was at
         // that tick (the transport's take log); with no clip there the note
@@ -1356,10 +1370,17 @@ export function createToolbar(opts) {
         // Calculate duration from raw columns (before wrapping), in rows of
         // the track: a track at half speed holds each row for two ticks.
         const rawDur = Math.max(1, Math.round((endCol - startCol) / (mapped.ticksPerRow || 1)));
-        const dur = Math.min(rawDur, tc); // cap at total cols
+        let dur = Math.min(rawDur, tc); // cap at total cols
         // `fresh` means this voice has nothing placed yet — wrap on the grid
         // and let addNote() start a track and a clip at bar 1, as before.
-        const start = mapped.fresh ? ((startCol % tc) + tc) % tc : mapped.patternCol;
+        let start = mapped.fresh ? ((startCol % tc) + tc) % tc : mapped.patternCol;
+        const grid = !mapped.fresh && exact && session.getPattern(mapped.patternId);
+        const at = grid ? Math.max(0, start + (exact.from - startCol) / (mapped.ticksPerRow || 1)) : 0;
+        if (grid && stepsOf(grid, Math.floor(at / COLS_PER_BEAT)) !== COLS_PER_BEAT) {
+            start = nearestCell(grid, at) % tc;
+            const end = nearestCell(grid, start + (exact.to - exact.from) / (mapped.ticksPerRow || 1));
+            dur = Math.min(Math.max(end, cellAt(grid, start).to) - start, tc);
+        }
         const note = pianorollRef.addNote({ midi, start, dur, vel, slot, clipId: mapped.fresh ? null : mapped.clipId });
         if (note) {
             note._recordedInSession = true;

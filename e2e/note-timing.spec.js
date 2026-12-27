@@ -101,6 +101,112 @@ test('Tracker: a velocity on the OFF is where the hits end, and is what is playe
     await page.evaluate(() => window.__opDock._pianoroll.getTransport().stop());
 });
 
+test('Pattern editor: a click on the header divides a beat; its steps are drawn, moved and resized', async ({ page }) => {
+    await openApp(page);
+    await seed(page, [{ midi: 72, start: 0, dur: 1 }]);
+    await page.locator('.dock-tab-pianoroll').click();
+    const box = await page.locator('.pianoroll-canvas').boundingBox();
+    const at = (col, midi) => [box.x + LABEL_W + col * COL_W, midi ? box.y + HEADER_H + (TOP_MIDI - midi) * ROW_H + ROW_H / 2 : box.y + 6];
+    const beats = () => page.evaluate(() => Object.values(window.__opProject.get().patterns).find(p => p.name === 'Riff').beats);
+    await page.mouse.click(...at(5));
+    expect(await beats()).toEqual({ 1: 3 });
+    // The middle step of beat 2, then the last one, drawn by dragging.
+    await page.mouse.click(...at(6, 76));
+    expect((await notesOf(page))[1]).toEqual({ midi: 76, start: 5, dur: 2, tick: 2, cut: 2 });
+    // Moved one step on and a tone down; then its end pulled into the next beat.
+    await page.waitForTimeout(400);                         // not a double click, which deletes
+    await page.mouse.move(...at(6, 76));
+    await page.mouse.down();
+    await page.mouse.move(...at(7.3, 74), { steps: 4 });
+    await page.mouse.up();
+    expect((await notesOf(page))[1]).toEqual({ midi: 74, start: 6, dur: 2, tick: 4 });
+    await page.mouse.move(...at(7.95, 74));
+    await page.mouse.down();
+    await page.mouse.move(...at(9, 74), { steps: 4 });
+    await page.mouse.up();
+    expect((await notesOf(page))[1]).toEqual({ midi: 74, start: 6, dur: 3, tick: 4 });
+    // The selected note reaches over two beats that differ; both at once.
+    const beat = page.locator('.pianoroll-controls .note-timing-beat');
+    await page.waitForTimeout(400);
+    await page.mouse.click(...at(7.8, 74));
+    await expect(beat).toHaveValue('');
+    await beat.selectOption('6');
+    expect(await beats()).toEqual({ 1: 6, 2: 6 });
+    expect((await notesOf(page))[1]).toEqual({ midi: 74, start: 6, dur: 4, tick: 4, cut: 4 });
+    await page.mouse.click(...at(5));
+    expect(await beats()).toEqual({ 2: 6 });
+    await beat.evaluate(b => b.blur());
+    await page.keyboard.press('Control+z');
+    expect(await beats()).toEqual({ 1: 6, 2: 6 });
+});
+
+test('Tracker: three cells in a beat to type in, walk through and play evenly', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.__midi = [];
+        const post = MessagePort.prototype.postMessage;
+        MessagePort.prototype.postMessage = function (msg, ...rest) {
+            if (msg && msg.type === 'midi') window.__midi.push({ status: msg.data[0] & 0xf0, note: msg.data[1], time: msg.time });
+            return post.call(this, msg, ...rest);
+        };
+    });
+    await openApp(page);
+    await seed(page, [{ midi: 60, start: 8, dur: 1 }]);
+    await page.locator('.dock-tab-tracker').click();
+    const canvas = page.locator('.tracker-canvas');
+    await canvas.click({ position: { x: 50, y: 4 * 16 + 8 } });
+    await page.locator('.tracker-controls .note-timing-beat').selectOption('3');
+    await canvas.click({ position: { x: 50, y: 4 * 16 + 8 } });
+    // Z is the C of the keyboard's octave; the cursor goes on by one cell.
+    for (const key of ['z', 'x', 'c']) await page.keyboard.press(key);
+    const typed = (await notesOf(page)).slice(0, 3);
+    expect(typed.map(({ midi, vel, ...n }) => n)).toEqual([
+        { start: 4, dur: 2, cut: 4 }, { start: 5, dur: 2, tick: 2, cut: 2 }, { start: 6, dur: 2, tick: 4 }]);
+    // The cursor is in row 8 now: three cells up is the first of the beat.
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Delete');
+    expect((await notesOf(page)).map(n => [n.start, n.tick || 0])).toEqual([[5, 2], [6, 4], [8, 0]]);
+    await page.keyboard.press('Control+z');
+    expect((await notesOf(page)).length).toBe(4);
+
+    await page.evaluate(() => { window.__midi.length = 0; window.__opDock._pianoroll.getTransport().play(); });
+    const ons = () => page.evaluate(() => window.__midi.filter(m => m.status === 0x90).slice(0, 4));
+    await expect.poll(async () => (await ons()).length).toBe(4);
+    const [, b, c] = await ons();
+    const bpm = await page.evaluate(() => window.__opProject.get().bpm);
+    await page.evaluate(() => window.__opDock._pianoroll.getTransport().stop());
+    expect(c.time - b.time).toBeCloseTo(60 / bpm / 3, 2);
+});
+
+test('Tracker: dividing a beat makes a triplet of the three notes in it; undo gives the rows back', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.__midi = [];
+        const post = MessagePort.prototype.postMessage;
+        MessagePort.prototype.postMessage = function (msg, ...rest) {
+            if (msg && msg.type === 'midi' && (msg.data[0] & 0xf0) === 0x90) window.__midi.push({ note: msg.data[1], time: msg.time });
+            return post.call(this, msg, ...rest);
+        };
+    });
+    await openApp(page);
+    const rows = [{ midi: 36, start: 0, dur: 1 }, { midi: 39, start: 2, dur: 1 }, { midi: 41, start: 3, dur: 1 }];
+    await seed(page, rows);
+    await page.locator('.dock-tab-tracker').click();
+    await page.locator('.tracker-canvas').click({ position: { x: 50, y: 8 } });
+    const beat = page.locator('.tracker-controls .note-timing-beat');
+    await beat.selectOption('3');
+    expect(await notesOf(page)).toEqual([
+        { midi: 36, start: 0, dur: 2, cut: 4 }, { midi: 39, start: 1, dur: 2, tick: 2, cut: 2 }, { midi: 41, start: 2, dur: 2, tick: 4 }]);
+    await page.evaluate(() => { window.__midi.length = 0; window.__opDock._pianoroll.getTransport().play(); });
+    await expect.poll(() => page.evaluate(() => window.__midi.length)).toBeGreaterThanOrEqual(3);
+    const [, b, c] = await page.evaluate(() => window.__midi);
+    const bpm = await page.evaluate(() => window.__opProject.get().bpm);
+    await page.evaluate(() => window.__opDock._pianoroll.getTransport().stop());
+    expect([b.note, c.note]).toEqual([39, 41]);
+    expect(c.time - b.time).toBeCloseTo(60 / bpm / 3, 2);
+    await beat.evaluate(el => el.blur());
+    await page.keyboard.press('Control+z');
+    expect(await notesOf(page)).toEqual(rows);
+});
+
 test('playing: the engine is sent every hit ahead, evenly; Stop silences the rest', async ({ page }) => {
     await page.addInitScript(() => {
         window.__midi = [];
@@ -147,5 +253,13 @@ test.describe('on a phone', () => {
         await tracker.locator('.note-timing-later').tap();
         await tracker.locator('.note-timing-hits').selectOption('1');
         expect(await notesOf(page)).toEqual([{ midi: 76, start: 1, dur: 4, tick: 2 }]);
+
+        const beats = () => page.evaluate(() => Object.values(window.__opProject.get().patterns).find(p => p.name === 'Riff').beats);
+        await page.locator('.tracker-controls .note-timing-beat').selectOption('3');
+        expect(await beats()).toEqual({ 0: 3 });
+        await page.locator('.dock-tab-pianoroll').click();
+        const roll2 = await page.locator('.pianoroll-canvas').boundingBox();
+        await page.touchscreen.tap(roll2.x + LABEL_W + 6 * COL_W, roll2.y + 6);
+        expect(await beats()).toEqual({ 0: 3, 1: 3 });
     });
 });

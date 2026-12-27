@@ -434,7 +434,7 @@ test('remote cursors: drawn inside what is on screen here, and the view never fo
         const p = Object.values(window.__opProject.get().patterns)[0];
         roll.selectNotes(p.notes.slice(0, 1));
     });
-    await expect.poll(async () => (await C(page)).roll.map((r) => [r.alias, r.where.notes])).toEqual([['Bob', [[0, 60]]]]);
+    await expect.poll(async () => (await C(page)).roll.map((r) => [r.alias, r.where.notes])).toEqual([['Bob', [[0, 60, 0]]]]);
     await page.screenshot({ path: '/tmp/op-shots/collab-cursors.png' });
 
     // Bob leaves: his ghosts go.

@@ -16,7 +16,7 @@
 //
 // A `where` is one of
 //   { editor: 'tracker', sectionId, slot, lane, col }
-//   { editor: 'roll', patternId, notes: [[start, midi]…] }   (the selection)
+//   { editor: 'roll', patternId, notes: [[start, midi, tick]…] }   (the selection)
 //   { editor: 'section', sectionId, clipIds: [] }             (the picked clips)
 // or null — the editor is not showing.
 
@@ -78,13 +78,14 @@ function announce() {
 function validWhere(editor, w) {
     if (!w || typeof w !== 'object') return null;
     const int = (v) => Number.isInteger(v) && v >= 0;
+    const place = (v) => Number.isFinite(v) && v >= 0;      // in rows; a triplet's step begins between two
     if (editor === 'tracker') {
-        return typeof w.sectionId === 'string' && int(w.slot) && int(w.lane) && int(w.col)
+        return typeof w.sectionId === 'string' && int(w.slot) && int(w.lane) && place(w.col)
             ? { editor, sectionId: w.sectionId, slot: w.slot, lane: w.lane, col: w.col } : null;
     }
     if (editor === 'roll') {
         if (typeof w.patternId !== 'string' || !Array.isArray(w.notes)) return null;
-        const notes = w.notes.filter(n => Array.isArray(n) && int(n[0]) && int(n[1])).map(n => [n[0], n[1]]).slice(0, 512);
+        const notes = w.notes.filter(n => Array.isArray(n) && int(n[0]) && int(n[1])).map(n => [n[0], n[1], int(n[2]) ? n[2] : 0]).slice(0, 512);
         return { editor, patternId: w.patternId, notes };
     }
     if (editor === 'section') {

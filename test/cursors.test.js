@@ -13,12 +13,12 @@ describe('cursors', () => {
         let n = 0;
         const off = C.onCursors(() => n++);
         C.setRemoteCursor('b', 'Bob', '#d84a6b', { tracker: { sectionId: 's1', slot: 0, lane: 1, col: 7 } });
-        C.setRemoteCursor('b', 'Bob', '#d84a6b', { roll: { patternId: 'p1', notes: [[0, 60], ['x', 1], [4, 64]] } });
+        C.setRemoteCursor('b', 'Bob', '#d84a6b', { roll: { patternId: 'p1', notes: [[0, 60], ['x', 1], [4, 64, 0]] } });
         C.setRemoteCursor('b', 'Bob', '#d84a6b', { tracker: { sectionId: 's1', slot: 0, lane: 1, col: 7 } });   // same: no event
         assert.equal(n, 2);
         assert.deepEqual(C.cursorsIn('tracker', { sectionId: 's1' }).map(r => [r.alias, r.where.col]), [['Bob', 7]]);
         assert.deepEqual(C.cursorsIn('tracker', { sectionId: 's2' }), [], 'another section: not drawn');
-        assert.deepEqual(C.cursorsIn('roll', { patternId: 'p1' })[0].where.notes, [[0, 60], [4, 64]], 'bad notes dropped');
+        assert.deepEqual(C.cursorsIn('roll', { patternId: 'p1' })[0].where.notes, [[0, 60, 0], [4, 64, 0]], 'bad notes dropped');
         assert.deepEqual(C.cursorsIn('roll', { patternId: 'p2' }), []);
         C.setRemoteCursor('b', 'Bob', '#d84a6b', { tracker: { sectionId: 's1', slot: 0, lane: 1, col: 9 } });
         assert.equal(C.cursorsIn('tracker', { sectionId: 's1' })[0].where.col, 9, 'latest wins');

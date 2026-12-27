@@ -28,6 +28,12 @@
 //   - typing OFF cuts the sounding note there;
 //   - clearing a note gives its time back to the note it had cut short.
 //
+// **Cells** (beat-grid.js). A cell is a row, or a step of a beat divided into
+// triplets; every `col` here is where one begins, in rows, so in such a beat
+// it has a fraction. A note belongs to the cell it starts in and holds its
+// lane to the end of the one it ends in, so a lane never has two notes in one
+// cell, whatever the grid was when they were put there.
+//
 // Pure: no DOM, no session, no storage. The edit operations mutate the
 // pattern's `notes` array in place, the way the piano roll does, and leave
 // committing to the caller (session.touchPattern).
@@ -35,6 +41,7 @@
 import {
     MAX_LANES, COLS_PER_MEASURE, clipCols, patternCols, getPattern, findClipOverlap,
 } from './project-model.js';
+import { onTick, startOf, endOf, lengthOf, place, inTime, cellAt, cellFrom, cellTo, cellsOn } from './beat-grid.js';
 
 export { MAX_LANES };
 
@@ -48,31 +55,36 @@ export function noteName(midi) {
 }
 
 const storedLane = (n) => (Number.isInteger(n.lane) && n.lane > 0 ? n.lane : 0);
-const endOf = (n) => n.start + n.dur;
+/** The cell a note starts in, and where the last one it sounds in ends. */
+const startCell = (pattern, n) => cellFrom(pattern, startOf(n));
+const endCell = (pattern, n) => cellTo(pattern, endOf(n));
+/** End it there, or as early as it can. */
+const endAt = (n, to) => place(n, startOf(n), to);
 
 /**
  * Spread `notes` over monophonic lanes — as many as the busiest moment
  * needs. Notes are taken in time order; at one start, notes with a stored
  * lane go first (they have a claim), then by pitch, low to high.
  *
- * @param {Array<{midi,start,dur,lane?}>} notes
+ * @param {object} pattern
  * @returns {{
  *   lane: Map<object, number>,   // every note → its lane
  *   needed: number,              // sub-lanes an expanded view must show
  * }}
  */
-export function deriveLanes(notes) {
-    const order = [...notes].sort((a, b) =>
-        a.start - b.start
+export function deriveLanes(pattern) {
+    const cell = new Map(pattern.notes.map(n => [n, startCell(pattern, n)]));
+    const order = [...pattern.notes].sort((a, b) =>
+        cell.get(a) - cell.get(b)
         || (('lane' in b) - ('lane' in a))
-        || a.midi - b.midi);
+        || inTime(a, b));
     const lane = new Map();
     const holder = [];              // the note sounding in each lane; grows as chords demand
     let needed = 0;
 
     for (const n of order) {
         for (let l = 0; l < holder.length; l++) {
-            if (holder[l] && endOf(holder[l]) <= n.start) holder[l] = null;
+            if (holder[l] && endCell(pattern, holder[l]) <= cell.get(n)) holder[l] = null;
         }
         let pick = -1;
         const want = storedLane(n);
@@ -114,14 +126,14 @@ export function relane(pattern, { fresh = false } = {}) {
     if (fresh) {
         const before = pattern.notes.map(storedLane);
         for (const n of pattern.notes) delete n.lane;
-        applyLanes(pattern.notes, deriveLanes(pattern.notes));
+        applyLanes(pattern.notes, deriveLanes(pattern));
         return pattern.notes.filter((n, i) => storedLane(n) !== before[i]).length;
     }
-    return applyLanes(pattern.notes, deriveLanes(pattern.notes));
+    return applyLanes(pattern.notes, deriveLanes(pattern));
 }
 
 /**
- * Doubled notes: two or more note-ons of one pitch on one row (each in its
+ * Doubled notes: two or more note-ons of one pitch at one moment (each in its
  * own lane) are to become one — the left-most, in the lane it is shown
  * in — holding until the furthest of their note-offs. Unless the kept
  * note's lane has another note-on before that: then every one of their
@@ -135,10 +147,10 @@ export function relane(pattern, { fresh = false } = {}) {
  * @returns {{ merges: Array<{keep, gone: object[], dur: number}>, gone: Set<object> }}
  */
 export function findDuplicates(pattern) {
-    const d = deriveLanes(pattern.notes);
+    const d = deriveLanes(pattern);
     const groups = new Map();
     for (const n of pattern.notes) {
-        const k = n.start + ':' + n.midi;
+        const k = startOf(n) + ':' + n.midi;
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(n);
     }
@@ -147,17 +159,19 @@ export function findDuplicates(pattern) {
     for (const g of groups.values()) {
         if (g.length < 2) continue;
         g.sort((a, b) => d.lane.get(a) - d.lane.get(b));
-        merges.push({ keep: g[0], gone: g.slice(1), dur: Math.max(...g.map(endOf)) - g[0].start });
+        merges.push({ keep: g[0], gone: g.slice(1), dur: onTick(Math.max(...g.map(endOf)) - startOf(g[0])) });
         for (const n of g.slice(1)) gone.add(n);
     }
     // Only notes that stay can cut the kept one short.
     for (const m of merges) {
         const lane = d.lane.get(m.keep);
-        let to = m.keep.start + m.dur;
+        const from = startOf(m.keep);
+        let to = from + m.dur;
         for (const o of pattern.notes) {
-            if (!gone.has(o) && o !== m.keep && d.lane.get(o) === lane && o.start > m.keep.start) to = Math.min(to, o.start);
+            const c = startCell(pattern, o);
+            if (!gone.has(o) && o !== m.keep && d.lane.get(o) === lane && c > from) to = Math.min(to, c);
         }
-        m.dur = to - m.keep.start;
+        m.dur = onTick(to - from);
     }
     return { merges, gone };
 }
@@ -171,7 +185,7 @@ export function findDuplicates(pattern) {
 export function mergeDuplicates(pattern) {
     const { merges, gone } = findDuplicates(pattern);
     if (gone.size === 0) return merges;
-    for (const m of merges) m.keep.dur = m.dur;
+    for (const m of merges) endAt(m.keep, startOf(m.keep) + m.dur);
     for (let i = pattern.notes.length - 1; i >= 0; i--) {
         if (gone.has(pattern.notes[i])) pattern.notes.splice(i, 1);
     }
@@ -236,15 +250,14 @@ export function measuresFor(col) {
 }
 
 /**
- * Move a note to start at `start` in its pattern, keeping its lane and as
- * much of its length as still fits.
+ * Move a note into the cell at `start` in its pattern, keeping its lane, its
+ * ticks where they fit, and as much of its length as still does.
  * @returns {boolean} false when `start` is outside the pattern
  */
 export function moveNote(pattern, note, start) {
     const len = patternCols(pattern);
     if (!(start >= 0 && start < len)) return false;
-    note.start = start;
-    note.dur = Math.max(1, Math.min(note.dur, len - start));
+    landIn(pattern, note, start, len);
     sortNotes(pattern);
     return true;
 }
@@ -266,7 +279,7 @@ export function trackLaneCount(project, section, track) {
     let n = 1;
     for (const clip of trackClips(section, track)) {
         const p = getPattern(project, clip.patternId);
-        if (p) n = Math.max(n, deriveLanes(p.notes).needed);
+        if (p) n = Math.max(n, deriveLanes(p).needed);
     }
     return n;
 }
@@ -275,7 +288,7 @@ export function trackLaneCount(project, section, track) {
  * Lay out one track of the section: its clips as blocks, and every note of
  * every repeat as an event at its absolute column.
  *
- * Event fields: `col`/`end` (absolute, end exclusive, cut at the clip's
+ * Event fields: `col`/`end` (absolute, by cells, end exclusive, cut at the clip's
  * end), `lane`, `midi`, `off` (an OFF row shows at `end`), and
  * `clip`/`pattern`/`note`/`patternCol` for the editor to write back through.
  */
@@ -302,25 +315,27 @@ export function expandTrack(project, section, track) {
         if (!pattern || !span) continue;
         blocks.push({ clip, pattern, startCol: span.startCol, endCol: span.endCol });
 
-        if (!derivedCache.has(pattern.id)) derivedCache.set(pattern.id, deriveLanes(pattern.notes));
+        if (!derivedCache.has(pattern.id)) derivedCache.set(pattern.id, deriveLanes(pattern));
         const d = derivedCache.get(pattern.id);
         const len = patternCols(pattern);
         // Legato: a note in the lane starting exactly where another ends.
-        const starts = new Set(pattern.notes.map(n => d.lane.get(n) + ':' + n.start));
+        const starts = new Set(pattern.notes.map(n => d.lane.get(n) + ':' + startCell(pattern, n)));
 
         for (let base = span.startCol; base < span.endCol; base += len) {
             for (const n of pattern.notes) {
-                const col = base + n.start;
+                const cell = cellAt(pattern, startOf(n));
+                const col = onTick(base + cell.from);
                 if (col >= span.endCol) continue;
                 const l = d.lane.get(n);
-                const natural = base + endOf(n);
+                const ends = endCell(pattern, n);
+                const natural = onTick(base + ends);
                 const end = Math.min(natural, span.endCol);
                 const off = natural < span.endCol
-                    && endOf(n) < len
-                    && !starts.has(l + ':' + endOf(n));
+                    && ends < len
+                    && !starts.has(l + ':' + ends);
                 events.push({
                     col, end, lane: l, midi: n.midi, off,
-                    clip, pattern, note: n, patternCol: n.start,
+                    clip, pattern, note: n, patternCol: cell.from,
                 });
             }
         }
@@ -362,7 +377,7 @@ export function locate(project, section, track, col) {
         const pattern = getPattern(project, clip.patternId);
         const span = clipCols(clip, pattern);
         if (!pattern || !span || col < span.startCol || col >= span.endCol) continue;
-        return { clip, pattern, patternCol: (col - span.startCol) % patternCols(pattern) };
+        return { clip, pattern, patternCol: onTick((col - span.startCol) % patternCols(pattern)) };
     }
     return null;
 }
@@ -374,17 +389,35 @@ export function locate(project, section, track, col) {
 // keep their lanes.
 
 function freeze(pattern) {
-    const d = deriveLanes(pattern.notes);
+    const d = deriveLanes(pattern);
     applyLanes(pattern.notes, d);
     return d;
 }
 
 function inLane(pattern, d, lane) {
-    return pattern.notes.filter(n => d.lane.get(n) === lane).sort((a, b) => a.start - b.start);
+    return pattern.notes.filter(n => d.lane.get(n) === lane).sort(inTime);
 }
 
 function sortNotes(pattern) {
-    pattern.notes.sort((a, b) => a.start - b.start || a.midi - b.midi);
+    pattern.notes.sort(inTime);
+}
+
+/** Bring a note into the cell at `col`, as far into it as it was into its own if that fits, ending at `len` at the latest. */
+function landIn(pattern, n, col, len) {
+    const long = lengthOf(n);
+    const inside = startOf(n) - startCell(pattern, n);
+    const cell = cellAt(pattern, col);
+    const from = cell.from + (cell.from + inside < cell.to ? inside : 0);
+    place(n, from, Math.min(from + long, len));
+}
+
+/** The note of a lane that holds the cell at `col` without starting there. */
+const soundingAt = (pattern, notes, col) => notes.find(n => startCell(pattern, n) < col && col < endCell(pattern, n));
+
+/** Where the lane's next note after the cell at `col` starts, or the pattern ends. */
+function nextIn(pattern, notes, col) {
+    const next = notes.find(n => startCell(pattern, n) > col);
+    return next ? startCell(pattern, next) : patternCols(pattern);
 }
 
 function setLane(n, lane) {
@@ -400,22 +433,20 @@ function setLane(n, lane) {
 export function putNote(pattern, col, lane, midi) {
     const d = freeze(pattern);
     const notes = inLane(pattern, d, lane);
-    const here = notes.find(n => n.start === col);
+    const here = notes.find(n => startCell(pattern, n) === col);
     if (here) {
         here.midi = midi;
         return here;
     }
-    const len = patternCols(pattern);
-    const sounding = notes.find(n => n.start < col && col < endOf(n));
+    const sounding = soundingAt(pattern, notes, col);
     let end;
     if (sounding) {
         end = endOf(sounding);
-        sounding.dur = col - sounding.start;
+        endAt(sounding, col);
     } else {
-        const next = notes.find(n => n.start > col);
-        end = next ? next.start : len;
+        end = nextIn(pattern, notes, col);
     }
-    const note = { midi, start: col, dur: Math.max(1, end - col) };
+    const note = place({ midi }, col, Math.max(cellAt(pattern, col).to, end));
     setLane(note, lane);
     pattern.notes.push(note);
     sortNotes(pattern);
@@ -431,8 +462,8 @@ export function putNote(pattern, col, lane, midi) {
 export function setVelocity(pattern, col, lane, vel) {
     const d = freeze(pattern);
     const notes = inLane(pattern, d, lane);
-    const starting = notes.find(n => n.start === col);
-    const here = starting || notes.find(n => endOf(n) === col);
+    const starting = notes.find(n => startCell(pattern, n) === col);
+    const here = starting || notes.find(n => endCell(pattern, n) === col);
     if (!here) return null;
     const key = starting ? 'vel' : 'velEnd';
     const v = Math.round(Number(vel));
@@ -450,14 +481,14 @@ export function setVelocity(pattern, col, lane, vel) {
 export function putOff(pattern, col, lane) {
     const d = freeze(pattern);
     const notes = inLane(pattern, d, lane);
-    const here = notes.find(n => n.start === col);
+    const here = notes.find(n => startCell(pattern, n) === col);
     if (here) {
         pattern.notes.splice(pattern.notes.indexOf(here), 1);
         return true;
     }
-    const sounding = notes.find(n => n.start < col && col < endOf(n));
+    const sounding = soundingAt(pattern, notes, col);
     if (!sounding) return false;
-    sounding.dur = col - sounding.start;
+    endAt(sounding, col);
     return true;
 }
 
@@ -470,18 +501,16 @@ export function putOff(pattern, col, lane) {
 export function clearCell(pattern, col, lane) {
     const d = freeze(pattern);
     const notes = inLane(pattern, d, lane);
-    const len = patternCols(pattern);
-    const here = notes.find(n => n.start === col);
+    const here = notes.find(n => startCell(pattern, n) === col);
     if (here) {
-        const prev = notes.find(n => n !== here && endOf(n) === col);
-        if (prev) prev.dur = endOf(here) - prev.start;
+        const prev = notes.find(n => n !== here && endCell(pattern, n) === col);
+        if (prev) endAt(prev, endOf(here));
         pattern.notes.splice(pattern.notes.indexOf(here), 1);
         return 'note';
     }
-    const ended = notes.find(n => endOf(n) === col);
-    if (ended && col < len) {
-        const next = notes.find(n => n.start > col);
-        ended.dur = (next ? next.start : len) - ended.start;
+    const ended = notes.find(n => endCell(pattern, n) === col);
+    if (ended && col < patternCols(pattern)) {
+        endAt(ended, nextIn(pattern, notes, col));
         return 'off';
     }
     return null;
@@ -496,28 +525,26 @@ export function clearCell(pattern, col, lane) {
 export function clearRange(pattern, col0, col1, lane) {
     const d = freeze(pattern);
     const notes = inLane(pattern, d, lane);
-    const removed = notes.filter(n => n.start >= col0 && n.start <= col1);
+    const inside = (at) => at >= col0 && at <= col1;
+    const removed = notes.filter(n => inside(startCell(pattern, n)));
     for (const n of removed) pattern.notes.splice(pattern.notes.indexOf(n), 1);
     // What sounded into the range (or was stopped inside it) carries on to
     // the first event after it: the next note, an OFF a removed note had
     // past the range, or the pattern's end.
-    const before = notes.filter(n => n.start < col0).pop();
-    if (before && endOf(before) >= col0 && endOf(before) <= col1) {
-        const next = notes.find(n => n.start > col1);
-        const to = Math.min(
-            next ? next.start : Infinity,
-            ...removed.map(endOf).filter(e => e > col1),
-            patternCols(pattern),
-        );
-        before.dur = to - before.start;
+    const before = notes.filter(n => startCell(pattern, n) < col0).pop();
+    if (before && inside(endCell(pattern, before))) {
+        endAt(before, Math.min(
+            nextIn(pattern, notes, col1),
+            ...removed.map(n => endCell(pattern, n)).filter(e => e > col1),
+        ));
         return true;
     }
     return removed.length > 0;
 }
 
 /**
- * Fill `col0`..`col1` of a lane, every `step` columns from `col0`: the
- * range is emptied first, then `midi` goes in at col0, col0+step, … — so
+ * Fill `col0`..`col1` of a lane, every `step` cells from `col0`: the
+ * range is emptied first, then `midi` goes in there — so
  * each note sustains through the empty cells to the next one, as typed.
  * `midi` null fills with OFF instead (which silences the range). `vel`,
  * when given (a played velocity — see `playedVelocity`), goes on every note.
@@ -525,7 +552,7 @@ export function clearRange(pattern, col0, col1, lane) {
 export function fillRange(pattern, col0, col1, lane, midi, step, vel) {
     const by = Math.max(1, step | 0);
     clearRange(pattern, col0, col1, lane);
-    for (let c = col0; c <= col1; c += by) {
+    for (let c = col0; c <= col1; c = cellsOn(at => cellAt(pattern, at), c, by)) {
         if (midi == null) putOff(pattern, c, lane);
         else putNote(pattern, c, lane, midi);
         if (midi != null && vel !== undefined) setVelocity(pattern, c, lane, playedVelocity(vel));
@@ -556,55 +583,65 @@ export function playedVelocity(vel) {
 export function moveBlock(pattern, c0, c1, l0, l1, dr, dl) {
     if (!dr && !dl) return false;
     const d = freeze(pattern);
-    const len = patternCols(pattern);
     const laneOf = new Map();                 // moved note → its new lane
     for (let lane = l0; lane <= l1; lane++) {
         for (const n of inLane(pattern, d, lane)) {
-            if (n.start >= c0 && n.start <= c1) laneOf.set(n, lane + dl);
+            const c = startCell(pattern, n);
+            if (c >= c0 && c <= c1) laneOf.set(n, lane + dl);
         }
     }
-    for (const n of laneOf.keys()) pattern.notes.splice(pattern.notes.indexOf(n), 1);
-    // Overwrite the destination, lane by lane.
-    const t0 = c0 + dr, t1 = c1 + dr;
-    for (let lane = l0 + dl; lane <= l1 + dl; lane++) {
-        for (const n of inLane(pattern, d, lane)) {
-            if (n.start >= t0 && n.start <= t1) pattern.notes.splice(pattern.notes.indexOf(n), 1);
-            else if (n.start < t0 && endOf(n) > t0) n.dur = t0 - n.start;
-        }
-    }
+    removeNotes(pattern, laneOf.keys());
+    clearFor(pattern, d, onTick(c0 + dr), onTick(cellAt(pattern, c1).to + dr), l0 + dl, l1 + dl);
     for (const [n, lane] of laneOf) {
-        n.start += dr;
+        place(n, startOf(n) + dr, endOf(n) + dr);
         setLane(n, lane);
         pattern.notes.push(n);
     }
-    // Moved notes stop at the next note in their lane, and at the end.
-    const lane = (n) => (laneOf.has(n) ? laneOf.get(n) : d.lane.get(n));
-    for (const n of laneOf.keys()) {
-        let to = len;
-        for (const o of pattern.notes) {
-            if (o !== n && lane(o) === lane(n) && o.start > n.start) to = Math.min(to, o.start);
-        }
-        n.dur = Math.max(1, Math.min(n.dur, to - n.start));
-    }
+    stopAtNext(pattern, d, laneOf);
     sortNotes(pattern);
     return true;
+}
+
+/** Empty the cells from `from` up to `to` for a block landing there: notes starting in them go, one sounding into the top is cut there. */
+function clearFor(pattern, d, from, to, l0, l1) {
+    for (let lane = l0; lane <= l1; lane++) {
+        for (const n of inLane(pattern, d, lane)) {
+            const c = startCell(pattern, n);
+            if (c >= from && c < to) removeNotes(pattern, [n]);
+            else if (c < from && endOf(n) > from) endAt(n, from);
+        }
+    }
+}
+
+/** The notes just put down (`laneOf`: note → lane) stop at the next note in their lane, and at the end. */
+function stopAtNext(pattern, d, laneOf) {
+    const lane = (n) => (laneOf.has(n) ? laneOf.get(n) : d.lane.get(n));
+    for (const n of laneOf.keys()) {
+        const from = startOf(n);
+        let to = Math.min(endOf(n), patternCols(pattern));
+        for (const o of pattern.notes) {
+            if (o === n || lane(o) !== lane(n) || startOf(o) <= from) continue;
+            const c = startCell(pattern, o);
+            // Those of the block keep their time against each other to the tick.
+            to = Math.min(to, laneOf.has(o) || c <= from ? startOf(o) : c);
+        }
+        endAt(n, to);
+    }
 }
 
 /**
  * The notes starting in a block — pattern columns `c0`..`c1`, lanes
  * `l0`..`l1` — as a stamp: `{ rows, lanes, items: [{ dCol, dLane, midi,
- * dur }] }`, offsets from the block's top-left cell. A snapshot: later
- * edits to the pattern do not reach it.
+ * dur }] }`, offsets from the block's top-left cell and lengths, in rows to
+ * the tick. A snapshot: later edits to the pattern do not reach it.
  */
 export function copyBlock(pattern, c0, c1, l0, l1) {
-    const d = deriveLanes(pattern.notes);
-    const items = [];
-    for (const n of pattern.notes) {
-        const lane = d.lane.get(n);
-        if (lane < l0 || lane > l1 || n.start < c0 || n.start > c1) continue;
-        items.push({ dCol: n.start - c0, dLane: lane - l0, midi: n.midi, dur: n.dur, vel: n.vel, tick: n.tick, hits: n.hits, velEnd: n.velEnd });
-    }
-    return { rows: c1 - c0 + 1, lanes: l1 - l0 + 1, items };
+    const d = deriveLanes(pattern);
+    const items = blockNotes(pattern, c0, c1, l0, l1).map(n => ({
+        dCol: onTick(startOf(n) - c0), dLane: d.lane.get(n) - l0, midi: n.midi, dur: lengthOf(n),
+        vel: n.vel, hits: n.hits, velEnd: n.velEnd,
+    }));
+    return { rows: onTick(cellAt(pattern, c1).to - c0), lanes: l1 - l0 + 1, items };
 }
 
 /**
@@ -617,32 +654,18 @@ export function copyBlock(pattern, c0, c1, l0, l1) {
  */
 export function pasteBlock(pattern, c0, l0, stamp) {
     const d = freeze(pattern);
-    const len = patternCols(pattern);
-    const c1 = Math.min(len - 1, c0 + stamp.rows - 1);
-    for (let lane = l0; lane < l0 + stamp.lanes; lane++) {
-        for (const n of inLane(pattern, d, lane)) {
-            if (n.start >= c0 && n.start <= c1) pattern.notes.splice(pattern.notes.indexOf(n), 1);
-            else if (n.start < c0 && endOf(n) > c0) n.dur = c0 - n.start;
-        }
-    }
+    clearFor(pattern, d, c0, onTick(c0 + stamp.rows), l0, l0 + stamp.lanes - 1);
     const laneOf = new Map();
     for (const it of stamp.items) {
-        const start = c0 + it.dCol;
-        if (start >= len) continue;
-        const n = { midi: it.midi, start, dur: it.dur };
-        for (const k of ['vel', 'tick', 'hits', 'velEnd']) if (it[k] != null) n[k] = it[k];
+        const start = onTick(c0 + it.dCol);
+        if (start >= patternCols(pattern)) continue;
+        const n = place({ midi: it.midi }, start, start + it.dur);
+        for (const k of ['vel', 'hits', 'velEnd']) if (it[k] != null) n[k] = it[k];
         setLane(n, l0 + it.dLane);
         laneOf.set(n, l0 + it.dLane);
         pattern.notes.push(n);
     }
-    const lane = (n) => (laneOf.has(n) ? laneOf.get(n) : d.lane.get(n));
-    for (const n of laneOf.keys()) {
-        let to = len;
-        for (const o of pattern.notes) {
-            if (o !== n && lane(o) === lane(n) && o.start > n.start) to = Math.min(to, o.start);
-        }
-        n.dur = Math.max(1, Math.min(n.dur, to - n.start));
-    }
+    stopAtNext(pattern, d, laneOf);
     sortNotes(pattern);
     return [...laneOf.keys()];
 }
@@ -653,10 +676,11 @@ export function pasteBlock(pattern, c0, l0, stamp) {
  * it removes exactly what it took, whatever re-renders in between).
  */
 export function blockNotes(pattern, c0, c1, l0, l1) {
-    const d = deriveLanes(pattern.notes);
+    const d = deriveLanes(pattern);
     return pattern.notes.filter((n) => {
         const lane = d.lane.get(n);
-        return lane >= l0 && lane <= l1 && n.start >= c0 && n.start <= c1;
+        const c = startCell(pattern, n);
+        return lane >= l0 && lane <= l1 && c >= c0 && c <= c1;
     });
 }
 

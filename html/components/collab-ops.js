@@ -6,7 +6,7 @@
 //   name · bpm · tags · fx/<field>                    the project
 //   pattern/<id>                                      exists
 //   pattern/<id>/{name,kind,color,measures,created}
-//   pattern/<id>/note/<start>:<midi>                  value: dur, or {dur, vel?, tick?, hits?, velEnd?}
+//   pattern/<id>/note/<start>[.<tick>]:<midi>         value: dur, or {dur, vel?, cut?, hits?, velEnd?}
 //   track/<id>                                        exists
 //   track/<id>/{name,slot,patchId,voiceData,engine,parked,volume,mute,solo,compact,divider}
 //   track/<id>/kit/<drum>                             one drum's knobs, whole
@@ -47,10 +47,11 @@ import {
     MAX_SLOTS, MAX_HITS, TICKS_PER_ROW, patternCols, clipCols, getPattern,
     createPattern, createTrack, createSection, createClip,
 } from './project-model.js';
+import { inTime } from './beat-grid.js';
 import { relane } from './tracker-model.js';
 import { PercDrum } from '../synth/perc-params.js';
 
-const PATTERN_FIELDS = ['name', 'kind', 'color', 'measures', 'created'];
+const PATTERN_FIELDS = ['name', 'kind', 'color', 'measures', 'beats', 'created'];
 const CANVAS_MAPS = ['patches', 'containers'];
 const EXISTS = '1';
 
@@ -136,10 +137,10 @@ export function readAtoms(body) {
     return atoms;
 }
 
-export const noteKey = (n) => n.start + ':' + n.midi;
+export const noteKey = (n) => n.start + (n.tick ? '.' + n.tick : '') + ':' + n.midi;
 
 /** What a note may carry besides its place, pitch and length, and the range of each. */
-const NOTE_EXTRAS = { vel: [1, 127], tick: [1, TICKS_PER_ROW - 1], hits: [2, MAX_HITS], velEnd: [1, 127] };
+const NOTE_EXTRAS = { vel: [1, 127], cut: [1, TICKS_PER_ROW - 1], hits: [2, MAX_HITS], velEnd: [1, 127] };
 
 /** A note atom's value: bare `dur`, or an object once it carries more. */
 const noteValue = (n) => {
@@ -165,8 +166,8 @@ export function parseAtom(atom) {
         if (p.length === 2) return { kind: 'pattern', id: p[1] };
         if (p.length === 3 && PATTERN_FIELDS.includes(p[2])) return { kind: 'patternField', id: p[1], field: p[2] };
         if (p.length === 4 && p[2] === 'note') {
-            const m = /^(\d+):(\d+)$/.exec(p[3]);
-            return m ? { kind: 'note', id: p[1], start: +m[1], midi: +m[2] } : null;
+            const m = /^(\d+)(?:\.([1-5]))?:(\d+)$/.exec(p[3]);
+            return m ? { kind: 'note', id: p[1], start: +m[1], tick: +(m[2] || 0), midi: +m[3] } : null;
         }
         return null;
     case 'track':
@@ -230,7 +231,7 @@ export function readAtom(body, atom) {
     case 'note': {
         const p = pattern();
         if (!p) return null;
-        const n = (p.notes || []).find(n => n.start === a.start && n.midi === a.midi);
+        const n = (p.notes || []).find(n => n.start === a.start && (n.tick || 0) === a.tick && n.midi === a.midi);
         return n ? stable(noteValue(n)) : null;
     }
     case 'track': return findTrack(body, a.id) ? EXISTS : null;
@@ -448,7 +449,7 @@ export function applyOps(body, ops) {
             const p = body.patterns && own(body.patterns, a.id) ? body.patterns[a.id] : null;
             if (!p) { skip(op); break; }
             if (a.kind === 'patternField') set(p, a.field, value);
-            else setNote(p, a.start, a.midi, value);
+            else setNote(p, a, value);
             touchedPatterns.add(a.id); break;
         }
         case 'trackField': case 'trackFx': case 'trackDrum': {
@@ -532,8 +533,8 @@ export function applyOps(body, ops) {
     for (const id of touchedPatterns) {
         const p = body.patterns[id];
         const fresh = createPattern({ ...p, notes: [] });
-        for (const f of PATTERN_FIELDS) p[f] = fresh[f];
-        p.notes.sort((x, y) => x.start - y.start || x.midi - y.midi);
+        for (const f of PATTERN_FIELDS) if (fresh[f] === undefined) delete p[f]; else p[f] = fresh[f];
+        p.notes.sort(inTime);
         relane(p);
         out.patterns.push(id);
     }
@@ -555,9 +556,9 @@ function freeSlot(body) {
     return 0;
 }
 
-function setNote(p, start, midi, value) {
+function setNote(p, { start, tick, midi }, value) {
     if (!Array.isArray(p.notes)) p.notes = [];
-    const same = (n) => n.start === start && n.midi === midi;
+    const same = (n) => n.start === start && (n.tick || 0) === tick && n.midi === midi;
     if (value === undefined) {
         for (let i = p.notes.length - 1; i >= 0; i--) if (same(p.notes[i])) p.notes.splice(i, 1);
         return;
@@ -565,7 +566,7 @@ function setNote(p, start, midi, value) {
     const v = value && typeof value === 'object' ? value : { dur: value };   // see noteValue
     const d = Math.max(1, Math.round(Number(v.dur)) || 1);
     let n = p.notes.find(same);
-    if (n) n.dur = d; else p.notes.push(n = { midi, start, dur: d });
+    if (n) n.dur = d; else p.notes.push(n = { midi, start, dur: d, ...(tick ? { tick } : {}) });
     for (const [k, [min, max]] of Object.entries(NOTE_EXTRAS)) {
         const x = Math.round(Number(v[k]));
         if (x >= min && x <= max) n[k] = x; else delete n[k];

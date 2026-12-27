@@ -61,7 +61,7 @@ export function describeAtom(atom, body) {
     case 'fx': return 'project effects › ' + a.field;
     case 'pattern': return pattern(a.id);
     case 'patternField': return pattern(a.id) + ' › ' + word(a.field);
-    case 'note': return pattern(a.id) + ' › ' + noteName(a.midi) + ' at ' + (Math.floor(a.start / COLS_PER_MEASURE) + 1) + '.' + (a.start % COLS_PER_MEASURE + 1);
+    case 'note': return pattern(a.id) + ' › ' + noteName(a.midi) + ' at ' + (Math.floor(a.start / COLS_PER_MEASURE) + 1) + '.' + (a.start % COLS_PER_MEASURE + 1) + (a.tick ? ' +' + a.tick : '');
     case 'track': return track(a.id);
     case 'trackField': return track(a.id) + ' › ' + word(a.field);
     case 'trackFx': return track(a.id) + ' › effects › ' + a.field;

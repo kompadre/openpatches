@@ -52,6 +52,11 @@ describe('off the grid', () => {
             [['on', 0], ['off', 40], ['on', 40], ['off', 80], ['on', 80], ['off', 120]]);
     });
 
+    test('triplets land on exact times', () => {
+        assert.deepEqual(times([{ midi: 60, start: 0, dur: 2, cut: 4 }, { midi: 60, start: 1, dur: 2, tick: 2, cut: 2 }, { midi: 60, start: 2, dur: 2, tick: 4 }]),
+            [['on', 0], ['off', 160], ['on', 160], ['off', 320], ['on', 320], ['off', 480]]);
+    });
+
     test('hits that fade carry their velocities', () => {
         const bytes = [...patternToMidi({ measures: 1, notes: [{ midi: 60, start: 0, dur: 1, hits: 3, vel: 90, velEnd: 30 }] })];
         const vels = bytes.flatMap((b, i) => (b === 0x90 && bytes[i + 1] === 60 ? [bytes[i + 2]] : []));

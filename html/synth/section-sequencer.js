@@ -26,6 +26,7 @@ import {
     COLS_PER_MEASURE, clipCols, patternCols as patternColsOf,
     audibleTracks, getPattern as getProjectPattern, pieceLayout, dividerOf, fxAt, humanizeOf,
 } from '../components/project-model.js';
+import { inTime } from '../components/beat-grid.js';
 
 /** Where a placement's pattern is at row `row` of the track's timeline. */
 function patternColumn(p, row) {
@@ -223,9 +224,7 @@ export function createSectionSequence(project, section, opts = {}) {
                     events.push({
                         midi: n.midi,
                         vel: n.vel,
-                        ...(n.tick ? { tick: n.tick } : {}),
-                        ...(n.hits > 1 ? { hits: n.hits } : {}),
-                        ...(n.hits > 1 && n.velEnd != null ? { velEnd: n.velEnd } : {}),
+                        ...offGrid(n, p.endCol - col),
                         ...(humanize ? { humanize } : {}),
                         // Cut at the clip's end: a clip stopped part-way
                         // through its pattern takes its notes with it.
@@ -401,9 +400,9 @@ export function createPatternSequence(pattern, slot) {
         },
         eventsAt(col) {
             const events = [];
-            for (const n of pattern.notes) {
+            for (const n of [...pattern.notes].sort(inTime)) {
                 if (n.start !== col) continue;
-                events.push({ midi: n.midi, dur: n.dur, slot, trackId, clipId: null, patternId: pattern.id, note: n });
+                events.push({ midi: n.midi, vel: n.vel, ...offGrid(n), dur: n.dur, slot, trackId, clipId: null, patternId: pattern.id, note: n });
             }
             return events;
         },
@@ -421,9 +420,20 @@ export function createPatternSequence(pattern, slot) {
     };
 }
 
+/** What a note's event carries only when it is not a plain one. `room`: rows left in the clip, which may end before the note. */
+function offGrid(n, room = Infinity) {
+    return {
+        ...(n.tick ? { tick: n.tick } : {}),
+        ...(n.cut && n.dur <= room ? { cut: n.cut } : {}),
+        ...(n.hits > 1 ? { hits: n.hits } : {}),
+        ...(n.hits > 1 && n.velEnd != null ? { velEnd: n.velEnd } : {}),
+    };
+}
+
 function indexNotes(notes) {
     const map = new Map();
-    for (const n of notes) {
+    // In time order: two notes of one pitch may begin in the same row.
+    for (const n of [...notes].sort((a, b) => (a.tick || 0) - (b.tick || 0))) {
         let list = map.get(n.start);
         if (!list) { list = []; map.set(n.start, list); }
         list.push(n);

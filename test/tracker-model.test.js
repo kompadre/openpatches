@@ -16,7 +16,7 @@ import {
 } from '../html/components/tracker-model.js';
 
 const N = (midi, start, dur, lane) => (lane == null ? { midi, start, dur } : { midi, start, dur, lane });
-const lanesOf = (notes) => { const d = deriveLanes(notes); return notes.map(n => d.lane.get(n)); };
+const lanesOf = (notes) => { const d = deriveLanes({ notes }); return notes.map(n => d.lane.get(n)); };
 const pat = (notes, measures = 1) => createPattern({ id: 'p1', notes, measures });
 const view = (p) => p.notes.map(n => [n.midi, n.start, n.dur, n.lane || 0]);
 
@@ -34,13 +34,13 @@ describe('deriveLanes', () => {
     test('a melody needs one lane', () => {
         const notes = [N(60, 0, 4), N(62, 4, 4), N(64, 8, 4)];
         assert.deepEqual(lanesOf(notes), [0, 0, 0]);
-        assert.equal(deriveLanes(notes).needed, 1);
+        assert.equal(deriveLanes({ notes }).needed, 1);
     });
 
     test('a chord spreads low to high', () => {
         const notes = [N(67, 0, 8), N(60, 0, 8), N(64, 0, 8)];
         assert.deepEqual(lanesOf(notes), [2, 0, 1]);
-        assert.equal(deriveLanes(notes).needed, 3);
+        assert.equal(deriveLanes({ notes }).needed, 3);
     });
 
     test('a lane is reused once its note has ended', () => {
@@ -60,7 +60,7 @@ describe('deriveLanes', () => {
 
     test('past four, lanes keep growing — nothing is stolen', () => {
         const notes = [N(60, 0, 16), N(62, 1, 16), N(64, 2, 16), N(65, 3, 16), N(67, 4, 4)];
-        const d = deriveLanes(notes);
+        const d = deriveLanes({ notes });
         assert.equal(d.lane.get(notes[4]), 4, 'a fifth sub-lane, derived on the fly');
         assert.equal(d.needed, 5);
         assert.equal(notes[0].dur, 16, 'every note keeps its full length');
@@ -68,18 +68,18 @@ describe('deriveLanes', () => {
 
     test('a lane past the storable cap is not written, and derives the same again', () => {
         const notes = [N(60, 0, 16), N(62, 0, 16), N(64, 0, 16), N(65, 0, 16), N(67, 0, 16)];
-        const d = deriveLanes(notes);
+        const d = deriveLanes({ notes });
         applyLanes(notes, d);
         assert.equal('lane' in notes[4], false, 'lane 4 cannot be stored');
-        assert.equal(deriveLanes(notes).lane.get(notes[4]), MAX_LANES, 'but it re-derives there');
+        assert.equal(deriveLanes({ notes }).lane.get(notes[4]), MAX_LANES, 'but it re-derives there');
     });
 
     test('applyLanes stores lanes, omitting 0, and reports changes', () => {
         const notes = [N(60, 0, 8), N(64, 0, 8)];
-        assert.equal(applyLanes(notes, deriveLanes(notes)), 1);
+        assert.equal(applyLanes(notes, deriveLanes({ notes })), 1);
         assert.equal('lane' in notes[0], false, 'lane 0 is not written');
         assert.equal(notes[1].lane, 1);
-        assert.equal(applyLanes(notes, deriveLanes(notes)), 0, 'stable');
+        assert.equal(applyLanes(notes, deriveLanes({ notes })), 0, 'stable');
     });
 
     test('relane drops a lane that is no longer needed', () => {

@@ -53,6 +53,7 @@ import {
 import { ENGINE_DX7, ENGINE_PERCUSSION, createKit } from '../synth/perc-params.js';
 
 export const COLS_PER_MEASURE = 16;
+export const COLS_PER_BEAT = 4;
 /** A row (a sixteenth) in ticks, as in the classic trackers: the finest a note is placed. */
 export const TICKS_PER_ROW = 6;
 /** How often a ratcheted note is struck at most (`note.hits`). */
@@ -86,7 +87,8 @@ const MAX_CLIP_COL = 4096 * COLS_PER_MEASURE;
 // 2: `arrangement`, the piece's play order. 3: `track.engine` and `track.kit`;
 // an older reader would keep a drum track's notes and lose its sound.
 // 4: `note.tick` and `note.hits`; an older reader would straighten them.
-export const SCHEMA_VERSION = 4;
+// 5: `note.cut` and `pattern.beats`, for triplets; the same.
+export const SCHEMA_VERSION = 5;
 
 // --- Small helpers ---
 
@@ -170,7 +172,7 @@ export function leastUsedPatternColor(project, id) {
 
 /**
  * @param {object} partial
- * @returns {{id, name, kind, color, measures, notes: Array<{midi,start,dur,vel?,tick?,hits?,velEnd?,lane?}>, created}}
+ * @returns {{id, name, kind, color, measures, notes: Array<{midi,start,dur,vel?,tick?,cut?,hits?,velEnd?,lane?}>, beats?, created}}
  */
 export function createPattern(partial = {}) {
     const measures = clampInt(partial.measures, 1, 256, 1);
@@ -180,7 +182,8 @@ export function createPattern(partial = {}) {
         const note = normalizeNote(n, cols);
         if (note) notes.push(note);
     }
-    notes.sort((a, b) => a.start - b.start || a.midi - b.midi);
+    notes.sort((a, b) => a.start - b.start || (a.tick || 0) - (b.tick || 0) || a.midi - b.midi);
+    const beats = normalizeBeats(partial.beats, cols);
     const id = partial.id || uid('pat');
     return {
         id,
@@ -189,8 +192,18 @@ export function createPattern(partial = {}) {
         color: HEX_COLOR.test(partial.color) ? partial.color.toLowerCase() : defaultPatternColor(id),
         measures,
         notes,
+        ...(beats ? { beats } : {}),
         created: partial.created || Date.now(),
     };
+}
+
+/** The beats divided into 3 or 6 steps, by number (beat-grid.js); null when all have their four. */
+function normalizeBeats(value, cols) {
+    const out = {};
+    for (const [b, steps] of Object.entries(value && typeof value === 'object' ? value : {})) {
+        if (/^\d+$/.test(b) && Number(b) < cols / COLS_PER_BEAT && (steps === 3 || steps === 6)) out[Number(b)] = steps;
+    }
+    return Object.keys(out).length ? out : null;
 }
 
 /**
@@ -213,11 +226,13 @@ function normalizeNote(n, cols) {
         const vel = clampInt(n.vel, 1, 127, NaN);
         if (Number.isFinite(vel)) note.vel = vel;
     }
-    // Off the grid: `tick` is how far into its first row the note starts
-    // (its end stays where `start` + `dur` puts it), `hits` how many times
-    // it is struck, evenly over its length. Omitted at 0 and 1.
+    // Off the grid: `tick` is how far into its first row the note starts,
+    // `cut` how long before the end of its last row it ends, `hits` how many
+    // times it is struck, evenly over its length. Omitted at 0, 0 and 1.
     const tick = Math.round(Number(n.tick));
     if (tick > 0 && tick < TICKS_PER_ROW) note.tick = tick;
+    const cut = Math.round(Number(n.cut));
+    if (cut > 0 && cut < TICKS_PER_ROW && dur * TICKS_PER_ROW - cut > (note.tick || 0)) note.cut = cut;
     const hits = Math.round(Number(n.hits));
     if (hits > 1 && hits <= MAX_HITS) note.hits = hits;
     // The velocity the hits end at, 1–127. Omitted when they are all alike.

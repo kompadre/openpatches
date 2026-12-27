@@ -59,7 +59,7 @@
 // `seed` is one number away from varying every time.
 //
 // **Between the rows** (2026-12-27). A note may start `tick` sixths into its
-// row and be struck `hits` times, evenly from there to its end, the last one
+// row, end `cut` sixths before the end of its last one, and be struck `hits` times, evenly from there to its end, the last one
 // at velocity `velEnd` if it has that; humanize moves them all by the same.
 // Everything
 // has its place in ticks of the clock counted from the row now being armed;
@@ -88,6 +88,8 @@ import { TICKS_PER_ROW, DEFAULT_VELOCITY } from '../components/project-model.js'
 import { hitVelocity } from '../components/note-timing.js';
 
 const sameKey = (a, b) => a.slot === b.slot && a.midi === b.midi;
+/** An event's time in its row, to compare: a sixth counted down from 8 is not quite one counted from 0. */
+const moment = (offset) => Math.round((offset || 0) * 1e6);
 
 /**
  * @param {object} sequence  a section, piece or pattern sequence
@@ -251,12 +253,16 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
         }
     }
 
-    /** A new note takes over its slot and pitch: what an older one still had to do there after `at` is off. */
-    function supersede(on, at) {
+    /** A new note takes over its slot and pitch: what an older one still had to do there after `at` is off. `out`: this row's events so far. */
+    function supersede(on, at, out) {
         sounding = sounding.filter(n => !sameKey(n, on));
         queue = queue.filter(q => !sameKey(q.on, on));
-        const before = (e) => (e.offset || 0) < at || (e.type === 'off' && (e.offset || 0) === at);
+        const when = moment(at);
+        const before = (e) => moment(e.offset) < when || (e.type === 'off' && moment(e.offset) === when);
         carried = carried.filter(e => !sameKey(e, on) || before(e));
+        for (let i = out.length - 1; i >= 0; i--) {
+            if (sameKey(out[i], on) && moment(out[i].offset) > when) out.splice(i, 1);
+        }
     }
 
     /** One hit into this row's events `out`, or into the queue if its time is later. `end` as `offset`. */
@@ -274,15 +280,15 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
     });
 
     /** A note of the row just arrived on, as its hits. */
-    function strike({ tick = 0, hits = 1, velEnd, ...e }, h, out) {
+    function strike({ tick = 0, cut = 0, hits = 1, velEnd, ...e }, h, out) {
         const tpr = ticksPerRow(h);
-        const rowsLong = e.dur * tpr;
+        const rowsLong = (e.dur - cut / TICKS_PER_ROW) * tpr;
         const on = { type: 'on', ...e, dur: rowsLong };
         humanize(on, h.row);
         const nudge = on.offset || 0;
         const from = tick / TICKS_PER_ROW * tpr;
-        supersede(on, from + nudge);
-        if (!tick && hits === 1) { arm(on, Math.max(1, rowsLong), out); return; }
+        supersede(on, from + nudge, out);
+        if (!tick && !cut && hits === 1) { arm(on, Math.max(1, rowsLong), out); return; }
         const len = (rowsLong - from) / hits;
         // One hit's end is the next one's start, to the bit: an off and an
         // on at one moment are told apart by their order, not by rounding.
@@ -309,7 +315,7 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
     function inOrder(events) {
         if (!events.some(e => e.offset)) return events;
         const rank = (e) => (e.type === 'off' ? 0 : 1);
-        return events.sort((a, b) => (a.offset || 0) - (b.offset || 0) || rank(a) - rank(b));
+        return events.sort((a, b) => moment(a.offset) - moment(b.offset) || rank(a) - rank(b));
     }
 
     /**

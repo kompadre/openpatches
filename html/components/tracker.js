@@ -40,6 +40,11 @@
 // OFF they roll the velocity the note's hits end at. Velocity
 // lives on the note, so every placement of the pattern shares it.
 //
+// **Triplets.** [Beat] divides the beats under the cursor or the selection into
+// 3 or 6 steps: the track then has that many cells over the beat's four rows.
+// `col` is where a cell begins, in rows, so there it has a fraction; `cellOf`
+// is what knows. The ruler and the effects column keep to the rows.
+//
 // **Effects column, one per track**, at the track's right edge: a letter
 // A–Z is the command, digits roll its argument (0–999), Delete clears the
 // row. Commands live on the *section* per track (`section.fx`), not in
@@ -112,10 +117,11 @@ import {
 import { ENGINE_PERCUSSION, DRUM_NAMES, drumOfNote } from '../synth/perc-params.js';
 import {
     COLS_PER_MEASURE, updateClip, removeClip, clipRepeats, sectionLength, addClip, patternCols,
-    dividerOf, defaultPatternName, DEFAULT_VELOCITY, MAX_FX_ARG, sectionFx, fxAt, setSectionFx,
+    dividerOf, defaultPatternName, DEFAULT_VELOCITY, COLS_PER_BEAT, TICKS_PER_ROW, MAX_FX_ARG, sectionFx, fxAt, setSectionFx,
     HUMANIZE_LEVELS, humanizeOf, planPush, applyPush,
 } from './project-model.js';
-import { nudgeNotes, setEndVelocity, setHits, timingControls, timingMark } from './note-timing.js';
+import { nudgeNotes, setEndVelocity, setHits, beatControl, ticksInCell, timingControls, timingMark } from './note-timing.js';
+import { TICK, onTick, cellAt, cellsOn, beatsIn, stepsOf, setBeats } from './beat-grid.js';
 import { presenceOn, markPresence, onPresence } from './presence.js';
 import { describeCommand, commandByLetter } from '../synth/tracker-commands.js';
 import { reportCursor, cursorsIn, onCursors } from './cursors.js';
@@ -262,6 +268,9 @@ export function createTracker(opts) {
         copyBtn.classList.toggle('active', !!stamp);
     }
 
+    const beat = beatControl(divideHere);
+    controls.appendChild(beat.el);
+
     const timing = timingControls({
         cls: 'tracker-btn',
         arrows: ['▴', '▾'],
@@ -333,6 +342,27 @@ export function createTracker(opts) {
 
     const trackAt = (x) => layout.find(t => x >= t.x && x < t.x + t.w) || null;
     const bySlot = (slot) => layout.find(t => t.track.slot === slot) || null;
+
+    /** The cell of track `t` holding `col`: `{from, to}` in rows. A row, but in a beat of triplets. */
+    function cellOf(t, col) {
+        const b = t.blocks.find(v => col >= v.startCol && col < v.endCol);
+        if (!b || !b.pattern.beats) return cellAt(null, col);
+        const pc = patternCols(b.pattern);
+        const base = b.startCol + Math.floor((col - b.startCol) / pc) * pc;
+        const c = cellAt(b.pattern, col - base);
+        return { from: onTick(base + c.from), to: onTick(Math.min(base + c.to, b.endCol)) };
+    }
+    const cellH = (t, col) => { const c = cellOf(t, col); return (c.to - c.from) * ROW_H; };
+    /** Text in the middle of the cell at `col`; smaller where a beat has six. */
+    function textIn(ctx, t, col, text, x, room) {
+        const c = cellOf(t, col);
+        const low = (c.to - c.from) * ROW_H < 12;
+        if (low) ctx.font = '8px monospace';
+        ctx.fillText(text, x, (c.from + c.to) / 2 * ROW_H, room);
+        if (low) ctx.font = '10px monospace';
+    }
+    /** Where the cursor would sit for `col` in `lane`: the effects column has rows only. */
+    const cellFor = (t, lane, col) => (lane >= t.viewLanes ? cellAt(null, col) : cellOf(t, col));
 
     /** The ✎ hotspots: one per clip block, in the gap right of its track. */
     let pencils = [];   // margin buttons: { x, y, w, h, track, block, kind: 'edit' | 'grow' | 'capTop' | 'capBottom' | 'rest' | 'knob' }
@@ -523,11 +553,40 @@ export function createTracker(opts) {
         drawStamp(ctx);
         drawGhosts(ctx);
         syncCopyBtn();
-        timing.sync(notesHere().notes);
+        const here = notesHere();
+        timing.sync(here.notes, here.pattern);
+        const on = beatsHere();
+        beat.sync(on ? on.beats.map(b => stepsOf(on.pattern, b)) : []);
         reportViewport();
     }
 
+    /** The cells of the beats divided into triplets, over the rows; marked down their left edge. */
+    function drawTriplets(ctx, t) {
+        const w = t.viewLanes * t.laneW;
+        for (const b of t.blocks) {
+            const pc = patternCols(b.pattern);
+            for (const [beat, steps] of Object.entries(b.pattern.beats || {})) {
+                for (let from = b.startCol + beat * COLS_PER_BEAT; from < b.endCol; from += pc) {
+                    const y = from * ROW_H;
+                    const h = Math.min(COLS_PER_BEAT, b.endCol - from) * ROW_H;
+                    ctx.fillStyle = '#101020';
+                    ctx.fillRect(t.x, y, w, h);
+                    ctx.fillStyle = 'rgba(255,255,255,0.025)';
+                    ctx.fillRect(t.x, y, w, Math.min(h, COLS_PER_BEAT / steps * ROW_H));
+                    ctx.fillStyle = 'rgba(127, 200, 169, 0.35)';
+                    for (let i = 1; i < steps; i++) {
+                        const dy = i * COLS_PER_BEAT / steps * ROW_H;
+                        if (dy < h) ctx.fillRect(t.x, Math.round(y + dy), w, 1);
+                    }
+                    ctx.fillStyle = '#7fc8a9';
+                    ctx.fillRect(t.x - 1, y + 1, 2, h - 2);
+                }
+            }
+        }
+    }
+
     function drawTrack(ctx, t) {
+        drawTriplets(ctx, t);
         // Lane separators, faint; the spare lane (if any) a shade darker.
         ctx.strokeStyle = 'rgba(255,255,255,0.05)';
         for (let l = 0; l <= t.viewLanes; l++) {
@@ -940,11 +999,11 @@ export function createTracker(opts) {
 
     /** Ticks and hits, small, in what the note's name leaves of its cell. */
     function drawMark(ctx, t, e, x) {
-        const mark = timingMark(e.note);
+        const mark = timingMark(e.note, ticksInCell(e.pattern, e.note));
         if (!mark) return;
         const w = ctx.measureText(nameOn(t, e.midi)).width + 2;
         ctx.fillStyle = '#7fc8a9';
-        ctx.fillText(mark, x + w, e.col * ROW_H + ROW_H / 2, LANE_W - 5 - w);
+        textIn(ctx, t, e.col, mark, x + w, LANE_W - 5 - w);
     }
 
     function drawExpanded(ctx, t) {
@@ -953,20 +1012,20 @@ export function createTracker(opts) {
             const x = t.x + e.lane * t.laneW + 4;
             const dbl = doubles.get(e.note);
             ctx.fillStyle = drag && drag.event === e ? '#666' : dbl ? MERGE : '#e8e8f0';
-            ctx.fillText(nameOn(t, e.midi), x, e.col * ROW_H + ROW_H / 2);
+            textIn(ctx, t, e.col, nameOn(t, e.midi), x);
             drawMark(ctx, t, e, x);
             // The lane's velocity sub-cell: the note's, dim at the default.
             const v = e.note.vel;
             ctx.fillStyle = v != null ? '#9fb4d8' : '#454a5e';
-            ctx.fillText(String(v != null ? v : DEFAULT_VELOCITY), x + LANE_W, e.col * ROW_H + ROW_H / 2, VEL_W - 6);
+            textIn(ctx, t, e.col, String(v != null ? v : DEFAULT_VELOCITY), x + LANE_W, VEL_W - 6);
             if (e.off) {
                 ctx.fillStyle = '#667';
-                ctx.fillText('OFF', x, e.end * ROW_H + ROW_H / 2);
+                textIn(ctx, t, e.end, 'OFF', x);
                 // Beside it, the velocity its hits end at: dim where they are all alike.
                 const to = e.note.velEnd;
                 if (to != null || e.note.hits > 1) {
                     ctx.fillStyle = to != null ? '#9fb4d8' : '#454a5e';
-                    ctx.fillText(String(to ?? v ?? DEFAULT_VELOCITY), x + LANE_W, e.end * ROW_H + ROW_H / 2, VEL_W - 6);
+                    textIn(ctx, t, e.end, String(to ?? v ?? DEFAULT_VELOCITY), x + LANE_W, VEL_W - 6);
                 }
             }
         }
@@ -980,7 +1039,7 @@ export function createTracker(opts) {
             const label = (first ? nameOn(t, first.midi) : 'OFF') + (n > 1 ? ' +' + (n - 1) : '');
             const dbl = cell.starts.some(e => doubles.has(e.note));
             ctx.fillStyle = dbl ? MERGE : first ? '#e8e8f0' : '#667';
-            ctx.fillText(label, t.x + 4, col * ROW_H + ROW_H / 2, t.laneW - 8);
+            textIn(ctx, t, col, label, t.x + 4, t.laneW - 8);
             if (first && n === 1) drawMark(ctx, t, first, t.x + 4);
         }
     }
@@ -997,23 +1056,24 @@ export function createTracker(opts) {
             if (!dbl) continue;
             const x = t.x + e.lane * t.laneW;
             const y = e.col * ROW_H;
+            const h = cellH(t, e.col);
             if (dbl.gone) {
                 ctx.fillStyle = 'rgba(240, 160, 48, 0.14)';
-                ctx.fillRect(x + 1, y + 1, LANE_W - 2, ROW_H - 2);
+                ctx.fillRect(x + 1, y + 1, LANE_W - 2, h - 2);
                 ctx.fillStyle = MERGE;
                 ctx.beginPath();
-                ctx.moveTo(x + 1, y + ROW_H / 2);
+                ctx.moveTo(x + 1, y + h / 2);
                 ctx.lineTo(x + 5, y + 3);
-                ctx.lineTo(x + 5, y + ROW_H - 3);
+                ctx.lineTo(x + 5, y + h - 3);
                 ctx.closePath();
                 ctx.fill();
             } else {
                 const block = t.blocks.find(b => e.col >= b.startCol && e.col < b.endCol);
                 const end = Math.min(e.col + dbl.dur, block ? block.endCol : rows);
                 ctx.fillStyle = 'rgba(240, 160, 48, 0.55)';
-                ctx.fillRect(x + 1, y + 2, 2, ROW_H - 4);
+                ctx.fillRect(x + 1, y + 2, 2, h - 4);
                 ctx.fillStyle = 'rgba(240, 160, 48, 0.25)';
-                ctx.fillRect(x + 1, y + ROW_H, 2, (end - e.col - 1) * ROW_H);
+                ctx.fillRect(x + 1, y + h, 2, (end - e.col) * ROW_H - h);
             }
         }
     }
@@ -1030,14 +1090,15 @@ export function createTracker(opts) {
             const to = kept ? kept.lane : 0;
             const x = t.x + (g.lane + (to - g.lane) * ease) * t.laneW;
             const y = g.col * ROW_H;
+            const h = cellH(t, g.col);
             ctx.globalAlpha = 1 - k;
             ctx.fillStyle = 'rgba(16, 16, 32, 0.8)';
-            ctx.fillRect(x + 1, y + 1, LANE_W - 2, ROW_H - 2);
+            ctx.fillRect(x + 1, y + 1, LANE_W - 2, h - 2);
             ctx.fillStyle = MERGE;
-            ctx.fillText(nameOn(t, g.midi), x + 4, y + ROW_H / 2);
+            ctx.fillText(nameOn(t, g.midi), x + 4, y + h / 2);
             if (kept) {
                 ctx.strokeStyle = MERGE;
-                ctx.strokeRect(t.x + to * t.laneW + 0.5, y + 0.5, LANE_W - 1, ROW_H - 1);
+                ctx.strokeRect(t.x + to * t.laneW + 0.5, y + 0.5, LANE_W - 1, h - 1);
             }
             ctx.globalAlpha = 1;
         }
@@ -1066,7 +1127,7 @@ export function createTracker(opts) {
             const y = r.where.col * ROW_H;
             ctx.strokeStyle = r.color;
             ctx.lineWidth = 2;
-            ctx.strokeRect(x + 1, y + 1, LANE_W - 2, ROW_H - 2);
+            ctx.strokeRect(x + 1, y + 1, LANE_W - 2, cellH(t, r.where.col) - 2);
             ctx.lineWidth = 1;
             ctx.fillStyle = r.color;
             ctx.font = 'bold 9px sans-serif';
@@ -1099,16 +1160,18 @@ export function createTracker(opts) {
         drawRemoteCursors(ctx);
         const { x, w } = cellRect(t);
         const y = cursor.col * ROW_H;
+        const cell = cellFor(t, cursor.lane, cursor.col);
+        const h = (cell.to - cell.from) * ROW_H;
         ctx.fillStyle = focused ? 'rgba(233, 69, 96, 0.22)' : 'rgba(233, 69, 96, 0.08)';
-        ctx.fillRect(x, y, w, ROW_H);
+        ctx.fillRect(x, y, w, h);
         ctx.strokeStyle = focused ? '#e94560' : 'rgba(233, 69, 96, 0.5)';
-        ctx.strokeRect(x + 0.5, y + 0.5, w - 1, ROW_H - 1);
+        ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
         // A hold that armed a drag: the pressed cell, ringed in blue.
         const a = armed && bySlot(armed.slot);
         if (a) {
             ctx.strokeStyle = '#2196f3';
             ctx.lineWidth = 2;
-            ctx.strokeRect(a.x + armed.lane * a.laneW + 1, armed.row * ROW_H + 1, LANE_W - 2, ROW_H - 2);
+            ctx.strokeRect(a.x + armed.lane * a.laneW + 1, armed.row * ROW_H + 1, LANE_W - 2, cellH(a, armed.row) - 2);
             ctx.lineWidth = 1;
         }
     }
@@ -1118,7 +1181,7 @@ export function createTracker(opts) {
         const t = drag.track;
         const x = t.x + drag.event.lane * t.laneW + 4;
         ctx.fillStyle = '#e94560';
-        ctx.fillText(nameOn(t, drag.event.midi), x, drag.row * ROW_H + ROW_H / 2);
+        textIn(ctx, t, drag.row, nameOn(t, drag.event.midi), x);
     }
 
     // --- The ✎ popover: Edit, the clip's repeats, and a new bar for the pattern ---
@@ -1232,13 +1295,14 @@ export function createTracker(opts) {
 
     // --- Selection ---
 
-    /** The block and repeat holding `row` on track `t`, or null outside a clip. */
+    /** The block and repeat holding `row` on track `t`, or null outside a clip: from `lo` to `end`, `hi` its last cell. */
     function repeatAt(t, row) {
         const block = t.blocks.find(b => row >= b.startCol && row < b.endCol);
         if (!block) return null;
         const pc = patternCols(block.pattern);
         const lo = block.startCol + Math.floor((row - block.startCol) / pc) * pc;
-        return { block, lo, hi: Math.min(lo + pc, block.endCol) - 1 };
+        const end = Math.min(lo + pc, block.endCol);
+        return { block, lo, end, hi: cellOf(t, end - TICK).from };
     }
 
     /** Start a selection anchored at a cell; false outside a clip. */
@@ -1263,7 +1327,9 @@ export function createTracker(opts) {
         cursor.col = sel.h.col;
         const r = selRect();
         if (r) {
-            const cells = (r.l1 - r.l0 + 1) * (r.c1 - r.c0 + 1);
+            let down = 0;
+            for (let c = r.c0; c <= r.c1; c = cellOf(t, c).to) down++;
+            const cells = (r.l1 - r.l0 + 1) * down;
             const every = Math.max(1, step) + ' row' + (Math.max(1, step) > 1 ? 's' : '');
             say(cells + ' cells selected — a note fills '
                 + (r.l1 > r.l0 ? 'the first lane' : 'them') + ' every ' + every);
@@ -1302,7 +1368,7 @@ export function createTracker(opts) {
         const max = t.track.compact ? 0 : t.viewLanes - 1;
         for (const c of [sel.a, sel.h]) {
             c.lane = Math.min(max, c.lane);
-            c.col = Math.max(sel.lo, Math.min(sel.hi, c.col));
+            c.col = cellOf(t, Math.max(sel.lo, Math.min(sel.hi, c.col))).from;
         }
     }
 
@@ -1322,12 +1388,12 @@ export function createTracker(opts) {
         const x = t.x + r.l0 * t.laneW;
         const y = r.c0 * ROW_H;
         const w = (r.l1 - r.l0 + 1) * t.laneW;
-        const h = (r.c1 - r.c0 + 1) * ROW_H;
+        const h = (cellOf(t, r.c1).to - r.c0) * ROW_H;
         ctx.fillStyle = 'rgba(33, 150, 243, 0.16)';
         ctx.fillRect(x, y, w, h);
         // The rows a note would land on, marked down the left edge.
         ctx.fillStyle = 'rgba(33, 150, 243, 0.6)';
-        for (let c = r.c0; c <= r.c1; c += Math.max(1, step)) ctx.fillRect(x, c * ROW_H + 1, 3, ROW_H - 2);
+        for (let c = r.c0; c <= r.c1; c = cellsOn(at => cellOf(t, at), c, Math.max(1, step))) ctx.fillRect(x, c * ROW_H + 1, 3, cellH(t, c) - 2);
         ctx.strokeStyle = '#2196f3';
         ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     }
@@ -1341,7 +1407,7 @@ export function createTracker(opts) {
         if (!t) { t = bySlot(activeSlot) || layout[0]; cursor.slot = t.track.slot; }
         cursor.lane = Math.max(0, Math.min(t.viewLanes, cursor.lane));   // viewLanes = the FX column
         cursor.sub = cursor.sub === 1 && !t.track.compact && cursor.lane < t.viewLanes ? 1 : 0;
-        cursor.col = Math.max(0, Math.min(rows - 1, cursor.col));
+        cursor.col = cellFor(t, cursor.lane, Math.max(0, Math.min(rows - TICK, cursor.col))).from;
     }
 
     /**
@@ -1418,7 +1484,15 @@ export function createTracker(opts) {
         setCursor(layout[j].track.slot, 0, cursor.col);
     }
 
-    const moveRow = (delta) => setCursor(cursor.slot, cursor.lane, cursor.col + delta);
+    /** `col` in `lane` of track `t`, `by` cells on; held inside the grid. */
+    function moved(t, lane, col, by) {
+        return Math.max(0, Math.min(cellFor(t, lane, rows - TICK).from, cellsOn(at => cellFor(t, lane, at), col, by)));
+    }
+
+    function moveRow(delta) {
+        const t = bySlot(cursor.slot);
+        if (t) setCursor(cursor.slot, cursor.lane, moved(t, cursor.lane, cursor.col, delta));
+    }
 
     // --- Editing ---
 
@@ -1458,7 +1532,7 @@ export function createTracker(opts) {
             if (e) {
                 const more = [...doubles.values()].filter(v => v.keep).length - 1;
                 const n = doubles.get(e.note).of;
-                return ' ' + nameOn(t, e.midi) + (n === 2 ? ' twice' : ' ×' + n) + ' on row ' + e.col
+                return ' ' + nameOn(t, e.midi) + (n === 2 ? ' twice' : ' ×' + n) + ' on row ' + Math.floor(e.col)
                     + (more > 0 ? ' (and ' + more + ' more)' : '')
                     + ' — merged into one when you stop typing';
             }
@@ -1515,7 +1589,7 @@ export function createTracker(opts) {
         const t = r && bySlot(sel.slot);
         const at = t && repeatAt(t, r.c0);
         if (!at || at.block.clip.id !== sel.clipId) return null;
-        return { ...r, slot: sel.slot, track: t.track, pattern: at.block.pattern, p0: r.c0 - at.lo, p1: r.c1 - at.lo };
+        return { ...r, slot: sel.slot, track: t.track, pattern: at.block.pattern, p0: onTick(r.c0 - at.lo), p1: onTick(r.c1 - at.lo) };
     }
 
     /** The cursor's cell in the same shape, or null off any clip: what
@@ -1529,7 +1603,7 @@ export function createTracker(opts) {
         return {
             l0: lane, l1: lane, c0: cursor.col, c1: cursor.col,
             slot: t.track.slot, track: t.track, pattern: at.block.pattern,
-            p0: cursor.col - at.lo, p1: cursor.col - at.lo,
+            p0: onTick(cursor.col - at.lo), p1: onTick(cursor.col - at.lo),
         };
     }
 
@@ -1539,6 +1613,17 @@ export function createTracker(opts) {
         if (!at) return { notes: [] };
         const last = at.track.compact ? MAX_LANES - 1 : at.l1;
         return { pattern: at.pattern, notes: blockNotes(at.pattern, at.p0, at.p1, at.l0, last) };
+    }
+
+    /** The beats the selection or the cursor's cell touches, and their pattern; null off any clip. */
+    function beatsHere() {
+        const at = selTarget() || cursorTarget();
+        return at && { pattern: at.pattern, beats: beatsIn(at.p0, cellAt(at.pattern, at.p1).to) };
+    }
+
+    function divideHere(steps) {
+        const on = beatsHere();
+        if (on && setBeats(on.pattern, on.beats, steps)) edited(on.pattern);
     }
 
     function hitHere(hits) {
@@ -1554,8 +1639,8 @@ export function createTracker(opts) {
     function nudgeHere(by) {
         const { pattern, notes } = notesHere();
         if (!notes.length) return;
-        if (nudgeNotes(notes, by, { all: pattern.notes, cols: patternCols(pattern), inRow: true })) edited(pattern);
-        else say('A nudge stays within the row: move the note to go further');
+        if (nudgeNotes(notes, by, { pattern, inCell: true })) edited(pattern);
+        else say('A nudge stays within the row, or a triplet’s step: move the note to go further');
     }
 
     /**
@@ -1789,7 +1874,8 @@ export function createTracker(opts) {
         if (e.shiftKey && e.key in arrows) {
             const [dl, dc] = arrows[e.key];
             const from = sel ? sel.h : cursor;
-            extendFromCursor(from.lane + dl, from.col + dc);
+            const t = bySlot(cursor.slot);
+            if (t) extendFromCursor(from.lane + dl, moved(t, 0, from.col, dc));
             e.preventDefault();
             e.stopPropagation();
             return;
@@ -1862,7 +1948,7 @@ export function createTracker(opts) {
         const r = canvas.getBoundingClientRect();
         const x = e.clientX - r.left;
         const y = e.clientY - r.top;
-        return { x, y, row: Math.max(0, Math.min(rows - 1, Math.floor(y / ROW_H))) };
+        return { x, y, at: Math.max(0, Math.min(rows - TICK, y / ROW_H)), row: Math.max(0, Math.min(rows - 1, Math.floor(y / ROW_H))) };
     }
 
     canvas.addEventListener('mousedown', (e) => {
@@ -1892,9 +1978,10 @@ export function createTracker(opts) {
         // The FX column: just the cursor there — no selections, no holds.
         if (hitAt.fx) { clearSelection(); setCursor(t.track.slot, t.viewLanes, p.row); return; }
         const lane = hitAt.lane;
+        const row = rowIn(t, p.at * ROW_H);
         // Shift: extend from the cursor in this track, and keep extending
         // while the button is held.
-        if (e.shiftKey && t.track.slot === cursor.slot && extendFromCursor(lane, p.row)) {
+        if (e.shiftKey && t.track.slot === cursor.slot && extendFromCursor(lane, row)) {
             selDrag = { slot: t.track.slot };
             document.addEventListener('mousemove', onSelMove);
             document.addEventListener('mouseup', onSelEnd);
@@ -1903,10 +1990,10 @@ export function createTracker(opts) {
         // A press inside the selection keeps it — held, it moves the block.
         const r = selRect();
         const inSel = !!r && sel.slot === t.track.slot
-            && lane >= r.l0 && lane <= r.l1 && p.row >= r.c0 && p.row <= r.c1;
+            && lane >= r.l0 && lane <= r.l1 && row >= r.c0 && row <= r.c1;
         if (!inSel) clearSelection();
-        setCursor(t.track.slot, lane, p.row, hitAt.sub);
-        startPress(t.track.slot, lane, p.row, inSel);
+        setCursor(t.track.slot, lane, row, hitAt.sub);
+        startPress(t.track.slot, lane, row, inSel);
     });
 
     /**
@@ -2055,7 +2142,7 @@ export function createTracker(opts) {
         const t = trackAt(p.x);
         if (!t) return null;
         const lane = t.track.compact ? 0 : hitCell(t, p.x).lane;
-        return stampTargetAt(t, lane, p.row);
+        return stampTargetAt(t, lane, rowIn(t, p.at * ROW_H));
     }
 
     /** The same, from a cell: track `t`, lane, section row. */
@@ -2067,9 +2154,9 @@ export function createTracker(opts) {
         return {
             slot: t.track.slot,
             lane: Math.max(0, Math.min(room - lanes, t.track.compact ? 0 : lane)),
-            col: Math.max(at.lo, Math.min(at.hi - rows + 1, row)),
+            col: cellOf(t, Math.max(at.lo, Math.min(at.end - rows, row))).from,
             lo: at.lo,
-            hi: at.hi,
+            end: at.end,
             pattern: at.block.pattern,
             clipId: at.block.clip.id,
         };
@@ -2098,11 +2185,10 @@ export function createTracker(opts) {
             t = layout[j];
             lane = dl > 0 ? 0 : (t.track.compact ? 0 : t.viewLanes) - stamp.block.lanes;
         }
-        let at = stampTargetAt(t, lane, cur.col + dc);
+        let at = stampTargetAt(t, lane, cellsOn(c => cellOf(t, c), cur.col, dc));
         // Clamped back where it was: hop over the repeat's edge.
         if (dc && at && t.track.slot === cur.slot && at.col === cur.col && at.lane === cur.lane) {
-            at = stampTargetAt(t, lane, dc > 0 ? cur.hi + 1 : cur.lo - 1);
-            if (at && dc < 0) at.col = Math.max(at.lo, at.hi - stamp.block.rows + 1);
+            at = stampTargetAt(t, lane, dc > 0 ? cur.end : cur.lo - TICK);
         }
         if (!at) return;
         stamp.at = at;
@@ -2155,10 +2241,11 @@ export function createTracker(opts) {
         // A cut takes the original away first, so a destination that
         // overlaps it keeps the pasted notes.
         if (cut) removeNotes(source.pattern, source.notes);
-        pasteBlock(at.pattern, at.col - at.lo, at.lane, block);
-        const c1 = Math.min(at.hi, at.col + block.rows - 1);
+        pasteBlock(at.pattern, onTick(at.col - at.lo), at.lane, block);
+        const on = bySlot(at.slot);
+        const c1 = cellOf(on, Math.min(at.end, at.col + block.rows) - TICK).from;
         sel = {
-            slot: at.slot, clipId: at.clipId, lo: at.lo, hi: at.hi,
+            slot: at.slot, clipId: at.clipId, lo: at.lo, hi: cellOf(on, at.end - TICK).from,
             a: { lane: at.lane, col: at.col }, h: { lane: at.lane + block.lanes - 1, col: c1 },
         };
         cursor.slot = at.slot;
@@ -2184,17 +2271,17 @@ export function createTracker(opts) {
         const at = t && repeatAt(t, cursor.col);
         if (!at) { say('No pattern under the cursor — nothing pasted'); return; }
         const { block } = clip;
-        const rows = Math.min(block.rows, at.hi - cursor.col + 1);
+        const rows = Math.min(block.rows, at.end - cursor.col);
         const lane = t.track.compact ? 0 : Math.min(cursor.lane, Math.max(0, MAX_LANES - block.lanes));
         const fit = { rows, lanes: block.lanes, items: block.items.filter(i => i.dCol < rows) };
-        pasteBlock(at.block.pattern, cursor.col - at.lo, lane, fit);
+        pasteBlock(at.block.pattern, onTick(cursor.col - at.lo), lane, fit);
         sel = {
             slot: t.track.slot, clipId: at.block.clip.id, lo: at.lo, hi: at.hi,
-            a: { lane, col: cursor.col }, h: { lane: lane + block.lanes - 1, col: cursor.col + rows - 1 },
+            a: { lane, col: cursor.col }, h: { lane: lane + block.lanes - 1, col: cellOf(t, cursor.col + rows - TICK).from },
         };
         cursor.lane = lane;
         edited(at.block.pattern);
-        say('Pasted at row ' + cursor.col + ' — Ctrl+V again elsewhere, Escape to forget it');
+        say('Pasted at row ' + Math.floor(cursor.col) + ' — Ctrl+V again elsewhere, Escape to forget it');
     }
 
     /** Escape: no clipboard, no move in flight, no selection. */
@@ -2214,7 +2301,7 @@ export function createTracker(opts) {
         const x = t.x + src.l0 * t.laneW;
         const y = src.c0 * ROW_H;
         const w = (src.l1 - src.l0 + 1) * t.laneW;
-        const h = (src.c1 - src.c0 + 1) * ROW_H;
+        const h = (cellOf(t, src.c1).to - src.c0) * ROW_H;
         ctx.fillStyle = 'rgba(16, 16, 32, 0.6)';
         ctx.fillRect(x, y, w, h);
         ctx.setLineDash && ctx.setLineDash([4, 3]);
@@ -2232,7 +2319,7 @@ export function createTracker(opts) {
         const { rows, lanes, items } = stamp.block;
         const x = t.x + at.lane * t.laneW;
         const y = at.col * ROW_H;
-        const h = Math.min(rows, at.hi - at.col + 1) * ROW_H;
+        const h = Math.min(rows, at.end - at.col) * ROW_H;
         // Covers the cells beneath, so the copy's notes read on their own.
         ctx.fillStyle = 'rgba(16, 16, 32, 0.9)';
         ctx.fillRect(x, y, lanes * t.laneW, h);
@@ -2244,8 +2331,9 @@ export function createTracker(opts) {
         ctx.setLineDash && ctx.setLineDash([]);
         ctx.fillStyle = '#81c784';
         for (const it of items) {
-            if (at.col + it.dCol > at.hi) continue;
-            ctx.fillText(nameOn(t, it.midi), x + it.dLane * t.laneW + 4, (at.col + it.dCol) * ROW_H + ROW_H / 2);
+            const col = onTick(at.col + it.dCol);
+            if (col >= at.end) continue;
+            textIn(ctx, t, col, nameOn(t, it.midi), x + it.dLane * t.laneW + 4);
         }
     }
 
@@ -2259,7 +2347,9 @@ export function createTracker(opts) {
         const c = cellIn(t, e);
         const { st } = m;
         const maxLane = t.track.compact ? 0 : t.viewLanes - 1;
-        const dr = Math.max(sel.lo - st.c0, Math.min(sel.hi - st.c1, c.row - m.row));
+        const at = repeatAt(t, st.c0);
+        const top = Math.max(at.lo, Math.min(at.end - (cellOf(t, st.c1).to - st.c0), st.c0 + c.row - m.row));
+        const dr = onTick(cellOf(t, top).from - st.c0);
         const dl = Math.max(-st.l0, Math.min(maxLane - st.l1, c.lane - m.lane));
         if (dr !== m.dr || dl !== m.dl) { m.dr = dr; m.dl = dl; draw(); }
     }
@@ -2276,8 +2366,8 @@ export function createTracker(opts) {
         if (!dr && !dl) { draw(); return; }
         moveBlock(st.pattern, st.p0, st.p1, st.l0, st.l1, dr, dl);
         // The selection travels with what it held.
-        for (const c of [sel.a, sel.h]) { c.col += dr; c.lane += dl; }
-        cursor.col += dr;
+        for (const c of [sel.a, sel.h]) { c.col = onTick(c.col + dr); c.lane += dl; }
+        cursor.col = onTick(cursor.col + dr);
         cursor.lane += dl;
         edited(st.pattern);
     }
@@ -2290,26 +2380,30 @@ export function createTracker(opts) {
         const { st } = m;
         const x = t.x + (st.l0 + m.dl) * t.laneW;
         const y = (st.c0 + m.dr) * ROW_H;
+        const h = (cellOf(t, st.c1).to - st.c0) * ROW_H;
         // Covers the cells beneath, which the move will overwrite anyway.
         ctx.fillStyle = 'rgba(16, 16, 32, 0.9)';
-        ctx.fillRect(x, y, (st.l1 - st.l0 + 1) * t.laneW, (st.c1 - st.c0 + 1) * ROW_H);
+        ctx.fillRect(x, y, (st.l1 - st.l0 + 1) * t.laneW, h);
         ctx.setLineDash && ctx.setLineDash([4, 3]);
         ctx.strokeStyle = '#2196f3';
-        ctx.strokeRect(x + 0.5, y + 0.5, (st.l1 - st.l0 + 1) * t.laneW - 1, (st.c1 - st.c0 + 1) * ROW_H - 1);
+        ctx.strokeRect(x + 0.5, y + 0.5, (st.l1 - st.l0 + 1) * t.laneW - 1, h - 1);
         ctx.setLineDash && ctx.setLineDash([]);
         ctx.fillStyle = '#64b5f6';
         for (const ev of t.events) {
             if (ev.col < st.c0 || ev.col > st.c1 || ev.lane < st.l0 || ev.lane > st.l1) continue;
-            ctx.fillText(nameOn(t, ev.midi), t.x + (ev.lane + m.dl) * t.laneW + 4, (ev.col + m.dr) * ROW_H + ROW_H / 2);
+            textIn(ctx, t, onTick(ev.col + m.dr), nameOn(t, ev.midi), t.x + (ev.lane + m.dl) * t.laneW + 4);
         }
     }
+
+    /** The cell of track `t` at canvas y; the grid goes on below its end. */
+    const rowIn = (t, y) => cellOf(t, Math.floor(Math.max(0, y / ROW_H) * TICKS_PER_ROW) / TICKS_PER_ROW).from;
 
     /** The cell under a client point, read against the selection's track. */
     function cellIn(t, e) {
         const p = pointAt(e);
         return {
             lane: t.track.compact ? 0 : Math.min(t.viewLanes - 1, Math.max(0, Math.floor((p.x - t.x) / t.laneW))),
-            row: Math.max(0, Math.floor(p.y / ROW_H)),
+            row: rowIn(t, p.y),
         };
     }
 
@@ -2329,7 +2423,7 @@ export function createTracker(opts) {
 
     function onDragMove(e) {
         if (!drag) return;
-        const row = Math.max(0, Math.floor((e.clientY - canvas.getBoundingClientRect().top) / ROW_H));
+        const row = rowIn(drag.track, e.clientY - canvas.getBoundingClientRect().top);
         if (row !== drag.row) { drag.row = row; draw(); }
     }
 
@@ -2345,7 +2439,7 @@ export function createTracker(opts) {
         const delta = row - event.col;
         if (delta === 0) { draw(); return; }
         const pattern = event.pattern;
-        const start = event.patternCol + delta;
+        const start = onTick(event.patternCol + delta);
         if (start < 0) { say('A note cannot move before its pattern starts'); draw(); return; }
         // Past the end: the pattern grows by the bars it takes to hold it.
         const need = measuresFor(start);
@@ -2455,9 +2549,9 @@ export function createTracker(opts) {
                 ? `Bottom cap of ${button.block.pattern.name} — drag down to extend, up to trim`
                 : `${button.block.pattern.name}: Edit, repeats, + Bar`;
         } else if (t && t.track.compact && t.cells) {
-            const cell = t.cells.get(p.row);
+            const cell = t.cells.get(rowIn(t, p.at * ROW_H));
             if (cell && cell.starts.length + cell.offs.length > 1) {
-                tip = cell.starts.map(ev => nameOn(t, ev.midi) + timingMark(ev.note) + ' (lane ' + (ev.lane + 1) + ')')
+                tip = cell.starts.map(ev => nameOn(t, ev.midi) + timingMark(ev.note, ticksInCell(ev.pattern, ev.note)) + ' (lane ' + (ev.lane + 1) + ')')
                     .concat(cell.offs.map(ev => 'OFF (lane ' + (ev.lane + 1) + ')'))
                     .join(', ');
             }

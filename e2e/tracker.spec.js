@@ -344,6 +344,7 @@ test('Copy: the shadow follows the pointer, a click puts the copy down', async (
 
     await page.mouse.move(at(12).x, at(12).y, { steps: 3 });
     await page.screenshot({ path: '/tmp/op-shots/tracker-stamp.png', clip: { x: box.x - 40, y: box.y - 60, width: 420, height: 320 } });
+    expect((await page.locator('.tracker-canvas').boundingBox()).y, 'the message moved nothing').toBe(box.y);
     await page.mouse.click(at(12).x, at(12).y);
     await page.evaluate(() => window.__opDock._tracker.flush());
     expect(await lane0()).toEqual([[60, 0], [67, 8], [60, 12]]);

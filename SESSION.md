@@ -6,7 +6,7 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Ratchet, triplets, groove, syncopation — phases agreed 2026-12-27, P1 DONE
+### Ratchet, triplets, groove, syncopation — phases agreed 2026-12-27, P1 and P2 DONE
 
 A row is six ticks, as in the classic trackers (user), so an eighth triplet is
 8 ticks and a sixteenth triplet 4. No quintuplets: too rare to be worth it (user).
@@ -45,14 +45,41 @@ A row is six ticks, as in the classic trackers (user), so an eighth triplet is
   - Unit: `note-timing`, `processor-queue`, `player`, `transport`,
     `midi-output-routing`. e2e: `note-timing`.
 - **P2 — triplets.** Per beat 4, 3 or 6 steps; both editors draw such a beat with
-  its own cells beside normal ones. Notes already there stay. Needs note ends
-  between the rows and several notes of one pitch in a row, so the identity
-  `start:midi` changes then.
+  its own cells beside normal ones.
+  - Dividing a beat moves its notes onto the new steps (`setBeats`). First they
+    kept their time, as agreed; but notes on rows 1, 3 and 4 then filled the three
+    cells and played as note, rest, note, note (user's report). Up to as many
+    notes as steps get one each; with more, two share a step, and a second one
+    of the same pitch stays off it with its mark. Nudges stay if they fit.
+    Dividing again goes from where a note was at first (`before`, in memory
+    only), so 4 → 3 → 6 → 4 gives the same beat back. A beat divided before this
+    change: choose 4, then 3.
+  - `pattern.beats = {beatNo: 3|6}`, absent = 4. A note may carry `cut` (1–5: the
+    ticks it ends before the end of its last row), so it can end between rows.
+    Format version 5, live-session protocol 5: both sides need the new page. The
+    player never looks at `beats`; it is only the grid to edit on.
+  - `beat-grid.js`, pure: a *cell* is a row, or a step of a triplet beat, named by
+    where it begins, in rows (so with a fraction there). Always go through
+    `place`/`onTick`: positions are then whole ticks and compare with `===`.
+  - A note's identity is now `start[.tick]:midi` (several of one pitch in a row).
+  - Pattern editor: a click or tap on the strip above the grid divides that beat,
+    4 → 3 → 6 → 4; [Beat] does it for the beats of the selected notes. Tracker:
+    [Beat], for the beats under the cursor or the selection. The Tracker's ruler
+    and effects column keep to the rows.
+  - Step record goes by those steps; a live take goes to the nearest one.
+  - Fixed in passing: a pattern placed in no Section played without its
+    velocities, hits and nudges (golden `pattern-lone` changed for that). The
+    Tracker's message no longer makes its toolbar taller, which moved the grid
+    under the pointer while carrying a copy.
+  - Seen, not caused by P2 (also on HEAD, about one run in five with the machine
+    busy): the browser test "each kind of conflict on purpose" ends with the two
+    pages on different tempos. Perhaps a real fault of live sessions.
+  - Unit: `beat-grid`, `note-timing`, `player`, `toolbar-step-record`,
+    `midi-builder`. e2e: `note-timing`.
 - **P3 — groove.** Swing, laid back, pushed, with an amount; moves times and
-  accents, not the notes. Open: one per project with opt-out per track, or one
-  per track?
-- **P4 — syncopation.** Proposed: "Push" moves selected on-beat notes an eighth or
-  sixteenth earlier and holds them over. Open: is that what the user means?
+  accents, not the notes. One per project (user), tracks can opt out. Not now:
+  a groove that differs by section, as some salsa has.
+- **P4 — syncopation: dropped** (user). Moving and nudging notes already does it.
 
 ### Cut one sound out of a longer .wav before the upload — phases agreed 2026-12-25, P1 DONE, P2 ready for review
 

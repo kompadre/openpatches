@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 import { createPlayer } from '../html/synth/player.js';
-import { createSectionSequence, createPieceSequence } from '../html/synth/section-sequencer.js';
+import { createSectionSequence, createPatternSequence, createPieceSequence } from '../html/synth/section-sequencer.js';
 import { createProject, addTrack, addPattern, addClip, addSection } from '../html/components/project-model.js';
 import { fixtures, sequenceOf } from './golden-capture.js';
 
@@ -509,6 +509,24 @@ describe('between the rows: ticks and hits', () => {
     test('ticks and hits together: the hits share what is left of the note', () => {
         assert.deepEqual(from0(playing([{ ...N(60, 0, 2), tick: 3, hits: 2 }]), 4),
             [['on', 60, 0.5], ['off', 60, 1.25], ['on', 60, 1.25], ['off', 60, 2]]);
+    });
+
+    test('triplets: three in a beat, and one pitch twice in a row', () => {
+        const third = (i) => ({ midi: 60, ...[{ start: 0, dur: 2, cut: 4 }, { start: 1, dur: 2, tick: 2, cut: 2 }, { start: 2, dur: 2, tick: 4 }][i] });
+        assert.deepEqual(from0(playing([0, 1, 2].map(third)), 6), [
+            ['on', 60, 0], ['off', 60, 1.333], ['on', 60, 1.333], ['off', 60, 2.667], ['on', 60, 2.667], ['off', 60, 4]]);
+        assert.deepEqual(from0(playing([{ ...N(60, 0, 2), tick: 4, cut: 4 }, { ...N(60, 0, 1), cut: 2 }]), 4),
+            [['on', 60, 0], ['off', 60, 0.667], ['on', 60, 0.667], ['off', 60, 1.333]]);
+        // The first held past the second: that one takes over, unharmed.
+        assert.deepEqual(from0(playing([{ ...N(60, 0, 1), cut: 1 }, { ...N(60, 0, 2), tick: 3 }]), 4),
+            [['on', 60, 0], ['on', 60, 0.5], ['off', 60, 2]]);
+    });
+
+    test('a pattern placed nowhere plays its notes in full', () => {
+        const pattern = { id: 'p', measures: 1, notes: [{ ...N(60, 0, 1), vel: 30, hits: 2, velEnd: 10 }] };
+        const player = createPlayer(createPatternSequence(pattern, 0));
+        player.start(0);
+        assert.deepEqual(player.tick().events.filter(e => e.type === 'on').map(e => e.vel), [30, 10]);
     });
 
     test('an end velocity: the last hit has it, the others go there evenly', () => {
