@@ -1,6 +1,6 @@
 # Terms of Service
 
-Last updated: August 10, 2026
+Last updated: December 27, 2026
 
 Please read these Terms of Service ("Terms") carefully before using the OpenPatches application ("the Service").
 
@@ -12,6 +12,10 @@ OpenPatches is a sound synthesis utility that allows users to upload audio files
 
 ## 3. User Content
 You are responsible for the audio files you upload to the Service. You represent and warrant that you have all necessary rights to use such content and that it does not violate any third-party rights.
+
+The same goes for what you share with everyone: you declare it once, before the first time.
+
+If something shared here is yours, or unlawful, tell us with "Report…" on its card in the Shared tab or with Help › Contact. You need no account. Say what it is and what your claim rests on. We may then hide it from everyone but the user who shared it, who sees the reason. We may also stop a patch with exactly the same settings from being shared again. If you think we hid something of yours by mistake, write to us the same way and we look at it again.
 
 ## 4. Acceptable Use
 You agree not to:
@@ -32,4 +36,4 @@ DX7 is a trademark of Yamaha Corporation. OpenPatches is not affiliated with, en
 We reserve the right, at our sole discretion, to modify or replace these Terms at any time.
 
 ## 8. Contact
-If you have any questions about these Terms, please contact us via GitHub.
+If you have any questions about these Terms, use Help › Contact in the Service, or contact us via GitHub.

@@ -20,6 +20,7 @@ export function standIn() {
     const docs = {};
     const tokens = {};
     let versions = 0;
+    const reports = [];
     return async (route) => {
         const req = route.request();
         const url = new URL(req.url());
@@ -39,6 +40,15 @@ export function standIn() {
             return say(201, { code: 'zoo zebra youth yellow year yard', token });
         }
         if (url.pathname === '/api/login') return say(200, { token: Object.keys(tokens)[0] });
+        if (url.pathname === '/api/report') {
+            const { item, text } = req.postDataJSON();
+            reports.push({ item: item && items.find(i => i.id === item).name, text, created: Date.now(), closed: false });
+            return say(201, { code: 'CODE-' + reports.length });
+        }
+        if (url.pathname === '/api/report/answer') {
+            const r = reports[req.postDataJSON().code.slice(5) - 1];
+            return r ? say(200, r) : say(404, { error: 'There is no message with that code' });
+        }
         if (url.pathname === '/api/logout') return say(204);         // its account stays
         if (url.pathname.startsWith('/api/synced')) {
             const mine = me.synced;
@@ -84,7 +94,7 @@ export function standIn() {
 }
 
 export async function open(page, server) {
-    if (!REAL) await page.route(/\/api\/(account|login|logout|shared|synced)/, server);
+    if (!REAL) await page.route(/\/api\/(account|login|logout|shared|synced|report)/, server);
     await openApp(page);
 }
 

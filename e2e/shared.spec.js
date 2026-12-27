@@ -193,6 +193,49 @@ test('saved for oneself, and back after logging in elsewhere', async ({ page, br
     await other.context().close();
 });
 
+test('something shared is reported by someone without an account, who gets a code for the answer', async ({ page, browser }) => {
+    const server = standIn();
+    const song = 'Stolen' + unique;
+    await open(page, server);
+    await seed(page, song);
+    await tab(page);
+    await page.locator('.shared-share').click();
+    await page.locator('.share-declare input').check();
+    await page.locator('.share-dialog .share-go').click();
+    await page.locator('.share-dialog .share-go').click();
+    await expect(card(page, song).locator('.shared-card-mine')).toBeVisible();
+    await expect(card(page, song).locator('.shared-report')).toHaveCount(0);        // one's own
+
+    const other = await otherBrowser(page, browser, server);
+    await tab(other);
+    await card(other, song).locator('.shared-report').click();
+    const dialog = other.locator('.report-dialog');
+    await expect(dialog).toContainText(song);
+    await expect(dialog.locator('.report-send')).toBeDisabled();
+    await dialog.locator('.report-text').fill('This is mine.\nReally.');
+    await dialog.locator('.report-send').click();
+    const code = await dialog.locator('.share-code-words').textContent();
+    await other.mouse.click(5, 450);                // beside it: the code stays
+    await expect(dialog.locator('.share-code-words')).toBeVisible();
+    await dialog.locator('.share-go').click();
+    await expect(dialog).toHaveCount(0);
+
+    // Later, from the Legal page.
+    await other.locator('[data-menu="help"] .menu-label').click();
+    await other.locator('#menu-legal').click();
+    await other.locator('#legal-contact').click();
+    await expect(other.locator('#legal-modal')).toBeHidden();
+    await dialog.locator('.report-code').fill('nonsense');
+    await dialog.locator('.report-read').click();
+    await expect(dialog.locator('.share-error')).toContainText('no message');
+    await dialog.locator('.report-code').fill(code);
+    await dialog.locator('.report-code').press('Enter');
+    await expect(dialog.locator('.report-answer')).toContainText(song);
+    await expect(dialog.locator('.report-quote')).toHaveText('This is mine.\nReally.');
+    await expect(dialog.locator('.report-reply')).toHaveText('There is no answer yet.');
+    await other.context().close();
+});
+
 test('Delete All Data logs out, says so, and leaves what is online', async ({ page }) => {
     await open(page, standIn());
     await seed(page, 'Kept' + unique);

@@ -280,3 +280,38 @@ test('an answer to an older question is not drawn over a newer one', async () =>
     await settle();
     assert.deepEqual(names(), ['new']);
 });
+
+describe('the Shared tab', () => {
+    const items = [
+        { id: 'a', kind: 'patch', name: 'Bells', tags: [], mine: true, removed: 'a claim by X' },
+        { id: 'b', kind: 'patch', name: 'Gong', tags: [] },
+    ];
+    const make = (api, actions = {}, asked = []) => createSharedTab({
+        api: { loggedIn: () => true, tags: async () => [], list: async () => ({ items, more: false }), ...api },
+        preview: { subscribe() {}, state: () => null, stop() {} }, actions, showError() {}, confirm: (m) => { asked.push(m); return false; },
+    });
+
+    test('says why something of one\'s own was taken down, and lets others be reported', async () => {
+        const reported = [], asked = [];
+        const tab = make({}, { report: (i) => reported.push(i.id) }, asked);
+        await tab.refresh();
+        const [mine, other] = tab.querySelectorAll('.shared-card');
+        assert.match(mine.querySelector('.shared-card-mine').children[0].textContent, /Taken down.*a claim by X/);
+        assert.equal(mine.querySelector('.shared-report'), null);
+        mine.querySelector('.shared-remove').click();
+        assert.match(asked[0], /^Delete “Bells”/);
+        other.querySelector('.shared-report').click();
+        assert.deepEqual(reported, ['b']);
+    });
+
+    test('shows waiting messages to the one who runs the server', async () => {
+        for (const [reports, want] of [[undefined, 'Profile…'], [0, 'Profile…'], [1, 'Profile… (1 message)'], [3, 'Profile… (3 messages)']]) {
+            const tab = make({ account: async () => ({ declared: true, reports }) });
+            await tab.refresh();
+            assert.equal(tab.querySelector('.shared-account').textContent, want);
+        }
+        const broken = make({ account: async () => { throw new Error('x'); } });
+        await broken.refresh();
+        assert.equal(broken.querySelector('.shared-account').textContent, 'Profile…');
+    });
+});

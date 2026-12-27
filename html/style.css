@@ -3403,6 +3403,20 @@ button.voicebank-patch:focus-visible {
     padding: 0.15rem 0.5rem; font-size: 0.7rem; cursor: pointer;
 }
 .shared-remove:hover, .shared-more:hover, .share-copy:hover { border-color: #e94560; color: #fff; }
+.shared-card-report { display: flex; justify-content: flex-end; }
+.shared-report {
+    background: transparent; color: #888; border: 0; padding: 0;
+    font-size: 0.7rem; cursor: pointer; text-decoration: underline;
+}
+.shared-report:hover { color: #fff; }
+.report-text {
+    width: 100%; box-sizing: border-box; resize: vertical; font-family: inherit;
+    background: #0f0f23; color: #eee; border: 1px solid #444; border-radius: 4px;
+    padding: 0.35rem 0.5rem; font-size: 0.8rem;
+}
+.report-look { border-top: 1px solid #333; margin-top: 0.8rem; padding-top: 0.8rem; }
+.report-quote { margin: 0.4rem 0; padding-left: 0.6rem; border-left: 2px solid #444; color: #aaa; }
+.report-quote, .report-reply { white-space: pre-wrap; overflow-wrap: anywhere; }
 .shared-more { display: block; margin: 0.8rem auto; padding: 0.4rem 1.2rem; font-size: 0.8rem; }
 .share-dialog { max-width: 30rem; }
 .share-field { display: grid; grid-template-columns: 9rem 1fr; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }

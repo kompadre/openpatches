@@ -285,8 +285,8 @@ There only if the server runs with `-db <file>` (SQLite); without it these answe
 | Request | Account | Does |
 |---------|---------|------|
 | `POST /api/account` | | Makes an account: `{"code": "six words …", "token": "…"}`. The code is never shown again; the server keeps a hash. |
-| `GET /api/account` | yes | `{"declared", "alias", "color"}`: whether the account has declared to be responsible for what it shares, and the name and colour others see (`""` = none chosen) |
-| `PUT /api/account` | yes | `{"alias", "color"}`, a name of up to 24 characters and `#rrggbb`. 204 |
+| `GET /api/account` | yes | `{"declared", "alias", "color"}`: whether the account has declared to be responsible for what it shares, and the name and colour others see (`""` = none chosen). For the account of whoever runs the server also `"reports"`, how many are open |
+| `PUT /api/account` | yes | `{"alias", "color"}`, a name of up to 24 characters and `#rrggbb`. 204. 409 = that name is reserved for somebody else |
 | `DELETE /api/account` | yes | Deletes the account with everything it has shared and saved. 204 |
 | `POST /api/login` | | `{"code": "…"}` → `{"token": "…"}`. Case and punctuation don't matter. 400 names a word no code has, 401 = no such account. |
 | `POST /api/logout` | yes | Ends the token. 204. A token unused for a year ends by itself. |
@@ -300,6 +300,11 @@ There only if the server runs with `-db <file>` (SQLite); without it these answe
 | `GET /api/synced/<id>` | yes | The same with the `doc` |
 | `PUT /api/synced/<id>` | yes | `{"name", "base", "modified", "doc"}` → the item with its new `version`. `base` is the version it was made from, `""` for a project that is not there yet. If the current one is another, nothing is stored: 409 with that `item`. 404 if it has been removed. |
 | `DELETE /api/synced/<id>` | yes | 204 |
+| `POST /api/report` | | `{"text", "item"}`: a message of up to 2000 characters to whoever runs the server, about the shared item with that id or, without `item`, about anything. 201 with `{"code": "ABCD-…"}`, which opens the answer and is never shown again. 503 = too many are waiting |
+| `POST /api/report/answer` | | `{"code"}` → `{"item", "text", "answer", "created", "closed"}`, where `item` is a name; no `answer` = none yet. 404 = no such message, or closed more than 90 days ago |
+| `GET /api/codebook` | the server's own | Searches the voices the server matches with: `q` (every word has to occur in the name or a tag), `limit` (24, at most 100) and `offset`. `{"items": [{"id", "kind": "patch", "name", "tags", "voice_data"}], "more": false}`. 403 for all accounts but one, which is set with `-codebook-for` |
+
+Whoever runs the server can take a shared item down (`server moderate` on the machine; there is no request for it). For everybody else it does not exist any more; its owner still gets it, with `"removed": "the reason"`, and can delete it. A new version of it is refused with 451, and so is anything for everyone that contains a voice which has been blocked, whatever its name.
 
 Synced projects are apart from the shared items: only their account sees them, under the project's own id. `modified` is when the user last changed it, in ms.
 
@@ -326,7 +331,7 @@ A private item has `"private": true` as well. The summary of a container is `{"c
 
 A document is what `project-io.js` writes to disk (`"kind": "openpatches.project"`), or `{"kind": "openpatches.patch", "schemaVersion": 1, "patch": {"name", "voice_data"}}` with 128 bytes in base64, or `{"kind": "openpatches.container", "schemaVersion": 1, "container": {"name", "patches": [{"name", "voice_data"}]}}` with 1 to 128 of them. The server drops a project's `jobs`, which name the user's recordings, and refuses a project in which nothing sounds, unless it is private.
 
-Limits: 4 kB for a patch, 64 kB for a container, 512 kB for a project (413; the server stops reading a longer request); 200 items, 200 synced projects and 20 MB per account, 1 GB together (507 when full); per address 5 new accounts an hour, 10 logins in ten minutes, 60 uploads and 300 syncs an hour (429).
+Limits: 4 kB for a patch, 64 kB for a container, 512 kB for a project (413; the server stops reading a longer request); 200 items, 200 synced projects and 20 MB per account, 1 GB together (507 when full); per address 5 new accounts an hour, 10 logins in ten minutes, 60 uploads, 300 syncs and 5 reports an hour, 20 looks at an answer in ten minutes (429).
 
 ---
 

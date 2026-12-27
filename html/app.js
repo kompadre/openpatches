@@ -37,6 +37,7 @@ import { attachCollabChip, openCollabDialog } from './components/collab-panel.js
 import { createUndo } from './components/undo.js';
 import { createShareApi } from './components/share-api.js';
 import { createSharedTab } from './components/shared-tab.js';
+import { openReportDialog } from './components/report-dialog.js';
 import { openShareDialog } from './components/share-dialog.js';
 import { profileBlock, askConflict, attachSyncChip } from './components/profile-panel.js';
 import { createSync } from './components/sync.js';
@@ -1078,6 +1079,7 @@ function mountSharedTab(dock) {
             playPatch,
             share: shareSomething,
             account: openCollab,
+            report: (item) => openReportDialog({ api: shareApi, item }),
         },
     });
     panel.appendChild(sharedTab);
@@ -1668,6 +1670,12 @@ document.getElementById('menu-credits').addEventListener('click', () => {
 });
 document.getElementById('menu-legal').addEventListener('click', () => {
     document.getElementById('legal-modal').style.display = '';
+});
+const openContact = () => openReportDialog({ api: shareApi });
+document.getElementById('menu-contact').addEventListener('click', openContact);
+document.getElementById('legal-contact').addEventListener('click', () => {
+    document.getElementById('legal-modal').style.display = 'none';
+    openContact();
 });
 document.getElementById('menu-donate').addEventListener('click', () => {
     document.getElementById('donate-modal').style.display = '';

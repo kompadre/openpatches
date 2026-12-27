@@ -30,7 +30,7 @@ export function describeItem(item) {
  * @param {object} opts.api        share-api.js
  * @param {object} opts.preview    shared-preview.js
  * @param {object} opts.actions    openCopy(project, item), importParts(project), addPatches(patches, item),
- *                                 playPatch(patch), beforePreview(), share(), account()
+ *                                 playPatch(patch), beforePreview(), share(), account(), report(item)
  * @param {function} opts.showError
  * @returns {HTMLElement} the tab's content, with `refresh()` on it
  */
@@ -199,14 +199,19 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         card.appendChild(actionsRow);
         if (item.mine) {
             const row = el('div', 'shared-card-mine');
-            row.appendChild(el('span', null, item.private ? '🔒 Only you can see it' : 'Shared by you'));
-            row.appendChild(button('shared-remove', 'Remove', item.private ? 'Delete it from the server' : 'Stop sharing it', async () => {
-                if (!confirm(item.private
+            row.appendChild(el('span', null, item.removed ? `Taken down, only you see it: ${item.removed}` : item.private ? '🔒 Only you can see it' : 'Shared by you'));
+            const hidden = item.private || !!item.removed;
+            row.appendChild(button('shared-remove', 'Remove', hidden ? 'Delete it from the server' : 'Stop sharing it', async () => {
+                if (!confirm(hidden
                     ? `Delete “${item.name}” from the server? What you have in this browser stays.`
                     : `Stop sharing “${item.name}”? Copies others have made stay with them.`)) return;
                 await api.remove(item.id);
                 await refresh();
             }));
+            card.appendChild(row);
+        } else {
+            const row = el('div', 'shared-card-report');
+            row.appendChild(button('shared-report', 'Report…', 'Tell whoever runs this site that something is wrong with it', () => actions.report(item)));
             card.appendChild(row);
         }
         syncPreview(card);
@@ -253,11 +258,20 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         }
     }
 
+    /** Whoever runs the server sees here that somebody has written. */
+    async function countReports() {
+        if (!api.loggedIn()) return;
+        let n = 0;
+        try { n = (await api.account()).reports || 0; } catch { /* the list says what is wrong */ }
+        if (n && api.loggedIn()) account.textContent = `Profile… (${n === 1 ? '1 message' : `${n} messages`})`;
+    }
+
     async function refresh() {
         const listed = load();
         try { tags = await api.tags(); } catch { tags = []; }     // the list says what is wrong
         drawTags();
         await listed;
+        await countReports();
     }
 
     /** Another account, or none: nothing read with the old one is kept. */

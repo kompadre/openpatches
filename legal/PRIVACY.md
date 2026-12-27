@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 26, 2026
+Last updated: December 27, 2026
 
 OpenPatches respects your privacy. This policy explains how we handle your data.
 
@@ -28,6 +28,7 @@ You can put projects, containers and patches on our server, either for everyone 
 - Your browser keeps a login token until you log out. Logins that are not used for a year end by themselves.
 - Your IP address is used to limit how often an address can log in or upload, and appears in the web server's access log, which we keep to protect the Service against abuse. It is not stored with your account or with what you share.
 - You can delete each item, or the account with everything in it, at any time in the Shared tab and in your profile. We may remove shared content that causes problems.
+- If you report something or write to us, we store your message, which shared item it is about, the date, our answer, and the code for reading it as a hash. We do not ask for a name or an address; what you write about yourself is up to you. Message and answer are deleted 90 days after the matter is closed. Your IP address is used to limit how many messages an address can send and is not stored with them.
 
 ## 5. Cookies
 We do not use tracking cookies. We use standard browser storage for application functionality only.
@@ -39,4 +40,4 @@ We use industry-standard security measures (HTTPS, security headers) to protect 
 The Service may contain links to GitHub or other external sites. We are not responsible for the privacy practices of those sites.
 
 ## 8. Contact
-If you have any questions about this Privacy Policy, please contact us via GitHub.
+If you have any questions about this Privacy Policy, use Help › Contact in the Service, or contact us via GitHub.

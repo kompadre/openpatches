@@ -44,7 +44,7 @@ export function createShareApi({ base = '', fetch = (...a) => globalThis.fetch(.
     return {
         loggedIn: () => !!load().token,
 
-        /** `{ declared, alias, color }`. */
+        /** `{ declared, alias, color }`; for whoever runs the server also `reports`, how many wait. */
         account: () => call('GET', '/api/account'),
         setName: ({ alias, color }) => call('PUT', '/api/account', { alias, color }),
 
@@ -101,6 +101,11 @@ export function createShareApi({ base = '', fetch = (...a) => globalThis.fetch(.
         },
 
         remove: (id) => call('DELETE', '/api/shared/' + encodeURIComponent(id)),
+
+        /** A message to whoever runs the server → `{ code }`, which opens the answer. */
+        report: ({ item = '', text }) => call('POST', '/api/report', { item, text }),
+        /** `{ item, text, answer, created, closed }`. */
+        reportAnswer: (code) => call('POST', '/api/report/answer', { code }),
 
         // --- Synced projects (sync.js) ---
 

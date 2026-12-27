@@ -17,13 +17,13 @@ const button = (cls, text, onClick) => {
 export const when = (ms) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** A new code, shown this once: a click beside the dialog must not take it away. */
-export function codeBlock(words, dialog) {
+export function codeBlock(words, dialog, text = 'This is your code. Write it down: with it you can log in elsewhere, open what '
+    + 'you saved, and change or remove what you shared. We cannot show or replace it.') {
     const wrap = el('div', 'share-new-code');
     dialog.parentNode.addEventListener('click', (e) => {
         if (e.target === e.currentTarget && wrap.parentNode) e.stopImmediatePropagation();
     }, true);
-    wrap.appendChild(el('p', null, 'This is your code. Write it down: with it you can log in elsewhere, open what '
-        + 'you saved, and change or remove what you shared. We cannot show or replace it.'));
+    wrap.appendChild(el('p', null, text));
     wrap.appendChild(el('output', 'share-code-words', words));
     const copy = button('share-copy', 'Copy', async () => {
         try { await navigator.clipboard.writeText(words); copy.textContent = 'Copied'; } catch { copy.textContent = 'Select and copy it'; }
