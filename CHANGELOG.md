@@ -2,6 +2,19 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-27: Projects online: sharing, accounts, sync
+
+Was "Projects online" in TODO.md. Needs fmguessr's server with `-db`; endpoints and limits in API.md.
+
+- **Shared tab:** find what others published by name and tag, play it, open a copy, import parts. File › Share… publishes a project, a container or a patch, or saves it for oneself only. Recordings and their names never leave.
+- **Account:** a code of six words, no address, no real name. Before the first public share the user declares to be responsible for it; there is no moderation.
+- **File › Profile…** (was Collaborate…): name and colour, which go with the account; login; sync; live sessions.
+- **Sync,** switched on per project (`sync.js`): keeps it the same in every browser one is logged in with. Changed in two places, the user decides with both dates; "Keep both" carries on in a copy. The server refuses an upload that would overwrite something unseen.
+- Limits: patch 4 kB, container 64 kB, project 512 kB, 20 MB per account.
+- Privacy text (legal/PRIVACY.md, Legal window); the access log is capped at 3 × 10 MB.
+
+Tests: 1826 unit, e2e 224; `shared` and `sync` also against a real server. The full run found one mistake in a `shared` test, corrected since.
+
 ## 2026-12-26: Undo and redo
 
 Ctrl/Cmd+Z takes back the last change to the project, Shift+Z or Ctrl+Y brings it back; both are in the History menu, which names what comes next. `undo.js` watches the session like a shared session does, so no editor knows about it.

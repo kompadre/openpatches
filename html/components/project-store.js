@@ -526,6 +526,13 @@ export function createProjectStore(opts = {}) {
             return backend.load(id);
         },
 
+        /** Write a body that is not the open one. Resolves with it once stored. */
+        async put(partial) {
+            const body = createProject(partial);
+            await backend.save(body.id, clone(body));
+            return body;
+        },
+
         /**
          * Drop every body. The project half of "delete everything" — the
          * profile and the WAV upload store are the other two, and all three

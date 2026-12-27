@@ -574,7 +574,7 @@ export function createCollab(opts) {
             const back = out.rejected.flatMap(r => r.group.map(op => ({ atom: op.atom, before: op.after, after: readAtom(shadow, op.atom) })));
             applyLive(back, { normalize: true });
             addConflicts(rowsForRejected(edit, out.rejected));
-            emit(out.rejected.length === 1 ? 'Your edit lost a conflict — see Collaborate' : out.rejected.length + ' of your edits lost conflicts — see Collaborate');
+            emit(out.rejected.length === 1 ? 'Your edit lost a conflict — see Profile' : out.rejected.length + ' of your edits lost conflicts — see Profile');
         }
         dispatchOverridden(out.overridden);
     }
@@ -773,7 +773,7 @@ export function createCollab(opts) {
             const rows = m.rows.filter(r => r && typeof r.atom === 'string' && r.mine && r.theirs);
             if (!rows.length) return;
             addConflicts(rowsForOverridden(rows));
-            emit(rows.length === 1 ? 'A later edit beat one of yours — see Collaborate' : 'Later edits beat ' + rows.length + ' of yours — see Collaborate');
+            emit(rows.length === 1 ? 'A later edit beat one of yours — see Profile' : 'Later edits beat ' + rows.length + ' of yours — see Profile');
         } else if (m.t === 'bye') {
             if (state !== 'watching' && state !== 'joining') return;
             endSession('The host stopped sharing');
@@ -818,7 +818,7 @@ export function createCollab(opts) {
         reconcile();
         if (rejected.length) {
             addConflicts(rowsForRejected(e, rejected));
-            emit(rejected.length === 1 ? 'Your edit lost a conflict — see Collaborate' : rejected.length + ' of your edits lost conflicts — see Collaborate');
+            emit(rejected.length === 1 ? 'Your edit lost a conflict — see Profile' : rejected.length + ' of your edits lost conflicts — see Profile');
         } else {
             emit();
         }

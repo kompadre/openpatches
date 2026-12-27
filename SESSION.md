@@ -34,7 +34,7 @@ before anything is uploaded. One sound per import; several at once may come late
 - **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
   new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
 
-### Shared projects and patches, and a login — phases agreed 2026-12-26
+### Shared projects and patches, and a login — phases agreed 2026-12-26, DONE 2026-12-27
 
 Find, play and import what others have published; log in on another browser
 and go on where one left off. Scope (user): search by name and tag, preview
@@ -67,7 +67,7 @@ stay private: only patches and notes are shared.
     runs it against a real server started with `-db`.
 - **P3 — login, private saves, containers, size limits — DONE.**
   The last three are the user's (2026-12-26).
-  - `account-dialog.js` (Shared tab › Log in… / Account…): log in, log out,
+  - In the Profile since P4: log in, log out,
     delete the account with everything in it. Delete All Data logs out too and
     says that what is online stays.
   - **Saved for oneself**: "Who can see it: Only me" in the share dialog. The
@@ -84,11 +84,33 @@ stay private: only patches and notes are shared.
   - Privacy: legal/PRIVACY.md §4, the same in short in index.html, the footer's
     note. Caddy's access log (IP addresses) stays, against abuse, capped at
     3 × 10 MB in docker-compose.yml.
-  - Known: saved from two browsers, the later one wins. That is P4's.
-- **P4 — sync.** While logged in, projects are saved on the server too. Both
-  versions are kept when two devices changed the same project.
-
-Full e2e (put off from Undo) runs once this is in.
+  - Known: saved from two browsers, the later one wins. Sync (P4) is for that.
+- **P4 — Profile and sync, agreed 2026-12-26, DONE 2026-12-27.** File › Profile…
+  replaces Collaborate…: who you are, the account, sync, live sessions.
+  - **Sync is a switch per project** (user). "Only me" items are not synced:
+    they are saved when they are saved. Synced projects never show in the
+    Shared tab; the Profile lists them, to open or remove.
+  - After a save, on opening, on coming back to the window or leaving it, on
+    opening the Profile. Changed only here:
+    uploaded; only online: loaded; **both: the user decides, with the dates of
+    both** (this one, the online one, both; closing decides nothing and pauses).
+    The server refuses an upload based on an old version (409).
+  - Recordings and their names stay on their device, and are kept there when
+    the online version is loaded. Turning sync off or deleting the project here
+    leaves the online copy.
+  - Nothing is replaced while playing, recording or in a live session.
+  - `sync.js` (what, when, never overwriting unseen: read its header),
+    `profile-panel.js` (account and sync in the dialog, the question, the chip
+    in the menu bar when sync is not working), `share-model.js` `fingerprint` /
+    `mergeSynced`; fmguessr `pkg/share/sync.go`, database version 3.
+  - **From trying it out (user, 2026-12-27):** the name and colour go with the
+    account (`account-name.js`, database version 4; the account's wins at a
+    login). **Keep both** opens the copy: what is on screen goes on as
+    “… (other version)”, the old project becomes the online one, so in no
+    window do the notes change. Windows side by side are never hidden, hence
+    focus and blur.
+  - Only the open project is synced, and the one just closed.
+  - e2e `sync`; `share-server.js` is the stand-in for `shared` and `sync`.
 
 ### Undo and redo — asked for 2026-12-26, DONE
 

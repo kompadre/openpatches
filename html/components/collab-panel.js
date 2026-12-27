@@ -1,5 +1,6 @@
 // The face of collab.js: a chip in the menu bar while a session is on,
-// and one dialog (File › Collaborate…) that shows what fits the moment —
+// and the Profile dialog (File › Profile…) that shows what fits the moment,
+// with the account and sync (profile-panel.js) in it —
 //
 //   idle      who you are (asked once) · Start sharing · Join with a code
 //   sharing   the code, who is in, who is editing what, Stop sharing
@@ -134,11 +135,20 @@ export function attachCollabChip({ collab, chip, appendLog = () => {}, openDialo
     return () => { off(); clearTimer(noticeTimer); };
 }
 
-/** File › Collaborate… */
-export function openCollabDialog({ collab, session, appendLog = () => {}, openTab }) {
+/**
+ * File › Profile…
+ * `makeProfile(dialog)` builds the account and sync part: `{ node, close }`;
+ * `accountName` (account-name.js) takes the name to the account and back.
+ */
+export function openCollabDialog({ collab, session, appendLog = () => {}, openTab, makeProfile = null, accountName = null }) {
     let error = '';
     let off = null;
-    const modal = openModal('Collaborate', (body) => {
+    let offName = null;
+    let nameChanged = null;
+    let profile = null;
+    const modal = openModal('Profile', (body, _close, dialog) => {
+        // Built once: a redraw only moves it, with whatever is typed in it.
+        profile = makeProfile && makeProfile(dialog);
         function button(text, cls, onClick) {
             const b = el('button', 'midi-btn ' + cls, text);
             b.addEventListener('click', onClick);
@@ -154,8 +164,9 @@ export function openCollabDialog({ collab, session, appendLog = () => {}, openTa
         function identityBlock() {
             const have = profileStore.identity();
             const wrap = el('div', 'collab-identity');
-            wrap.appendChild(el('h4', null, have ? 'You' : 'Who are you?'));
-            if (!have) wrap.appendChild(el('p', 'collab-hint', 'Others see this name on what you edit.'));
+            const title = el('h4', null, have ? 'You' : 'Who are you?');
+            wrap.appendChild(title);
+            if (!have) wrap.appendChild(el('p', 'collab-hint', 'Others see this name on what you edit or share.'));
             const input = el('input', 'collab-alias-input');
             input.placeholder = 'Your name';
             input.maxLength = 24;
@@ -177,13 +188,32 @@ export function openCollabDialog({ collab, session, appendLog = () => {}, openTa
             }
             paint();
             wrap.appendChild(row(input, swatches));
+            const store = () => {
+                const before = JSON.stringify(profileStore.identity());
+                const id = profileStore.setIdentity({ alias: input.value, color });
+                if (id && accountName && JSON.stringify(id) !== before) accountName.changed();
+                return id;
+            };
             /** Store what is typed; null (and an error) when no name. */
             wrap.save = () => {
-                const id = profileStore.setIdentity({ alias: input.value, color });
+                const id = store();
                 if (!id) showError('Pick a name first');
                 return id;
             };
             wrap.input = input;
+            // It is a profile: what is typed here holds without sharing, too.
+            const keep = () => { if (input.value.trim()) store(); };
+            input.addEventListener('change', keep);
+            swatches.addEventListener('click', keep);
+            // Another one has come from the account; not over what is being typed.
+            let shown = input.value;
+            nameChanged = (id) => {
+                if (input.value !== shown) return;
+                input.value = shown = id.alias;
+                color = id.color;
+                title.textContent = 'You';
+                paint();
+            };
             return wrap;
         }
 
@@ -254,7 +284,8 @@ export function openCollabDialog({ collab, session, appendLog = () => {}, openTa
             if (!s.role) {
                 const who = identityBlock();
                 body.appendChild(who);
-                body.appendChild(el('h4', null, 'Share this project'));
+                if (profile) body.appendChild(profile.node);
+                body.appendChild(el('h4', null, 'Work on it together'));
                 body.appendChild(el('p', 'collab-hint',
                     'Others can edit “' + (session.get() ? session.get().name : '') + '” with you, live. '
                     + 'They join with the code — from another tab, or another computer using this same server.'));
@@ -319,9 +350,14 @@ export function openCollabDialog({ collab, session, appendLog = () => {}, openTa
                 if (!ended) body.appendChild(conflictsBlock(s));
             }
             if (error) body.appendChild(el('p', 'collab-error', error));
+            if (s.role && profile) body.appendChild(profile.node);
         }
         off = collab.subscribe(() => { error = ''; render(); });
         render();
-    }, { onClose: () => off && off() });
+        if (accountName) {
+            offName = accountName.subscribe((id) => { if (nameChanged) nameChanged(id); });
+            accountName.refresh();
+        }
+    }, { onClose: () => { if (off) off(); if (offName) offName(); if (profile) profile.close(); } });
     return modal;
 }

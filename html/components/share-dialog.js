@@ -6,6 +6,7 @@
 
 import { openModal, el } from './modal.js';
 import { createTagEditor } from './tag-editor.js';
+import { codeBlock } from './profile-panel.js';
 import { projectDocument, patchDocument, containerDocument, hasMusic } from './share-model.js';
 
 export const DECLARATION = 'I may share this, there is nothing unlawful or offensive in it, '
@@ -132,6 +133,7 @@ export async function openShareDialog({ api, project, patches = [], containers =
         // --- The account, only while there is none ---
         const account = el('div', 'share-account');
         let code = null;
+        let newCode = null;
         if (!api.loggedIn()) {
             account.appendChild(el('p', null, 'This makes an account for you: a code of six words, no name and no address. '
                 + 'You see it once, right after this.'));
@@ -168,25 +170,13 @@ export async function openShareDialog({ api, project, patches = [], containers =
 
         /** The new code stays in the dialog, whatever happens to the upload. */
         function showCode(words) {
-            // A click beside the dialog must not take the code away.
-            dialog.parentNode.addEventListener('click', (e) => {
-                if (e.target === e.currentTarget) e.stopImmediatePropagation();
-            }, true);
             account.innerHTML = '';
-            account.classList.add('share-new-code');
-            account.appendChild(el('p', null, 'This is your code. Write it down: with it you can log in elsewhere, open what '
-                + 'you saved, and change or remove what you shared. We cannot show or replace it.'));
-            account.appendChild(el('output', 'share-code-words', words));
-            const copy = el('button', 'share-copy', 'Copy');
-            copy.type = 'button';
-            copy.addEventListener('click', async () => {
-                try { await navigator.clipboard.writeText(words); copy.textContent = 'Copied'; } catch { copy.textContent = 'Select and copy it'; }
-            });
-            account.appendChild(copy);
+            newCode = codeBlock(words, dialog);
+            account.appendChild(newCode);
         }
 
         function finish(item) {
-            const keep = account.classList.contains('share-new-code') ? account : null;
+            const keep = newCode;
             body.innerHTML = '';
             body.appendChild(el('p', 'share-done', item.private ? `“${item.name}” is saved. Only you can see it.` : `“${item.name}” is shared.`));
             if (keep) body.appendChild(keep);

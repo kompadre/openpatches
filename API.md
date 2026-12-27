@@ -280,12 +280,13 @@ Server health check.
 
 ## Accounts and shared projects
 
-There only if the server runs with `-db <file>` (SQLite); without it these answer 404. An account is a code of six random words and nothing else. Requests that need one carry `Authorization: Bearer <token>`.
+There only if the server runs with `-db <file>` (SQLite); without it these answer 404. An account is a code of six random words, with a name if its user has chosen one. Requests that need one carry `Authorization: Bearer <token>`.
 
 | Request | Account | Does |
 |---------|---------|------|
 | `POST /api/account` | | Makes an account: `{"code": "six words …", "token": "…"}`. The code is never shown again; the server keeps a hash. |
-| `GET /api/account` | yes | `{"declared": true}` once the account has declared to be responsible for what it shares |
+| `GET /api/account` | yes | `{"declared", "alias", "color"}`: whether the account has declared to be responsible for what it shares, and the name and colour others see (`""` = none chosen) |
+| `PUT /api/account` | yes | `{"alias", "color"}`, a name of up to 24 characters and `#rrggbb`. 204 |
 | `DELETE /api/account` | yes | Deletes the account with everything it has shared and saved. 204 |
 | `POST /api/login` | | `{"code": "…"}` → `{"token": "…"}`. Case and punctuation don't matter. 400 names a word no code has, 401 = no such account. |
 | `POST /api/logout` | yes | Ends the token. 204. A token unused for a year ends by itself. |
@@ -295,6 +296,12 @@ There only if the server runs with `-db <file>` (SQLite); without it these answe
 | `POST /api/shared` | yes | Publishes `{"name", "author", "tags", "doc", "declare"}`; 201 with the item. `"declare": true` is the user's declaration to be responsible for what they share; the server keeps its date, and refuses to publish without one (403). `"private": true` instead saves it for the owner only: no declaration needed, and for anybody else it does not exist (404) |
 | `PUT /api/shared/<id>` | owner | The same body, a new version under the same id. It cannot turn something private public or the other way round (404) |
 | `DELETE /api/shared/<id>` | owner | 204 |
+| `GET /api/synced` | yes | The account's synced projects, last changed first: `{"items": [{"id", "name", "version", "modified", "size"}]}` |
+| `GET /api/synced/<id>` | yes | The same with the `doc` |
+| `PUT /api/synced/<id>` | yes | `{"name", "base", "modified", "doc"}` → the item with its new `version`. `base` is the version it was made from, `""` for a project that is not there yet. If the current one is another, nothing is stored: 409 with that `item`. 404 if it has been removed. |
+| `DELETE /api/synced/<id>` | yes | 204 |
+
+Synced projects are apart from the shared items: only their account sees them, under the project's own id. `modified` is when the user last changed it, in ms.
 
 `GET /api/shared` takes `q` (every word has to occur in the name, the author or a tag), `tag` (repeatable, all have to be there), `kind` (`project`, `container` or `patch`), `mine=1`, `limit` (24, at most 100) and `offset`.
 
@@ -319,7 +326,7 @@ A private item has `"private": true` as well. The summary of a container is `{"c
 
 A document is what `project-io.js` writes to disk (`"kind": "openpatches.project"`), or `{"kind": "openpatches.patch", "schemaVersion": 1, "patch": {"name", "voice_data"}}` with 128 bytes in base64, or `{"kind": "openpatches.container", "schemaVersion": 1, "container": {"name", "patches": [{"name", "voice_data"}]}}` with 1 to 128 of them. The server drops a project's `jobs`, which name the user's recordings, and refuses a project in which nothing sounds, unless it is private.
 
-Limits: 4 kB for a patch, 64 kB for a container, 512 kB for a project (413; the server stops reading a longer request); 200 items and 20 MB per account, 1 GB together (507 when full); per address 5 new accounts an hour, 10 logins in ten minutes, 60 uploads an hour (429).
+Limits: 4 kB for a patch, 64 kB for a container, 512 kB for a project (413; the server stops reading a longer request); 200 items, 200 synced projects and 20 MB per account, 1 GB together (507 when full); per address 5 new accounts an hour, 10 logins in ten minutes, 60 uploads and 300 syncs an hour (429).
 
 ---
 
@@ -341,4 +348,4 @@ All errors return JSON with an `error` field:
 {"error": "human-readable error message"}
 ```
 
-HTTP status codes: 400 (bad request), 401 (log in first), 404 (not found), 405 (method not allowed), 413 (payload too large), 429 (rate limited), 500 (server error), 507 (no room left).
+HTTP status codes: 400 (bad request), 401 (log in first), 404 (not found), 409 (changed in another place), 405 (method not allowed), 413 (payload too large), 429 (rate limited), 500 (server error), 507 (no room left).

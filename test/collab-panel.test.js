@@ -81,10 +81,10 @@ describe('collab chip', () => {
         collab.set({ role: 'guest', state: 'watching', room: 'ABC234', hostName: 'Jam' });
         assert.equal(chip.style.display, '');
         assert.ok(chip.classList.contains('collab-guest'));
-        collab.set({}, 'Your edit lost a conflict — see Collaborate');
-        assert.equal(chip.textContent, 'Your edit lost a conflict — see Collaborate');
+        collab.set({}, 'Your edit lost a conflict — see Profile');
+        assert.equal(chip.textContent, 'Your edit lost a conflict — see Profile');
         assert.ok(chip.classList.contains('collab-notice'));
-        assert.deepEqual(log, ['Collab: Your edit lost a conflict — see Collaborate']);
+        assert.deepEqual(log, ['Collab: Your edit lost a conflict — see Profile']);
         timer();
         assert.equal(chip.textContent, '⇄ With Jam');
         chip.dispatch('click');

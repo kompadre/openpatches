@@ -400,6 +400,14 @@ export function createProjectSession(store) {
             }
         },
 
+        /** Store the body of a project that is not open, under its own id. */
+        async putClosed(body) {
+            const project = await store.put(body);
+            profileStore.upsert(project);
+            profileStore.addTags(project.tags);
+            return project;
+        },
+
         async duplicate(id, source) {
             const body = await store.read(id);
             if (!body) return null;

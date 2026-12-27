@@ -38,7 +38,9 @@ import { createUndo } from './components/undo.js';
 import { createShareApi } from './components/share-api.js';
 import { createSharedTab } from './components/shared-tab.js';
 import { openShareDialog } from './components/share-dialog.js';
-import { openAccountDialog } from './components/account-dialog.js';
+import { profileBlock, askConflict, attachSyncChip } from './components/profile-panel.js';
+import { createSync } from './components/sync.js';
+import { createAccountName } from './components/account-name.js';
 import { shareableContainers } from './components/share-model.js';
 import { createSharedPreview } from './synth/shared-preview.js';
 
@@ -198,6 +200,9 @@ let pendingSnapshot = null;
 let projectShelf = null;
 let projectAudition = null;   // window.__opAudition for the e2e suite
 let sharedTab = null;         // the Shared tab's content (shared-tab.js)
+let sync = null;              // sync.js
+const shareApi = createShareApi({ base: baseUrl });
+const accountName = createAccountName({ api: shareApi });
 
 setOnStatusChange((state) => {
     const el = document.getElementById('audio-status');
@@ -1037,7 +1042,6 @@ function initToolbar() {
 
 // --- Shared projects and patches (shared-tab.js) ---
 
-const shareApi = createShareApi({ base: baseUrl });
 
 function mountSharedTab(dock) {
     const panel = dock.querySelector('.dock-panel-shared');
@@ -1070,7 +1074,7 @@ function mountSharedTab(dock) {
             },
             playPatch,
             share: shareSomething,
-            account: () => openAccountDialog({ api: shareApi, onChange: accountChanged }),
+            account: openCollab,
         },
     });
     panel.appendChild(sharedTab);
@@ -1080,6 +1084,9 @@ function mountSharedTab(dock) {
 function accountChanged(what) {
     appendLog({ login: 'Logged in', logout: 'Logged out', delete: 'Account deleted' }[what]);
     if (sharedTab) sharedTab.accountChanged();
+    // A deleted account has nothing online any more; after a logout sync waits.
+    if (what === 'delete') sync.clear(); else sync.check();
+    if (what === 'login') accountName.loggedIn();
 }
 
 function shareSomething() {
@@ -1237,6 +1244,7 @@ function afterProjectChange() {
     // Delete and Duplicate in the Projects dialog change the set of projects
     // without always switching the open one.
     if (projectShelf) projectShelf.refresh();
+    if (sync) sync.projectsChanged();
 }
 
 function renderProjectName() {
@@ -1555,6 +1563,7 @@ document.getElementById('menu-clear-delete-all').addEventListener('click', async
     profileStore.clear();
     await shareApi.logout();
     shareApi.forget();
+    sync.clear();
     await projectSession.init();
     afterProjectChange();
     if (loggedIn && sharedTab) sharedTab.accountChanged();
@@ -1701,12 +1710,33 @@ window.__opCollab = collab;
 window.addEventListener('pagehide', () => collab.close());
 function openCollab() {
     openCollabDialog({
-        collab, session: projectSession, appendLog,
+        collab, session: projectSession, appendLog, accountName,
+        makeProfile: (dialog) => profileBlock({ api: shareApi, sync, session: projectSession, onAccount: accountChanged, dialog: () => dialog }),
         openTab: (code) => window.open(location.pathname + '?join=' + encodeURIComponent(code), '_blank'),
     });
 }
 document.getElementById('menu-collab').addEventListener('click', openCollab);
 attachCollabChip({ collab, chip: document.getElementById('menu-collab-chip'), appendLog, openDialog: openCollab });
+
+// --- Sync (sync.js): projects kept the same wherever one is logged in ---
+
+sync = createSync({
+    session: projectSession, api: shareApi, appendLog,
+    hasProject: (id) => profileStore.has(id),
+    busy: () => transportIsBusy() || projectSession.openEdits().length > 0,
+    canReplace: () => !collab.status().role,
+    ask: askConflict,
+    onReplaced: afterProjectChange,
+});
+window.__opSync = sync;
+attachSyncChip({ sync, chip: document.getElementById('menu-sync-chip'), openDialog: openCollab });
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') sync.leaving(); else sync.back();
+});
+// Windows side by side are visible all the time.
+window.addEventListener('blur', () => sync.leaving());
+window.addEventListener('focus', () => sync.back());
+window.addEventListener('online', () => sync.check());
 
 // The editors read the open project synchronously, so it has to be open
 // before they are built — hence the top-level await. A store that cannot

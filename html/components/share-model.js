@@ -108,6 +108,53 @@ export function projectDocument(project, name) {
     return exportProject({ ...publicProject(project), name });
 }
 
+// --- Sync (sync.js) ---
+
+function sorted(v) {
+    if (Array.isArray(v)) return v.map(sorted);
+    if (!v || typeof v !== 'object') return v;
+    return Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])]));
+}
+
+/**
+ * The same for two projects that hold the same: what would be sent, without
+ * dates, whatever the order things were stored in.
+ */
+export function fingerprint(project) {
+    const { created, ...body } = projectDocument(project, project.name).project;
+    for (const p of Object.values(body.patches)) delete p.created;
+    const s = JSON.stringify(sorted(body));
+    // cyrb53, with the length: two edits of one project must not collide.
+    let a = 0xdeadbeef;
+    let b = 0x41c6ce57;
+    for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        a = Math.imul(a ^ c, 2654435761);
+        b = Math.imul(b ^ c, 1597334677);
+    }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return `${(b >>> 0).toString(36)}-${(a >>> 0).toString(36)}-${s.length}`;
+}
+
+/**
+ * The online version of a project, with what never went online put back from
+ * the one here: the import jobs, on which the recordings hang, and the names
+ * of containers that are called after one.
+ */
+export function mergeSynced(here, online) {
+    const mine = (here.canvas && here.canvas.containers) || {};
+    const sent = publicProject(here).canvas.containers;
+    const containers = {};
+    for (const [id, c] of Object.entries(online.canvas.containers)) {
+        containers[id] = c;
+        if (!Object.hasOwn(mine, id) || !mine[id]) continue;
+        const neutral = sent[id] && sent[id].name !== mine[id].name && sent[id].name === c.name;
+        containers[id] = { ...c, jobId: mine[id].jobId || null, name: neutral ? mine[id].name : c.name };
+    }
+    return { ...online, jobs: here.jobs, canvas: { ...online.canvas, containers } };
+}
+
 /** A patch without what only means something here. */
 function barePatch(patch, name) {
     const { id, created, source, ...rest } = cleanPatch('x', patch) || {};

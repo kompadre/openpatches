@@ -229,7 +229,7 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         const mineNow = ++generation;
         const loggedIn = api.loggedIn();
         mineLabel.hidden = !loggedIn;
-        account.textContent = loggedIn ? 'Account…' : 'Log in…';
+        account.textContent = loggedIn ? 'Profile…' : 'Log in…';
         if (!loggedIn) { query.mine = false; mine.checked = false; }
         drawTags();
         if (!offset && !items.length) status.textContent = 'Loading…';

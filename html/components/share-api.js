@@ -23,14 +23,16 @@ export function createShareApi({ base = '', fetch = (...a) => globalThis.fetch(.
     const save = (account) => localStorage.setItem(KEY, JSON.stringify(account));
     const forgetToken = () => save({ ...load(), token: null });
 
-    async function call(method, path, body) {
+    /** `keepalive`: up to so many bytes, let the request outlive the page. */
+    async function call(method, path, body, { keepalive = 0 } = {}) {
         const { token } = load();
         const headers = {};
         if (token) headers.Authorization = 'Bearer ' + token;
         if (body !== undefined) headers['Content-Type'] = 'application/json';
+        const sent = body === undefined ? undefined : JSON.stringify(body);
         let resp;
         try {
-            resp = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+            resp = await fetch(base + path, { method, headers, body: sent, ...(sent && new Blob([sent]).size <= keepalive ? { keepalive: true } : {}) });
         } catch { throw new ShareError('The server does not answer.'); }
         let answer = null;
         try { answer = resp.status === 204 ? null : await resp.json(); } catch { /* not ours: below */ }
@@ -42,8 +44,12 @@ export function createShareApi({ base = '', fetch = (...a) => globalThis.fetch(.
     return {
         loggedIn: () => !!load().token,
 
+        /** `{ declared, alias, color }`. */
+        account: () => call('GET', '/api/account'),
+        setName: ({ alias, color }) => call('PUT', '/api/account', { alias, color }),
+
         /** Whether the account has taken responsibility for what it shares. */
-        async declared() { return (await call('GET', '/api/account')).declared === true; },
+        async declared() { return (await this.account()).declared === true; },
 
         /** A new account, logged in. Returns its code: the only time it is seen. */
         async createAccount() {
@@ -95,6 +101,14 @@ export function createShareApi({ base = '', fetch = (...a) => globalThis.fetch(.
         },
 
         remove: (id) => call('DELETE', '/api/shared/' + encodeURIComponent(id)),
+
+        // --- Synced projects (sync.js) ---
+
+        async listSynced() { return (await call('GET', '/api/synced')).items; },
+        getSynced: (id) => call('GET', '/api/synced/' + encodeURIComponent(id)),
+        /** `{ name, base, modified, doc }` → the stored item. 409 if `base` is not the current version. */
+        putSynced: (id, body, options) => call('PUT', '/api/synced/' + encodeURIComponent(id), body, options),
+        removeSynced: (id) => call('DELETE', '/api/synced/' + encodeURIComponent(id)),
 
         /** Leaves no trace of the account in this browser. */
         forget: () => localStorage.removeItem(KEY),
