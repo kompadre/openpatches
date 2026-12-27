@@ -2088,7 +2088,7 @@ h1 {
 }
 
 /* Empty reads as faded, but not the one thing there is to press. */
-.voicebank-empty > :not(.voicebank-add-drums) {
+.voicebank-empty > :not(.voicebank-add) {
     opacity: 0.3;
 }
 
@@ -2552,7 +2552,7 @@ button.voicebank-patch:focus-visible {
     opacity: 1;
 }
 
-.voicebank-add-drums {
+.voicebank-add {
     padding: 3px 7px;
     background: none;
     border: 1px solid #333;
@@ -2563,8 +2563,8 @@ button.voicebank-patch:focus-visible {
     cursor: pointer;
 }
 
-.voicebank-add-drums:hover,
-.voicebank-add-drums:focus-visible {
+.voicebank-add:hover,
+.voicebank-add:focus-visible {
     background: #1a1a2e;
     color: #ddd;
     border-color: #666;
@@ -6011,7 +6011,7 @@ footer {
     .dock-panel-mixer .voicebank-remove { top: 6px; right: 6px; }
     /* The spanner goes under it, at the end of the fader's line. */
     .dock-panel-mixer .voicebank-edit { top: auto; bottom: 6px; left: auto; right: 6px; width: 28px; height: 28px; font-size: 0.8rem; }
-    .dock-panel-mixer .voicebank-add-drums { min-height: 28px; padding: 3px 12px; font-size: 0.75rem; }
+    .dock-panel-mixer .voicebank-add { min-height: 28px; padding: 3px 12px; font-size: 0.75rem; }
     .dock-panel-mixer .voicebank-engine { height: 28px; padding: 0 7px; font-size: 0.65rem; }
     .dock-panel-mixer .voicebank-fx { height: 28px; min-width: 28px; }
     .dock-panel-mixer .voicebank-mute,

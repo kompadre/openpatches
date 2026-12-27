@@ -2,6 +2,10 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-27: [+] on an empty track
+
+An empty Mixer strip has one [+] with a menu of the engines, instead of a Drums button: DX7 (starts with INIT VOICE) or Drums (the default kit). It is the patch menu with other entries; a new engine is one more line in `ENGINES` (`voicebank.js`).
+
 ## 2026-12-27: Projects online: sharing, accounts, sync
 
 Was "Projects online" in TODO.md. Needs fmguessr's server with `-db`; endpoints and limits in API.md.

@@ -128,10 +128,13 @@ describe('the Mixer', () => {
         const bank = createVoiceBank({ session, onSnapshot: (e) => snapshots.push(e.map(x => x && (x.engine || 'fm'))) });
         return { session, bank, snapshots, track: (slot) => session.get().tracks.find(t => t.slot === slot) };
     }
-    const press = (bank, slot) => bank.querySelectorAll('.voicebank-item')[slot]
-        .querySelector('.voicebank-add-drums').click();
+    /** [+] on an empty strip, then the engine at `pick` in its menu. */
+    const press = (bank, slot, pick = 1) => {
+        bank.querySelectorAll('.voicebank-item')[slot].querySelector('.voicebank-add').click();
+        document.body.querySelectorAll('.patch-menu-item')[pick].click();
+    };
 
-    test('Drums on an empty strip puts the default kit on that track', () => {
+    test('Drums from [+] on an empty strip puts the default kit on that track', () => {
         const { bank, track, snapshots } = build();
         press(bank, 3);
         assert.equal(track(3).name, 'Drums');
@@ -139,6 +142,12 @@ describe('the Mixer', () => {
         assert.deepEqual(track(3).kit, DEFAULT_KIT);
         assert.equal(snapshots.at(-1)[3], ENGINE_PERCUSSION, 'and the engine is told');
         assert.equal(bank._getActive().name, 'Drums', 'and it is the voice being played');
+    });
+
+    test('DX7 from the same menu starts with the INIT VOICE', () => {
+        const { bank, track } = build();
+        press(bank, 2, 0);
+        assert.deepEqual([track(2).name, 'engine' in track(2), hasSound(track(2))], ['INIT VOICE', false, true]);
     });
 
     test('a bare track with notes keeps them and its identity', () => {
@@ -150,8 +159,8 @@ describe('the Mixer', () => {
 
     test('only an empty strip offers it, and it never overwrites', () => {
         const { bank, track } = build([{ slot: 0, voiceData: VOICE }]);
-        assert.equal(bank.querySelectorAll('.voicebank-add-drums').length, 7);
-        assert.equal(bank._addDrums(0), false);
+        assert.equal(bank.querySelectorAll('.voicebank-add').length, 7);
+        assert.equal(bank._addEngine(0, ENGINE_PERCUSSION), false);
         assert.equal(track(0).voiceData, VOICE);
     });
 

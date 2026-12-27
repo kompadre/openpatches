@@ -44,6 +44,9 @@ const DEFAULT_VOLUME = 100;
 
 const PATCH_COLORS = ['#e94560', '#4caf50', '#2196f3', '#ff9800', '#9c27b0', '#00bcd4', '#ff5722', '#607d8b'];
 
+/** The engines a strip can have, as its menu lists them. */
+const ENGINES = [{ engine: ENGINE_DX7, name: 'DX7' }, { engine: ENGINE_PERCUSSION, name: 'Drums' }];
+
 // Deep copy of voice data in any of its travelling encodings; null if the
 // input is none of them. Strings are immutable, so they pass through.
 function copyVoice(voiceData) {
@@ -565,17 +568,19 @@ export function createVoiceBank(opts) {
                 placeholder.className = 'voicebank-placeholder';
                 placeholder.textContent = '—';
                 item.appendChild(placeholder);
-                // A patch is brought here from the Patches tab; a drum kit
-                // starts here, there being nowhere else to bring it from.
-                const drumsBtn = document.createElement('button');
-                drumsBtn.className = 'voicebank-add-drums';
-                drumsBtn.textContent = 'Drums';
-                drumsBtn.title = `Put a drum kit on track ${i + 1}`;
-                drumsBtn.addEventListener('click', (e) => {
+                const addBtn = document.createElement('button');
+                addBtn.className = 'voicebank-add';
+                addBtn.textContent = '+';
+                addBtn.title = `Choose an engine for track ${i + 1}`;
+                addBtn.setAttribute('aria-label', addBtn.title);
+                addBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    addDrums(i);
+                    openPatchMenu({
+                        anchor: addBtn, patches: ENGINES, current: -1, title: 'Engine',
+                        onPick: ({ engine }) => addEngine(i, engine),
+                    });
                 });
-                item.appendChild(drumsBtn);
+                item.appendChild(addBtn);
             }
 
             list.appendChild(item);
@@ -682,10 +687,17 @@ export function createVoiceBank(opts) {
         assignToSlot(idx, { name, voiceData: voiceCopy, patchId });
     }
 
-    /** A drum kit, as new, on an empty slot. */
-    function addDrums(idx) {
+    /** An engine with the sound it starts with, on an empty slot. */
+    function addEngine(idx, engine) {
         if (entries[idx]) return false;
-        return assignToSlot(idx, { name: 'Drums', engine: ENGINE_PERCUSSION });
+        return assignToSlot(idx, { ...firstSound(engine), ...(engine === ENGINE_DX7 ? {} : { engine }) });
+    }
+
+    /** What an engine that never had a sound starts with: the DX7's INIT VOICE, or the default kit. */
+    function firstSound(engine) {
+        return engine === ENGINE_DX7
+            ? { name: 'INIT VOICE', voiceData: btoa(String.fromCharCode(...makeInitVoice())) }
+            : { name: 'Drums' };
     }
 
     const engineOf = (entry) => entry.engine || ENGINE_DX7;
@@ -706,9 +718,7 @@ export function createVoiceBank(opts) {
         if (!entry) return false;
         const to = engineOf(entry) === ENGINE_DX7 ? ENGINE_PERCUSSION : ENGINE_DX7;
         const { [to]: waiting, ...parked } = parkedWith(entry);
-        const next = waiting || (to === ENGINE_DX7
-            ? { name: 'INIT VOICE', voiceData: btoa(String.fromCharCode(...makeInitVoice())) }
-            : { name: 'Drums' });
+        const next = waiting || firstSound(to);
         const { engine, kit, ...strip } = entry;
         entries[idx] = {
             ...strip,
@@ -893,7 +903,7 @@ export function createVoiceBank(opts) {
 
     container._addEntry = addEntry;
     container._assignToSlot = assignToSlot;
-    container._addDrums = addDrums;
+    container._addEngine = addEngine;
     container._swapEngine = swapEngine;
 
     /**

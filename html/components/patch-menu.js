@@ -2,7 +2,8 @@
 //
 // A menu rather than a <select>. A select keeps the focus when it is
 // dismissed, and then the letters that play notes from the computer keyboard
-// would walk through its options and change the patch.
+// would walk through its options and change the patch. An empty strip's [+] is
+// the same menu, over the engines.
 
 let closeCurrent = null;
 
@@ -14,9 +15,10 @@ export function closePatchMenu() {
  * @param anchor   the element it hangs from
  * @param patches  [{name, …}], in order
  * @param current  index of the one on the strip, or -1
+ * @param title    what it lists
  * @param onPick   (patch) → put it there; not called for the current one
  */
-export function openPatchMenu({ anchor, patches, current, onPick }) {
+export function openPatchMenu({ anchor, patches, current, onPick, title = 'Recent patches' }) {
     const reopening = closeCurrent && closeCurrent.anchor === anchor;
     closePatchMenu();
     if (reopening) return;          // a second press on the name folds it
@@ -24,10 +26,10 @@ export function openPatchMenu({ anchor, patches, current, onPick }) {
     const menu = document.createElement('div');
     menu.className = 'patch-menu';
     menu.setAttribute('role', 'menu');
-    menu.setAttribute('aria-label', 'Recent patches');
+    menu.setAttribute('aria-label', title);
     const head = document.createElement('div');
     head.className = 'patch-menu-head';
-    head.textContent = 'Recent patches';
+    head.textContent = title;
     menu.appendChild(head);
 
     const items = patches.map((p, i) => {

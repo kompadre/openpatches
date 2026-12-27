@@ -44,13 +44,27 @@ test.describe('drums on a strip', () => {
     test.beforeEach(async ({ page }) => {
         await openApp(page);
         await openMixerTab(page);
-        await strip(page, 3).locator('.voicebank-add-drums').click();
+        await strip(page, 3).locator('.voicebank-add').click();
+        await page.locator('.patch-menu-item', { hasText: 'Drums' }).click();
     });
 
-    test('one press: the strip is a kit, on its own channel, with the strip\'s controls', async ({ page }) => {
+    test('[+] offers the DX7 too: its INIT VOICE, which sounds', async ({ page }) => {
+        const add = strip(page, 5).locator('.voicebank-add');
+        await add.click();
+        await expect(page.locator('.patch-menu-item')).toHaveText(['DX7', 'Drums']);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.patch-menu')).toHaveCount(0);
+        await add.click();
+        await page.locator('.patch-menu-item', { hasText: 'DX7' }).click();
+        await expect(strip(page, 5).locator('.voicebank-name')).toHaveText('INIT VOICE');
+        await expect(strip(page, 5).locator('.voicebank-engine')).toHaveText('DX7');
+        expect(await strike(page, 4, 60)).toBeGreaterThan(0.02);
+    });
+
+    test('the strip is a kit, on its own channel, with the strip\'s controls', async ({ page }) => {
         await expect(strip(page, 3).locator('.voicebank-name')).toHaveText('Drums');
         await expect(strip(page, 3)).toHaveClass(/active/);
-        await expect(strip(page, 3).locator('.voicebank-add-drums')).toHaveCount(0);
+        await expect(strip(page, 3).locator('.voicebank-add')).toHaveCount(0);
         await expectDrums(page, 2);
 
         await strip(page, 3).locator('.voicebank-mute').click();

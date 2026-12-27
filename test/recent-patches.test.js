@@ -53,7 +53,7 @@ describe('on a strip', () => {
         const { bank } = build([{ slot: 0, ...patch(1) }]);
         bank._assignToSlot(0, patch(2));
         bank._assignToSlot(1, patch(3));
-        bank._addDrums(2);
+        bank._addEngine(2, 'percussion');
         assert.deepEqual(names(), ['P3', 'P2', 'P1']);
     });
 
