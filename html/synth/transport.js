@@ -131,7 +131,7 @@ export function createTransport(opts) {
             const t = editTarget();
             if (!t || !t.pattern) return createPatternSequence(null, 0);
             const places = patternPlacements(project, section, t.pattern.id);
-            if (places.length === 0) return createPatternSequence(t.pattern, t.slot);
+            if (places.length === 0) return createPatternSequence(t.pattern, t.slot, project);
             placement = nearestPlacement(places, sectionPos);
             return createSectionSequence(project, section, {
                 onlyTrackId: accompany ? null : t.trackId,

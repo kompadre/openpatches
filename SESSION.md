@@ -6,7 +6,7 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Ratchet, triplets, groove, syncopation — phases agreed 2026-12-27, P1 and P2 DONE
+### Ratchet, triplets, groove, syncopation — phases DONE 2026-12-27
 
 A row is six ticks, as in the classic trackers (user), so an eighth triplet is
 8 ticks and a sixteenth triplet 4. No quintuplets: too rare to be worth it (user).
@@ -71,14 +71,24 @@ A row is six ticks, as in the classic trackers (user), so an eighth triplet is
     velocities, hits and nudges (golden `pattern-lone` changed for that). The
     Tracker's message no longer makes its toolbar taller, which moved the grid
     under the pointer while carrying a copy.
-  - Seen, not caused by P2 (also on HEAD, about one run in five with the machine
-    busy): the browser test "each kind of conflict on purpose" ends with the two
-    pages on different tempos. Perhaps a real fault of live sessions.
   - Unit: `beat-grid`, `note-timing`, `player`, `toolbar-step-record`,
     `midi-builder`. e2e: `note-timing`.
-- **P3 — groove.** Swing, laid back, pushed, with an amount; moves times and
-  accents, not the notes. One per project (user), tracks can opt out. Not now:
-  a groove that differs by section, as some salsa has.
+- **P3 — groove.** One per project (user), tracks can opt out.
+  Not now: a groove that differs by section, as some salsa has.
+  - `project.groove = {feel, amount, accent}`, `track.straight`; both absent at
+    their defaults. Format version 6, live-session protocol 6.
+  - `groove.js`, pure: a curve of shifts over the bar, straight lines between the
+    rows. Swing 8ths and 16ths (100% = triplet; beats of triplets left alone),
+    laid back and pushed (beats 2, 4 and the offbeats, two ticks at most).
+    Accents: up to ±20 velocity, the beat up, the rest down.
+  - The Player applies it when a note is played, on the Section's clock, so slow
+    and short tracks lean along; stored notes never change. Same in the WAV
+    export and auditions; the MIDI export stays as written. A live take is
+    written back onto the grid (`unshift`).
+  - [Groove ▾] beside the tempo: feel, amount, accents, tracks.
+  - Fixed in passing: an edit while playing could strike a note twice that had
+    already gone out early (humanize had this too).
+  - Unit: `groove`, `toolbar-step-record`. e2e: `groove`.
 - **P4 — syncopation: dropped** (user). Moving and nudging notes already does it.
 
 ### Cut one sound out of a longer .wav before the upload — phases agreed 2026-12-25, P1 DONE, P2 ready for review

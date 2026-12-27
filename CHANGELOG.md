@@ -2,6 +2,18 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-27: Hits, triplets and groove
+
+A row is now six ticks. Quintuplets and a syncopation tool were dropped by the user: too rare, and moving notes does the latter.
+
+- **Between the rows:** a note can start on any tick, be struck 2–8 times ([Hits]) and fade or grow to an end velocity. The engine keeps the time of what falls off the row (engine protocol 4), not the page.
+- **Triplets:** a beat has 4, 3 or 6 steps, by the strip above the Pattern editor's grid or [Beat] in both editors. Dividing it moves its notes onto the new steps. Step record and takes follow the steps.
+- **Groove:** one for the project, beside the tempo: swing 8ths or 16ths, laid back, pushed, with an amount and accents; tracks can be kept straight. Applied when played (`groove.js`); the notes stay as written. In the WAV export, not in the MIDI export.
+- Project format 6, live-session protocol 6: older pages refuse, and need a reload.
+- Fixed on the way: a pattern placed nowhere lost its velocities; an edit while playing could strike an early note twice; a long Tracker message moved the grid under the pointer; an edit's carried block jumped back to a resting mouse.
+
+Tests: 1897 unit; e2e 235, all green but the known flaky phone meter test, and one layout check that the Groove button broke and that was fixed and rerun.
+
 ## 2026-12-27: [+] on an empty track
 
 An empty Mixer strip has one [+] with a menu of the engines, instead of a Drums button: DX7 (starts with INIT VOICE) or Drums (the default kit). It is the patch menu with other entries; a new engine is one more line in `ENGINES` (`voicebank.js`).

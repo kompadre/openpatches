@@ -23,10 +23,11 @@
 //    how many ticks a row lasts.
 
 import {
-    COLS_PER_MEASURE, clipCols, patternCols as patternColsOf,
+    COLS_PER_MEASURE, COLS_PER_BEAT, clipCols, patternCols as patternColsOf,
     audibleTracks, getPattern as getProjectPattern, pieceLayout, dividerOf, fxAt, humanizeOf,
 } from '../components/project-model.js';
-import { inTime } from '../components/beat-grid.js';
+import { inTime, stepsOf } from '../components/beat-grid.js';
+import { grooveOf } from '../components/groove.js';
 
 /** Where a placement's pattern is at row `row` of the track's timeline. */
 function patternColumn(p, row) {
@@ -225,6 +226,7 @@ export function createSectionSequence(project, section, opts = {}) {
                         midi: n.midi,
                         vel: n.vel,
                         ...offGrid(n, p.endCol - col),
+                        ...tripletBeat(p.pattern, n),
                         ...(humanize ? { humanize } : {}),
                         // Cut at the clip's end: a clip stopped part-way
                         // through its pattern takes its notes with it.
@@ -257,6 +259,11 @@ export function createSectionSequence(project, section, opts = {}) {
         ticksPerRow(trackId) {
             const t = trackById.get(trackId);
             return t ? dividerOf(t.divider) : 1;
+        },
+        /** The project's groove for a track, read live like its speed; null when it keeps out. */
+        groove(trackId) {
+            const t = trackById.get(trackId);
+            return t && !t.straight ? grooveOf(project.groove) : null;
         },
         /**
          * The tracks the Player walks: every track with a clip inside the
@@ -383,9 +390,9 @@ export function createPieceSequence(project) {
  * section over one placement — see the transport). Same interface, so the
  * transport has one code path. The pattern object is read live (the editor
  * is mutating it); only the note scan is per column, which is cheap for one
- * pattern.
+ * pattern. `project`: for its groove.
  */
-export function createPatternSequence(pattern, slot) {
+export function createPatternSequence(pattern, slot, project = null) {
     if (!pattern) return emptySequence('pattern');
     const patternCols = () => pattern.measures * COLS_PER_MEASURE;
     const trackId = 'pattern';
@@ -402,7 +409,7 @@ export function createPatternSequence(pattern, slot) {
             const events = [];
             for (const n of [...pattern.notes].sort(inTime)) {
                 if (n.start !== col) continue;
-                events.push({ midi: n.midi, vel: n.vel, ...offGrid(n), dur: n.dur, slot, trackId, clipId: null, patternId: pattern.id, note: n });
+                events.push({ midi: n.midi, vel: n.vel, ...offGrid(n), ...tripletBeat(pattern, n), dur: n.dur, slot, trackId, clipId: null, patternId: pattern.id, note: n });
             }
             return events;
         },
@@ -417,8 +424,15 @@ export function createPatternSequence(pattern, slot) {
         tracks() { return [{ trackId, slot, end: patternCols() }]; },
         commandAt() { return null; },
         ticksPerRow() { return 1; },
+        groove() {
+            const track = project && project.tracks.find(t => t.slot === slot);
+            return project && !(track && track.straight) ? grooveOf(project.groove) : null;
+        },
     };
 }
+
+/** Marks a note in a beat of triplets, which a swing leaves alone. */
+const tripletBeat = (pattern, n) => (stepsOf(pattern, Math.floor(n.start / COLS_PER_BEAT)) !== COLS_PER_BEAT ? { triplet: true } : {});
 
 /** What a note's event carries only when it is not a plain one. `room`: rows left in the clip, which may end before the note. */
 function offGrid(n, room = Infinity) {

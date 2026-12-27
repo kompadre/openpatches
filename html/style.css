@@ -3237,10 +3237,28 @@ button.voicebank-patch:focus-visible {
     box-shadow: 0 4px 12px rgba(0,0,0,0.5);
 }
 .transport-scope-menu[hidden] { display: none; }
-.transport-scope-menu .transport-mode { text-align: left; border: none; border-radius: 3px; background: transparent; }
-.transport-scope-menu .transport-mode:hover { background: #1a2744; }
-.transport-scope-menu .transport-mode.active { color: #4caf50; }
-.transport-scope-menu .transport-mode.active::before { content: '✓ '; }
+.transport-scope-menu .transport-mode , .transport-scope-menu .transport-feel { text-align: left; border: none; border-radius: 3px; background: transparent; }
+.transport-scope-menu .transport-mode:hover , .transport-scope-menu .transport-feel:hover { background: #1a2744; }
+.transport-scope-menu .transport-mode.active , .transport-scope-menu .transport-feel.active { color: #4caf50; }
+.transport-scope-menu .transport-mode.active::before , .transport-scope-menu .transport-feel.active::before { content: '✓ '; }
+
+.transport-groove-btn.active { border-color: #45b8e9; color: #8ad8ff; }
+.transport-groove-panel { min-width: 13rem; }
+.transport-groove-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0.5rem;
+    color: #999;
+    font-size: 0.72rem;
+}
+.transport-groove-row span:first-child { width: 3.4rem; }
+.transport-groove-row input { flex: 1; min-width: 0; }
+.transport-groove-row[hidden] { display: none; }
+.transport-groove-tracks { display: flex; flex-wrap: wrap; gap: 3px; }
+.transport-groove-track { padding: 0.1rem 0.4rem; opacity: 0.5; }
+.transport-groove-track.active { opacity: 1; border-color: #45b8e9; color: #8ad8ff; }
+.transport-groove-value { width: 2.4rem; text-align: right; color: #ccc; }
 
 .transport-field {
     display: inline-flex;
@@ -5835,6 +5853,13 @@ footer {
 
     .transport-btn { padding: 0.3rem 0.45rem; font-size: 0.72rem; }
     .transport-field { font-size: 0.65rem; }
+    /* The panel spans the bar, wherever the button wrapped to. */
+    .transport-bar { position: relative; }
+    .transport-groove { position: static; }
+    .transport-groove-btn span { display: none; }
+    .transport-groove-panel { left: 8px; right: 8px; min-width: 0; }
+    .transport-groove-track { padding: 0.4rem 0.7rem; }
+    .transport-groove-panel .transport-feel { padding: 0.5rem; }
     .transport-bpm { width: 2.8rem; }
 
     /* Tab bar: a strip of icons */

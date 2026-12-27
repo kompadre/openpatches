@@ -4,6 +4,7 @@
 
 import { createPianoroll } from './pianoroll.js';
 import { COLS_PER_BEAT } from './project-model.js';
+import { grooveOf, unshift } from './groove.js';
 import { onTick, startOf, lengthOf, cellAt, cellTo, nearestCell, stepEnd, stepBack, stepsOf } from './beat-grid.js';
 import { createSectionEditor } from './section-editor.js';
 import { createTransportBar } from './transport-bar.js';
@@ -1018,7 +1019,13 @@ export function createToolbar(opts) {
     const now = () => performance.now();
 
     /** The nearest column to a moment of the take; `exactCol`, before rounding. */
-    const colAt = (when) => Math.round(exactCol(when));
+    const colAt = (when) => Math.round(unshift(takeGroove(), exactCol(when)));
+    /** The groove the take is played along to: its notes are written where they would be without. */
+    function takeGroove() {
+        const project = session.get();
+        const track = project && project.tracks.find(t => t.slot === recordSlot());
+        return project && !(track && track.straight) ? grooveOf(project.groove) : null;
+    }
     function exactCol(when) {
         // The transport's tempo, not the project's: under an external clock
         // they differ, and the columns must match what is being heard.

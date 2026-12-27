@@ -67,6 +67,11 @@
 // not on the row itself, and the rest waits in `queue`. A row's events are
 // in time order, an off ahead of an on at the same moment.
 //
+// **Groove** (2026-12-27). The project's groove (groove.js) shifts a note's
+// start and end by where they fall in the bar, counted on the Section's clock,
+// and its velocity by the beat; hits are spread between the shifted ends. An
+// early one rides the lookahead like a humanized one.
+//
 // **Speed** (2026-11-18, was the clock divider). A track may run at a
 // fraction of the Section's pace: at 1/n its head stays on each row for n
 // ticks (`phase` counts them) and only then steps — the whole timeline
@@ -86,6 +91,7 @@
 import { commandByLetter } from './tracker-commands.js';
 import { TICKS_PER_ROW, DEFAULT_VELOCITY } from '../components/project-model.js';
 import { hitVelocity } from '../components/note-timing.js';
+import { shiftAt, accentAt, swings } from '../components/groove.js';
 
 const sameKey = (a, b) => a.slot === b.slot && a.midi === b.midi;
 /** An event's time in its row, to compare: a sixth counted down from 8 is not quite one counted from 0. */
@@ -280,15 +286,24 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
     });
 
     /** A note of the row just arrived on, as its hits. */
-    function strike({ tick = 0, cut = 0, hits = 1, velEnd, ...e }, h, out) {
+    function strike({ tick = 0, cut = 0, hits = 1, velEnd, triplet = false, ...e }, h, out) {
         const tpr = ticksPerRow(h);
-        const rowsLong = (e.dur - cut / TICKS_PER_ROW) * tpr;
+        const groove = scope.seq.groove ? scope.seq.groove(h.trackId) : null;
+        const here = scope.start + clock;
+        const leans = (at) => (groove && !(triplet && swings(groove)) ? shiftAt(groove, here + at) : 0);
+        const written = { from: tick / TICKS_PER_ROW * tpr, to: (e.dur - cut / TICKS_PER_ROW) * tpr };
+        const from = written.from + leans(written.from);
+        // A hair short of the next note's start, which is reckoned from another
+        // row: after it by a rounding, this off would end that note.
+        const late = leans(written.to);
+        const rowsLong = written.to + (late && late - 1e-5);
         const on = { type: 'on', ...e, dur: rowsLong };
+        const accent = accentAt(groove, here + written.from, triplet);
+        if (accent) on.vel = Math.max(1, Math.min(127, (e.vel ?? DEFAULT_VELOCITY) + accent));
         humanize(on, h.row);
         const nudge = on.offset || 0;
-        const from = tick / TICKS_PER_ROW * tpr;
         supersede(on, from + nudge, out);
-        if (!tick && !cut && hits === 1) { arm(on, Math.max(1, rowsLong), out); return; }
+        if (!from && !late && !cut && hits === 1) { arm(on, Math.max(1, rowsLong), out); return; }
         const len = (rowsLong - from) / hits;
         // One hit's end is the next one's start, to the bit: an off and an
         // on at one moment are told apart by their order, not by rounding.
@@ -507,6 +522,8 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
                 heads: heads.filter(h => !h.clockOnly).map(h => ({ trackId: h.trackId, row: h.row, phase: h.phase, looped: h.looped, stopped: h.stopped })),
                 sounding: sounding.map(n => ({ ...n })),
                 queue: queue.map(q => ({ ...q })),
+                // Handed out a tick ahead already: not to be struck again.
+                early: armed.filter(e => e.early).map(e => ({ ...e })),
                 carried: carried.map(e => ({ ...e })),
             };
         },
@@ -534,7 +551,8 @@ export function createPlayer(sequence, { seed = 0 } = {}) {
             carried = (snap.carried || []).map(e => ({ ...e }));
             seam = false;
             const ons = armOns();
-            armed = inOrder([...carried, ...ons]);
+            const gone = snap.early || [];
+            armed = inOrder([...carried, ...ons]).filter(e => !gone.some(g => g.type === e.type && sameKey(g, e)));
             noEarly();
             pendingTransition = snap.pendingTransition || transitionDue();
             return true;

@@ -502,3 +502,22 @@ describe('in a beat of triplets', () => {
         assert.deepEqual(h.took(), [[60, 8, 16], [62, 16, 24], [64, 30, 36]]);
     });
 });
+
+test('a take along to a swing is written on the grid; a straight track\'s as played', async () => {
+    for (const [straight, start] of [[false, 2], [true, 3]]) {
+        const h = build();
+        h.roll.addNote({ midi: 40, start: 12, dur: 1, slot: 0 });
+        h.session.update((p) => {
+            p.groove = { feel: 'swing8', amount: 1 };
+            if (straight) p.tracks[0].straight = true;
+        });
+        h.roll.startPlayback();
+        h.rec.dispatch('click');
+        const row = 60000 / h.session.get().bpm / 4;
+        const from = clock;
+        for (let c = 0; c < 8; c++) h.tickWorker.tick(c);
+        clock = from + 2.67 * row; h.down(60); await flush();      // with the swung offbeat
+        clock = from + 4 * row; h.up(60); await flush();
+        assert.equal(h.roll.getGrid().notes.find(n => n.midi === 60).start, start);
+    }
+});

@@ -46,6 +46,7 @@
 // The two imports are pure data too: the effect parameters and the drum
 // kits, which the synth owns because the engine is what gives them meaning.
 
+import { grooveOf } from './groove.js';
 import {
     FX_FIELDS, FX_GLOBAL_FIELDS, FX_ENABLE_FIELDS,
     FX_RANGES, FX_GLOBAL_RANGES,
@@ -88,7 +89,8 @@ const MAX_CLIP_COL = 4096 * COLS_PER_MEASURE;
 // an older reader would keep a drum track's notes and lose its sound.
 // 4: `note.tick` and `note.hits`; an older reader would straighten them.
 // 5: `note.cut` and `pattern.beats`, for triplets; the same.
-export const SCHEMA_VERSION = 5;
+// 6: `groove` and `track.straight`; an older reader would lose the feel.
+export const SCHEMA_VERSION = 6;
 
 // --- Small helpers ---
 
@@ -281,6 +283,8 @@ export function createTrack(partial = {}) {
         // Humanize (Player phase 5): per-track timing and velocity nudges,
         // omitted when off.
         ...(humanizeOf(partial.humanize) ? { humanize: humanizeOf(partial.humanize) } : {}),
+        // Keeps out of the project's groove (groove.js).
+        ...(partial.straight === true ? { straight: true } : {}),
     };
 }
 
@@ -639,6 +643,8 @@ export function createProject(partial = {}) {
         id: p.id || uid('prj'),
         name: nonEmptyName(p.name, 'Untitled project'),
         bpm: clampInt(p.bpm, MIN_BPM, MAX_BPM, DEFAULT_BPM),
+        // How the piece leans when played (groove.js); omitted when straight.
+        ...(grooveOf(p.groove) ? { groove: grooveOf(p.groove) } : {}),
         fx: createProjectFx(p.fx),
         tracks: (Array.isArray(p.tracks) ? p.tracks : []).map(createTrack),
         sections: (Array.isArray(p.sections) ? p.sections : []).map(createSection),

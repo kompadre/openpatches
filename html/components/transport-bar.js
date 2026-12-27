@@ -18,6 +18,7 @@
 import { MIN_BPM, MAX_BPM, DEFAULT_BPM } from './project-model.js';
 import { MODES } from '../synth/transport.js';
 import { createMeterBar, watchMeters } from './meters.js';
+import { FEELS, grooveOf } from './groove.js';
 
 export const MODE_LABELS = {
     piece: { label: 'Piece', title: 'Play runs every section in order; Record records the section on screen' },
@@ -123,6 +124,130 @@ export function createTransportBar(opts) {
     bpmLabel.appendChild(bpm);
     el.appendChild(bpmLabel);
 
+    // --- The groove ---
+    //
+    // One for the project, beside its tempo: [Groove ▾] says which, and opens
+    // the feel, how much of it, the accents, and which tracks follow it.
+    const DEFAULT_AMOUNT = 0.5;
+    const grooveBox = document.createElement('div');
+    grooveBox.className = 'transport-split transport-groove';
+    const grooveBtn = button('transport-groove-btn', '♪', '', () => {
+        groovePanel.hidden ? openGroove() : closeGroove();
+    });
+    const grooveName = document.createElement('span');      // a phone has room for the note only
+    grooveBtn.appendChild(grooveName);
+    const groovePanel = document.createElement('div');
+    groovePanel.className = 'transport-scope-menu transport-groove-panel';
+    groovePanel.hidden = true;
+    const feelBtns = FEELS.map(([feel, label]) => {
+        const b = button('transport-feel', label, {
+            swing8: 'The second eighth of each beat comes later: at 100% on the last note of a triplet',
+            swing16: 'Every second sixteenth comes later: at 100% on the last note of a triplet',
+            laidback: 'Beats 2 and 4 and the offbeats come a little late',
+            pushed: 'Beats 2 and 4 and the offbeats come a little early',
+        }[feel] || 'On the grid', () => setGroove({ feel }));
+        b.dataset.feel = feel;
+        groovePanel.appendChild(b);
+        return b;
+    });
+    const slider = (field, label, title) => {
+        const row = document.createElement('label');
+        row.className = 'transport-groove-row';
+        row.title = title;
+        const name = document.createElement('span');
+        name.textContent = label;
+        const input = document.createElement('input');
+        input.type = 'range';
+        input.min = '0'; input.max = '100'; input.step = '1';
+        input.className = 'transport-groove-' + field;
+        const value = document.createElement('span');
+        value.className = 'transport-groove-value';
+        input.addEventListener('input', () => setGroove({ [field]: Number(input.value) / 100 }));
+        for (const e of [name, input, value]) row.appendChild(e);
+        groovePanel.appendChild(row);
+        return { input, value };
+    };
+    const amount = slider('amount', 'Amount', 'How far the notes move');
+    const accent = slider('accent', 'Accents', 'Notes on the beat louder, those between softer; the velocities you set stay as they are');
+    const trackRow = document.createElement('div');
+    trackRow.className = 'transport-groove-row';
+    trackRow.title = 'The tracks that follow the groove; the others stay straight';
+    const trackLabel = document.createElement('span');
+    trackLabel.textContent = 'Tracks';
+    const trackBtns = document.createElement('div');
+    trackBtns.className = 'transport-groove-tracks';
+    trackRow.appendChild(trackLabel);
+    trackRow.appendChild(trackBtns);
+    groovePanel.appendChild(trackRow);
+    grooveBox.appendChild(grooveBtn);
+    grooveBox.appendChild(groovePanel);
+    el.appendChild(grooveBox);
+
+    function setGroove(change) {
+        session.update((p) => {
+            const next = { feel: '', amount: 0, accent: 0, ...p.groove, ...change };
+            if ('feel' in change && change.feel && !(p.groove && p.groove.amount)) next.amount = DEFAULT_AMOUNT;
+            const groove = grooveOf(next);
+            if (groove) p.groove = groove; else delete p.groove;
+        }, 'transport-bar');
+        if (transport.refresh) transport.refresh();
+    }
+
+    function toggleTrack(id) {
+        session.update((p) => {
+            const t = p.tracks.find(o => o.id === id);
+            if (!t) return;
+            if (t.straight) delete t.straight; else t.straight = true;
+        }, 'transport-bar');
+        if (transport.refresh) transport.refresh();
+    }
+
+    function syncGroove() {
+        const project = session.get();
+        const g = grooveOf(project && project.groove) || {};
+        const feel = g.feel || '';
+        const label = FEELS.find(f => f[0] === feel)[1];
+        const pct = (v) => Math.round((v || 0) * 100) + '%';
+        grooveName.textContent = ' ' + (feel ? label : 'Groove') + ' ▾';
+        grooveBtn.classList.toggle('active', !!(feel || g.accent));
+        grooveBtn.title = 'Groove: how the whole project leans when played — '
+            + (feel ? label + ' ' + pct(g.amount) : 'straight') + (g.accent ? ', accents ' + pct(g.accent) : '');
+        for (const b of feelBtns) b.classList.toggle('active', b.dataset.feel === feel);
+        amount.input.disabled = !feel;
+        const tracks = (project && project.tracks) || [];
+        trackRow.hidden = !tracks.length;
+        const shown = JSON.stringify(tracks.map(t => [t.id, t.slot, t.name, !!t.straight]));
+        if (shown !== trackBtns.dataset.shown) {
+            trackBtns.dataset.shown = shown;
+            trackBtns.innerHTML = '';
+            for (const t of tracks) {
+                const b = button('transport-groove-track', String(t.slot + 1),
+                    t.name + (t.straight ? ' stays straight' : ' follows the groove'), () => toggleTrack(t.id));
+                b.classList.toggle('active', !t.straight);
+                trackBtns.appendChild(b);
+            }
+        }
+        for (const [s, v] of [[amount, g.amount], [accent, g.accent]]) {
+            s.input.value = String(Math.round((v || 0) * 100));
+            s.value.textContent = pct(v);
+        }
+    }
+
+    const grooveOutside = (e) => { if (!grooveBox.contains(e.target)) closeGroove(); };
+    const grooveEsc = (e) => { if (e.key === 'Escape') closeGroove(); };
+    function openGroove() {
+        groovePanel.hidden = false;
+        document.addEventListener('mousedown', grooveOutside);
+        document.addEventListener('touchstart', grooveOutside);
+        document.addEventListener('keydown', grooveEsc);
+    }
+    function closeGroove() {
+        groovePanel.hidden = true;
+        document.removeEventListener('mousedown', grooveOutside);
+        document.removeEventListener('touchstart', grooveOutside);
+        document.removeEventListener('keydown', grooveEsc);
+    }
+
     // --- The master meter ---
     //
     // The mix has no strip of its own in the Mixer (the user's call), so the
@@ -181,12 +306,14 @@ export function createTransportBar(opts) {
     const unsubSession = session.subscribe((ev) => {
         if (ev.kind === 'patches') return;
         syncBpm();
+        syncGroove();
     });
     sync({
         playing: transport.isPlaying(), recording: transport.isRecording(), mode: transport.getMode(),
         waiting: transport.isWaiting ? transport.isWaiting() : false,
     });
     syncBpm();
+    syncGroove();
 
     return {
         element: el,
@@ -196,6 +323,7 @@ export function createTransportBar(opts) {
         },
         destroy() {
             closeMenu();
+            closeGroove();
             if (unsubTransport) unsubTransport();
             if (unsubSession) unsubSession();
             if (stopMeters) stopMeters();

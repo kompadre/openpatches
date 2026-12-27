@@ -83,6 +83,7 @@ export function readAtoms(body) {
     const put = (atom, v) => { const s = stable(v); if (s != null) atoms.set(atom, s); };
     put('name', body.name);
     put('bpm', body.bpm);
+    put('groove', body.groove);
     put('tags', body.tags);
     // Whole, last write wins: moves are rare and small, and an entry-level
     // merge of a reordered list is not worth its edge cases yet.
@@ -158,7 +159,7 @@ export function parseAtom(atom) {
     const p = atom.split('/');
     if (p.some(s => !s)) return null;
     switch (p[0]) {
-    case 'name': case 'bpm': case 'tags': case 'arrangement':
+    case 'name': case 'bpm': case 'groove': case 'tags': case 'arrangement':
         return p.length === 1 ? { kind: 'top', field: p[0] } : null;
     case 'fx':
         return p.length === 2 ? { kind: 'fx', field: p[1] } : null;
