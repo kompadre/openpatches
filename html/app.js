@@ -963,6 +963,7 @@ function initToolbar() {
         onNoteClick: (midi) => { activeKeyboardNote = midi; },
         onPlaybackStop,
         onEmergencyStop: doEmergencyStop,
+        onUndo: (what) => doUndo(what),
         onSnapshot: (entries) => {
             // Every patch row showing one of these voices wears its slot.
             updateBankSlots(entries);

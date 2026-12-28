@@ -101,11 +101,12 @@ test('the Tracker has the keyboard: two octaves, and a tapped key enters a note'
     await openPhone(page);
     await seed(page);
     await page.locator('.dock-tab-tracker').tap();
+    await page.locator('.tracker-pane-keys').tap();
     const panel = await box(page, '.dock-panel-tracker');
     expectInside(await box(page, '.keyboard'), panel, 'keys');
     const grid = await box(page, '.tracker-scroll');
-    expect(grid.height).toBeGreaterThan(120);
-    expect(grid.y + grid.height).toBeLessThanOrEqual((await box(page, '.kb-toggle')).y + 1);
+    expect(grid.height).toBeGreaterThan(150);
+    expect(grid.y + grid.height).toBeLessThanOrEqual((await box(page, '.keyboard')).y + 1);
 
     await expect(page.locator('.key.white')).toHaveCount(15);
     expect((await box(page, '.key.white')).width).toBeGreaterThan(40);
@@ -182,6 +183,7 @@ test('turning the phone changes the arrangement, not the page: same view, right 
     await expect(page.locator('.dock-panel-mixer')).toBeVisible();
 
     await page.locator('.dock-tab-tracker').tap();
+    await page.locator('.tracker-pane-keys').tap();
     await expect(page.locator('.key.white')).toHaveCount(15);
     await page.setViewportSize(UPRIGHT);
     await expect(page.locator('.dock-panel-tracker')).toBeVisible();

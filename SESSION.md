@@ -6,7 +6,7 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Phones: landscape, every view its own full screen — asked for 2026-12-28, P1 built, **tracker controls active**
+### Phones: landscape, every view its own full screen — asked for 2026-12-28, P1 and tracker controls built, **"turn your phone" active**
 
 Landscape instead of portrait on phones (user). Sideways, a phone used to get
 the *desktop* page at 390 px of height: no tracker, no roll. Upright is
@@ -37,8 +37,19 @@ unwieldy too: one octave of keys, no way to edit the tracker's grid.
     Section's toolbar then has the list of sections, as nothing else says which
     one is on screen. Upright phones have the Piece view as well.
   - Upright, the octave buttons 6 and 7 went: there are no keys above C6.
-- **Tracker controls** (asked for; that it is a phase of its own, and the
-  buttons, are to be agreed): the handheld pane, sharing the keyboard's place.
+- **Tracker controls** (agreed 2026-12-28). LSDJ's habits: A the last note, A +
+  D-pad its value, B + D-pad bars and tracks, B + A delete, Select, Start. Never
+  three at once: anything rarer has a button of its own (user). They take turns
+  with the keyboard (user). **Built 2026-12-28, ready for review**; unit and e2e
+  `tracker-pad`.
+  - `tracker-pad.js` is buttons and fingers; what they do is `tracker.pad` in
+    tracker.js, through the same functions as the keys. The cursor stays after an
+    entry (Step is for typing); on a kit the D-pad goes from drum to drum.
+  - Sideways the two halves stand at the grid's sides (17 rows instead of 10),
+    upright they are a pane under it.
+  - [Pad | Keys] on the tools line, a tap on the lit one folds it
+    (`openpatches_tracker_pane`). The Pattern editor's keyboard folds separately.
+  - A CDP touch sequence cannot lift one finger of several: e2e lifts all.
 - **Turn your phone** (agreed): the overlay and its way out; on Android a
   fullscreen button that locks landscape, and landscape when installed. iPhones
   cannot be locked, as far as known: the overlay says to switch the rotation

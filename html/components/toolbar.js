@@ -12,6 +12,7 @@ import { createVoiceBank } from './voicebank.js';
 import { createEditPanel, openKitEdit, openTrackEdit, refreshKitEdit } from './edit-panel.js';
 import { createDevicePanel } from './device-panel.js';
 import { createTracker } from './tracker.js';
+import { createTrackerPad } from './tracker-pad.js';
 import { createScope } from './scope.js';
 // Namespaced as midiManager, not midi: `midi` is the note-number parameter
 // name throughout this file and would shadow the import.
@@ -311,6 +312,7 @@ export function createToolbar(opts) {
     }
 
     let trackerRef = null;      // created below, once the section editor exists
+    let trackerPad = null;      // phones: the handheld controls, below
     let placeKeyboard = null;   // mobile: set below, once the keys are built
     function activateTab(tab, panel) {
         mainTabs.forEach(t => t.classList.remove('active'));
@@ -323,6 +325,7 @@ export function createToolbar(opts) {
         // A hidden canvas measures zero, so the tracker draws on arrival —
         // and tells the Section pane whether its viewport is on screen.
         if (trackerRef) trackerRef.setShown(panel === trackerPanel);
+        if (trackerPad && panel !== trackerPanel) trackerPad.release();
     }
 
     tabTracker.addEventListener('click', () => activateTab(tabTracker, trackerPanel));
@@ -749,19 +752,16 @@ export function createToolbar(opts) {
     // rewinds a following view), the transport's for the section. Either
     // way a press during a step record turns it into a live take. Stop
     // ends whatever is going — a take, a step record, or playback.
-    const transportBar = createTransportBar({
-        transport,
-        session,
-        onPlay: () => {
-            if (stepping) { startTake(); return; }
-            if (transport.getMode() === 'pattern') pianorollRef.startPlayback();
-            else transport.play();
-        },
-        onStop: () => {
-            if (recording || stepping) stopAll();
-            else transport.stop();
-        },
-    });
+    const pressPlay = () => {
+        if (stepping) { startTake(); return; }
+        if (transport.getMode() === 'pattern') pianorollRef.startPlayback();
+        else transport.play();
+    };
+    const pressStop = () => {
+        if (recording || stepping) stopAll();
+        else transport.stop();
+    };
+    const transportBar = createTransportBar({ transport, session, onPlay: pressPlay, onStop: pressStop });
     dockTop.insertBefore(transportBar.element, tabBar);
     wrapper._transportBar = transportBar;
 
@@ -871,6 +871,53 @@ export function createToolbar(opts) {
     });
     trackerPanel.appendChild(trackerRef.element);
     wrapper._tracker = trackerRef;
+
+    // Phones: under the Tracker's grid (or at its sides) are the handheld
+    // controls or the keyboard, or neither. One switch, on its tools line:
+    // a tap on the lit one folds it. The Pattern editor's keyboard folds on
+    // its own.
+    if (isMobileLayout) {
+        const TRACKER_PANE_KEY = 'openpatches_tracker_pane';
+        trackerPad = createTrackerPad(trackerRef.pad, {
+            play: () => { if (transport.isRunning()) pressStop(); else pressPlay(); },
+            undo: () => { if (opts.onUndo) opts.onUndo('undo'); },
+            redo: () => { if (opts.onUndo) opts.onUndo('redo'); },
+        });
+        trackerPanel.appendChild(trackerPad.left);
+        trackerPanel.appendChild(trackerPad.right);
+
+        const paneSwitch = document.createElement('div');
+        paneSwitch.className = 'tracker-pane-switch';
+        const paneBtns = {};
+        for (const [pane, label, title] of [
+            ['pad', '🎮 Pad', 'Handheld controls: a D-pad, A and B'],
+            ['keys', '🎹 Keys', 'The keyboard'],
+        ]) {
+            const b = document.createElement('button');
+            b.className = 'tracker-btn tracker-pane-' + pane;
+            b.textContent = label;
+            b.title = title;
+            b.addEventListener('click', () => showPane(b.classList.contains('active') ? 'none' : pane));
+            paneBtns[pane] = b;
+            paneSwitch.appendChild(b);
+        }
+        trackerRef.addControl(paneSwitch);
+
+        const showPane = (pane, persist = true) => {
+            trackerPad.release();
+            for (const p of ['pad', 'keys']) {
+                trackerPanel.classList.toggle('with-' + p, p === pane);
+                paneBtns[p].classList.toggle('active', p === pane);
+                paneBtns[p].setAttribute('aria-pressed', String(p === pane));
+            }
+            trackerRef.pad.setOn(pane === 'pad');
+            if (persist) try { localStorage.setItem(TRACKER_PANE_KEY, pane); } catch { /* private mode */ }
+            requestAnimationFrame(() => positionBlackKeys());   // measured, so only once on screen
+        };
+        let pane = null;
+        try { pane = localStorage.getItem(TRACKER_PANE_KEY); } catch { /* private mode */ }
+        showPane(['pad', 'keys', 'none'].includes(pane) ? pane : 'pad', false);
+    }
     // The default desktop tab: told it is on screen here, as a tab click
     // would, or it waits for one before drawing.
     if (effectiveInitialTab === 'tracker') trackerRef.setShown(true);

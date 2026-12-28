@@ -255,9 +255,11 @@ test('the keyboard shows under the Tracker and a key enters a note', async ({ pa
     await page.locator('.dock-tab-tracker').tap();
     await expect(page.locator('.tracker-container')).toBeVisible();
 
+    // The handheld controls have the place until the switch is tapped.
     const kb = page.locator('.dock-panel-tracker .keyboard-wrapper');
+    await expect(kb).toBeHidden();
+    await page.locator('.tracker-pane-keys').tap();
     await expect(kb).toBeVisible();
-    await expect(page.locator('.dock-panel-tracker .kb-toggle')).toBeVisible();
     const m = await page.evaluate(() => {
         const panel = document.querySelector('.dock-panel-tracker').getBoundingClientRect();
         const grid = document.querySelector('.tracker-container').getBoundingClientRect();

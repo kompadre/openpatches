@@ -114,7 +114,7 @@ import {
     putNote, putOff, clearCell, relane, findDuplicates, mergeDuplicates, growBlocker, giveWay, measuresFor, moveNote,
     clearRange, fillRange, moveBlock, copyBlock, pasteBlock, blockNotes, removeNotes, setVelocity, playedVelocity,
 } from './tracker-model.js';
-import { ENGINE_PERCUSSION, DRUM_NAMES, drumOfNote } from '../synth/perc-params.js';
+import { ENGINE_PERCUSSION, DRUM_NAMES, drumOfNote, drumNote } from '../synth/perc-params.js';
 import {
     COLS_PER_MEASURE, updateClip, removeClip, clipRepeats, sectionLength, addClip, patternCols,
     dividerOf, defaultPatternName, DEFAULT_VELOCITY, COLS_PER_BEAT, TICKS_PER_ROW, MAX_FX_ARG, sectionFx, fxAt, setSectionFx,
@@ -123,7 +123,7 @@ import {
 import { nudgeNotes, setEndVelocity, setHits, beatControl, ticksInCell, timingControls, timingMark } from './note-timing.js';
 import { TICK, onTick, cellAt, cellsOn, beatsIn, stepsOf, setBeats } from './beat-grid.js';
 import { presenceOn, markPresence, onPresence } from './presence.js';
-import { describeCommand, commandByLetter } from '../synth/tracker-commands.js';
+import { COMMANDS, describeCommand, commandByLetter } from '../synth/tracker-commands.js';
 import { reportCursor, cursorsIn, onCursors } from './cursors.js';
 import { selectionMade, onSelectionElsewhere } from './selection-bus.js';
 
@@ -180,6 +180,7 @@ export function createTracker(opts) {
     const cursor = { slot: 0, lane: 0, col: 0, sub: 0 };
     let typing = null;        // rolled-up digits for the vel/fx cell under the cursor
     let focused = false;
+    let padOn = false;        // the handheld controls are up: the cursor is theirs, and lit
     let octave = 4;
     let step = 1;
     const dirty = new Map();  // patternId → pattern, awaiting commit
@@ -1162,9 +1163,10 @@ export function createTracker(opts) {
         const y = cursor.col * ROW_H;
         const cell = cellFor(t, cursor.lane, cursor.col);
         const h = (cell.to - cell.from) * ROW_H;
-        ctx.fillStyle = focused ? 'rgba(233, 69, 96, 0.22)' : 'rgba(233, 69, 96, 0.08)';
+        const lit = focused || padOn;
+        ctx.fillStyle = lit ? 'rgba(233, 69, 96, 0.22)' : 'rgba(233, 69, 96, 0.08)';
         ctx.fillRect(x, y, w, h);
-        ctx.strokeStyle = focused ? '#e94560' : 'rgba(233, 69, 96, 0.5)';
+        ctx.strokeStyle = lit ? '#e94560' : 'rgba(233, 69, 96, 0.5)';
         ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
         // A hold that armed a drag: the pressed cell, ringed in blue.
         const a = armed && bySlot(armed.slot);
@@ -1680,6 +1682,7 @@ export function createTracker(opts) {
         putNote(at.pattern, at.patternCol, at.lane, midi);
         if (vel !== undefined) setVelocity(at.pattern, at.patternCol, at.lane, playedVelocity(vel));
         if (audition && opts.playNote) opts.playNote(midi, at.track.slot);
+        lastNote.set(at.track.slot, midi);
         chord = { pattern: at.pattern, patternCol: at.patternCol, lanes: [at.lane] };
         edited(at.pattern);
         moveRow(step);
@@ -2485,21 +2488,193 @@ export function createTracker(opts) {
         return next - row;
     }
 
+    /** A new one-bar pattern on empty space of `t`, at `row`. Returns it, or null with the reason said. */
+    function newPatternAt(t, row) {
+        // Checked before creating: a refused one must not leave
+        // an orphan pattern in the library.
+        if (roomAt(t, row) < COLS_PER_MEASURE) { say('No room for a bar here: the next clip is in the way'); return null; }
+        commit();
+        const pattern = session.createPattern({ name: defaultPatternName(session.get(), session.getSection(), t.track.slot), measures: 1 }, 'tracker');
+        if (!pattern) return null;
+        if (!placePattern(t, pattern.id, row)) { session.removePattern(pattern.id, 'tracker'); return null; }
+        setCursor(t.track.slot, 0, row);
+        return pattern;
+    }
+
+    const clipAt = (t, row) => t.blocks.find(b => row >= b.startCol && row < b.endCol) || null;
+
     canvas.addEventListener('dblclick', (e) => {
         const p = pointAt(e);
         const t = trackAt(p.x);
-        if (!t) return;
-        if (t.blocks.some(b => p.row >= b.startCol && b.endCol > p.row)) return;   // a clip: that is editing
-        // Checked before creating: a refused double-click must not leave
-        // an orphan pattern in the library.
-        if (roomAt(t, p.row) < COLS_PER_MEASURE) { say('No room for a bar here: the next clip is in the way'); return; }
-        commit();
-        const pattern = session.createPattern({ name: defaultPatternName(session.get(), session.getSection(), t.track.slot), measures: 1 }, 'tracker');
-        if (!pattern) return;
-        if (!placePattern(t, pattern.id, p.row)) { session.removePattern(pattern.id, 'tracker'); return; }
-        say(pattern.name + ' — type notes into it');
-        setCursor(t.track.slot, 0, p.row);
+        if (!t || clipAt(t, p.row)) return;     // a clip: that is editing
+        const pattern = newPatternAt(t, p.row);
+        if (pattern) say(pattern.name + ' — type notes into it');
     });
+
+    // --- The handheld controls (tracker-pad.js) ---
+    //
+    // What its buttons do, in LSDJ's manner: A puts the last note down and,
+    // held, turns the D-pad into the value's own control; the cursor stays
+    // where it is (Step is for typing). Everything lands through the same
+    // functions as the keys.
+
+    const lastNote = new Map();     // slot → the note A puts down next
+    let lastFx = COMMANDS[0].letter;
+    let selecting = false;          // the D-pad stretches the selection instead of moving on
+
+    const isKit = (t) => t.track.engine === ENGINE_PERCUSSION;
+
+    /** Do `fn` without the cursor advancing after it. */
+    function staying(fn) {
+        const was = step;
+        step = 0;
+        try { fn(); } finally { step = was; }
+    }
+
+    /** The note starting in the cursor's cell, or null. */
+    const noteUnder = () => notesHere().notes[0] || null;
+
+    function rememberNote(t, midi) {
+        lastNote.set(t.track.slot, midi);
+        if (opts.playNote) opts.playNote(midi, t.track.slot);
+    }
+
+    /** `midi` moved by the D-pad: semitones and octaves, or from drum to drum. */
+    function noteStepped(t, midi, dx, dy) {
+        if (!isKit(t)) return midi + (dx || -dy * 12);
+        const drums = Object.keys(DRUM_NAMES);
+        const i = drums.indexOf(drumOfNote(midi)) + (dx || -dy);
+        return drumNote(drums[(i + drums.length) % drums.length]);
+    }
+
+    /** A + D-pad on notes: all of them, or none where one would leave the range. */
+    function stepNotes(t, dx, dy) {
+        const { pattern, notes } = notesHere();
+        if (!notes.length) { say('No note here to change'); return; }
+        const to = notes.map(n => noteStepped(t, n.midi, dx, dy));
+        if (to.some(m => m < 0 || m > 127)) { say('That is as far as the notes go'); return; }
+        notes.forEach((n, i) => { n.midi = to[i]; });
+        edited(pattern);
+        rememberNote(t, to[0]);
+    }
+
+    function stepVelocity(dx, dy) {
+        const at = target();
+        if (!at) return;
+        // Set and read back in one: the cell is a note's own velocity, or
+        // the end velocity on its OFF, which starts from the note's.
+        const by = dx || -dy * 10;
+        const all = blockNotes(at.pattern, 0, patternCols(at.pattern), at.lane, at.lane);
+        const starts = noteUnder();
+        const here = starts || all.find(n => onTick(n.start + n.dur) === at.patternCol);
+        if (!here) { say('No note starts here — velocity sits on a note, or on its OFF'); return; }
+        const own = here.vel ?? DEFAULT_VELOCITY;
+        const v = Math.max(1, Math.min(127, (starts ? own : here.velEnd ?? own) + by));
+        setVelocity(at.pattern, at.patternCol, at.lane, v);
+        edited(at.pattern);
+        say((starts ? 'Velocity ' : 'End velocity ') + v);
+    }
+
+    function stepFx(t, dx, dy) {
+        const was = fxAt(session.getSection(), t.track.id, cursor.col);
+        if (!was) { say('No effect here to change'); return; }
+        const i = COMMANDS.findIndex(c => c.letter === was.cmd);
+        const cmd = dy ? COMMANDS[(i + dy + COMMANDS.length) % COMMANDS.length].letter : was.cmd;
+        const arg = Math.max(0, Math.min(MAX_FX_ARG, was.arg + dx));
+        lastFx = cmd;
+        session.update((project, sec) => setSectionFx(sec, t.track.id, cursor.col, { cmd, arg }), 'tracker');
+        say(describeCommand({ cmd, arg }));
+    }
+
+    const pad = {
+        /** The D-pad: one cell; `far` (B held) a bar, or a track. */
+        move(dx, dy, far = false) {
+            const rowsBy = dy * (far ? COLS_PER_MEASURE : 1);
+            if (stamp) { nudgeStamp(dx, rowsBy); return; }
+            const t = bySlot(cursor.slot);
+            if (!t) return;
+            selecting = selecting && !!sel;
+            if (selecting) { extendFromCursor(sel.h.lane + dx, moved(t, 0, sel.h.col, rowsBy)); return; }
+            clearSelection();
+            if (dx) { if (far) moveTrack(dx); else moveLane(dx); }
+            // Down a column of velocities it stays among them.
+            else setCursor(cursor.slot, cursor.lane, moved(t, cursor.lane, cursor.col, rowsBy), cursor.sub);
+            draw();
+        },
+        /** A goes down: place the copy, or put the last note (or effect) here; on a note, take it as the last. */
+        press() {
+            if (stamp) { placeStampHere(); if (!stamp) say('Placed — Paste puts it down again'); return; }
+            const t = bySlot(cursor.slot);
+            if (!t) { say('No track yet — put a sound on one in the Mixer'); return; }
+            if (selTarget()) return;                // held, the D-pad changes all of it
+            const kind = cellKind(t);
+            if (kind === 'fx') {
+                if (!fxAt(session.getSection(), t.track.id, cursor.col)) enterFxCmd(lastFx);
+                return;
+            }
+            if (kind === 'vel') return;
+            if (!clipAt(t, cursor.col)) { say('No pattern here — + Pattern makes one'); return; }
+            const there = noteUnder();
+            if (there) { rememberNote(t, there.midi); return; }
+            const at = target();
+            const midi = lastNote.get(t.track.slot) ?? (isKit(t) ? drumNote('kick') : Math.min(127, (octave + 1) * 12));
+            putNote(at.pattern, at.patternCol, at.lane, midi);
+            edited(at.pattern);
+            rememberNote(t, midi);
+        },
+        /** The D-pad with A held: the value under the cursor, or every note selected. */
+        change(dx, dy) {
+            const t = bySlot(cursor.slot);
+            if (!t || stamp) return;
+            const kind = selTarget() ? 'note' : cellKind(t);
+            if (kind === 'fx') stepFx(t, dx, dy);
+            else if (kind === 'vel') stepVelocity(dx, dy);
+            else stepNotes(t, dx, dy);
+        },
+        clear() {
+            if (stamp) { cancelStamp(); return; }
+            const kind = selTarget() ? 'note' : cellKind();
+            staying(kind === 'fx' ? clearFx : kind === 'vel' ? clearVelocity : clearHere);
+        },
+        off() { if (!stamp) staying(enterOff); },
+        /** B let go with nothing done: out of whatever is going on. */
+        cancel() {
+            selecting = false;
+            if (stamp) { cancelStamp(); return; }
+            clearSelection();
+            draw();
+        },
+        select() {
+            if (stamp) return;
+            if (selecting && sel) { pad.cancel(); return; }
+            selecting = startSelection(cursor.slot, cursor.lane, cursor.col);
+            say(selecting ? 'The D-pad stretches the selection — B or Select drops it' : 'No pattern here to select in');
+            draw();
+        },
+        copy(cut = false) {
+            selecting = false;
+            say(armStamp(cut) ? 'The D-pad moves the ' + (cut ? 'cut block' : 'copy') + ' — A places it, B cancels' : 'Nothing here to copy');
+        },
+        paste() {
+            if (stamp) { pad.press(); return; }
+            if (!clip) { say('Nothing copied yet'); return; }
+            selecting = false;
+            pasteAtCursor();
+            say('Pasted');
+        },
+        newPattern() {
+            const t = bySlot(cursor.slot);
+            if (!t) { say('No track yet — put a sound on one in the Mixer'); return; }
+            const here = clipAt(t, cursor.col);
+            if (here) { say('There is a clip here already: ' + here.pattern.name); return; }
+            // On the bar, where that is free.
+            const bar = Math.floor(cursor.col / COLS_PER_MEASURE) * COLS_PER_MEASURE;
+            const pattern = newPatternAt(t, clipAt(t, bar) || roomAt(t, bar) < COLS_PER_MEASURE ? cursor.col : bar);
+            if (pattern) say(pattern.name + ' — A puts a note down');
+        },
+        isSelecting: () => selecting && !!sel,
+        setOn(on) { padOn = on; if (shown) { draw(); revealCursor(); } },     // the grid's size has just changed
+    };
 
     /**
      * A pattern dragged from the Section pane's library, released at a
@@ -2671,6 +2846,9 @@ export function createTracker(opts) {
         commit,
         dropPattern,
         enterKey,
+        pad,
+        /** A control at the start of the tools line (the toolbar's switch). */
+        addControl(el) { controls.insertBefore(el, controls.firstChild); },
         /**
          * The slot an entry would land on right now: the selected block's
          * track if there is a selection, else the cursor's. The Mixer's
