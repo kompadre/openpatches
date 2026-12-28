@@ -193,6 +193,12 @@ As in trkr: whoever the server lets in (the account named by its
 - Only results are shown (user): with an empty search nothing is fetched.
   The server matches words in names and tags, so a tag there is a word more.
 - `codebookPatch` in share-model.js lets a voice in like any shared patch.
+- **[Download]** on any single patch, shared or from the codebook, puts it into
+  one container, DOWNLOADED (user; as in trkr), made on first use and found by
+  its name. A shared container still arrives as one of its own ([Add]).
+- **Rows instead of cards** in the whole tab (user): ▶, name, a grey summary
+  and the main button on one line; the name unfolds the rest (tags, tracks,
+  Import parts…, Remove, Report…). The codebook comes 60 at a time.
 - e2e `codebook`; tried once against the real server and codebook. Online it
   needs the server from fmguessr 71cb72e on, started with `-db`.
 

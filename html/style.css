@@ -3386,10 +3386,33 @@ button.voicebank-patch:focus-visible {
 .shared-tag-count { opacity: 0.6; }
 .shared-status { margin: 1rem 0; color: #999; }
 .shared-status:empty { display: none; }
-.shared-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.6rem; }
-.shared-card { max-height: none; }
-.shared-card .project-card-actions { margin-top: auto; padding-top: 0.2rem; }
-.shared-author { color: #aaa; font-size: 0.7rem; }
+/* One line each; the name unfolds the rest. */
+.shared-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: 0 0.8rem; align-items: start; }
+.shared-card { min-width: 0; border-bottom: 1px solid #22294a; }
+.shared-card.auditioning { background: #1a1428; }
+.shared-row { display: flex; align-items: stretch; gap: 0.4rem; height: 2rem; padding: 0.15rem 0; box-sizing: border-box; }
+.shared-row .project-card-play { flex: 0 0 2.2rem; margin: 0; padding: 0; }
+.shared-get { flex: 0 0 auto; white-space: nowrap; }
+.shared-toggle {
+    flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 0.5rem;
+    padding: 0 0.2rem; background: transparent; border: 0; border-radius: 3px;
+    color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.shared-toggle::before { content: '▸'; flex: 0 0 0.6rem; color: #888; }
+.shared-toggle[aria-expanded="true"]::before { content: '▾'; }
+.shared-toggle:disabled { cursor: default; opacity: 1; }
+.shared-toggle:disabled::before { visibility: hidden; }
+.shared-toggle:hover:not(:disabled) { background: #16213e; }
+.shared-toggle .project-card-name { flex: 0 1 auto; min-width: 4rem; }
+.shared-info { flex: 1 1 0; min-width: 0; color: #888; font-size: 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shared-details { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; padding: 0.2rem 0.4rem 0.6rem 3.4rem; }
+.shared-details[hidden] { display: none; }
+.shared-details > .shared-card-mine { align-self: stretch; gap: 0.5rem; }
+@media (pointer: coarse) {
+    .shared-row { height: 2.5rem; }
+    .shared-details .shared-tag, .shared-details .shared-patch { padding: 0.3rem 0.6rem; font-size: 0.75rem; }
+    .shared-details .shared-parts, .shared-details .shared-remove { padding: 0.4rem 0.8rem; }
+}
 .shared-tracks {
     color: #aaa; font-size: 0.7rem; overflow: hidden;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;

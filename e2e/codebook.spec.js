@@ -35,37 +35,58 @@ test('found by name and tag, heard, and added to the project', async ({ page }) 
     await expect(cards(page)).toHaveCount(0);
     expect(asked, 'only whether it may').toHaveLength(1);
     await page.locator('.shared-search').fill('0');
-    await expect(cards(page)).toHaveCount(12);
+    await expect(cards(page)).toHaveCount(16);
     await page.locator('.shared-search').fill('p');
-    await expect(cards(page)).toHaveCount(15);
+    await expect(cards(page)).toHaveCount(35);
     await page.locator('.shared-search').fill('b');
-    await expect(cards(page)).toHaveCount(24);
+    await expect(cards(page)).toHaveCount(60);
     await expect(page.locator('.shared-mine')).toBeHidden();
     await expect(page.locator('.shared-report')).toHaveCount(0);
     await page.locator('.shared-more').click();
-    await expect(cards(page)).toHaveCount(30);
+    await expect(cards(page)).toHaveCount(70);
     await expect(page.locator('.shared-more')).toBeHidden();
 
+    // Rows, not cards: one line each until the name is clicked.
+    const first = cards(page).first();
+    expect((await first.boundingBox()).height).toBeLessThan(36);
+    await expect(first.locator('.shared-info')).toHaveText('piano, bell');
+    await expect(first.locator('.shared-card-tags')).toBeHidden();
+    await cards(page).filter({ hasText: 'E.PIANO 00' }).locator('.shared-toggle').click();
+
     // Its tags are words of the search.
-    await cards(page).first().locator('.shared-tag', { hasText: 'bell' }).click();
+    await page.locator('.shared-card .shared-tag:visible', { hasText: 'bell' }).click();
     await expect(page.locator('.shared-search')).toHaveValue('b bell');
-    await expect(cards(page)).toHaveCount(15);
-    await expect(cards(page).first().locator('.shared-tag.active')).toHaveText('bell');
-    await cards(page).first().locator('.shared-tag.active').click();
+    await expect(cards(page)).toHaveCount(35);
+    await first.locator('.shared-toggle').click();
+    await expect(first.locator('.shared-tag.active')).toHaveText('bell');
+    await first.locator('.shared-tag.active').click();
     await expect(page.locator('.shared-search')).toHaveValue('b');
-    await expect(cards(page)).toHaveCount(24);
+    await expect(cards(page)).toHaveCount(60);
     await page.locator('.shared-search').fill('piano 04');
     await expect(cards(page)).toHaveCount(1);
 
     const play = cards(page).locator('.project-card-play');
     await play.click();
     await expect(play).toBeEnabled();
-    const add = cards(page).getByText('Add', { exact: true });
-    await add.click();
-    await expect(add).toBeEnabled();
-    await add.click();          // twice is once
+    const get = cards(page).locator('.shared-get');
+    await expect(get).toHaveText('Download');
+    await get.click();
+    await expect(get).toHaveText('✓ Downloaded');
+    await get.click();          // twice is once
+    await expect(get).toBeEnabled();
     const patches = await page.evaluate(() => Object.values(window.__opProject.get().patches).map((p) => [p.name, p.algorithm, p.feedback, atob(p.voice_data).length, p.tags]));
     expect(patches).toEqual([['E.PIANO 04', 4, 5, 128, ['piano', 'bell']]]);
+
+    // The next one goes into the same container.
+    await page.locator('.shared-search').fill('bass 07');
+    await expect(cards(page).locator('.project-card-name')).toHaveText(['BASS 07']);
+    await get.click();
+    await expect(get).toHaveText('✓ Downloaded');
+    const containers = await page.evaluate(() => {
+        const { canvas, patches } = window.__opProject.get();
+        return Object.values(canvas.containers).map((c) => [c.name, c.patchIds.map((id) => patches[id].name)]);
+    });
+    expect(containers).toEqual([['DOWNLOADED', ['E.PIANO 04', 'BASS 07']]]);
 
     // And back to what others have shared.
     await page.locator('.shared-search').fill('');
@@ -79,7 +100,7 @@ test('logged out, it is gone', async ({ page }) => {
     await expect.poll(() => options(page)).toContain('Codebook');
     await page.locator('.shared-kind').selectOption('codebook');
     await page.locator('.shared-search').fill('bass');
-    await expect(cards(page)).toHaveCount(15);
+    await expect(cards(page)).toHaveCount(35);
     await page.evaluate(async () => {
         const { createShareApi } = await import('/html/components/share-api.js');
         await createShareApi().logout();

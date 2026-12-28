@@ -5,6 +5,7 @@ import { REAL, unique, standIn, open, seed, otherBrowser } from './share-server.
 
 const tab = (page) => page.locator('.dock-tab-shared').click();
 const card = (page, name) => page.locator('.shared-card', { has: page.locator('.project-card-name', { hasText: name }) });
+const unfold = (row) => row.locator('.shared-toggle').click();
 async function addTag(dialog, tag) {
     await dialog.locator('.tag-add-btn').click();
     await dialog.locator('.tag-input').fill(tag);
@@ -35,7 +36,7 @@ test('shared here, found, played and opened by someone else', async ({ page, bro
     await expect(dialog.locator('.share-code-words')).toBeVisible();
     await dialog.locator('.share-go').click();
     await expect(dialog).toHaveCount(0);
-    await expect(card(page, song).locator('.shared-card-mine')).toBeVisible();
+    await expect(card(page, song).locator('.shared-card-mine')).toHaveCount(1);
 
     // The second time neither; the same project replaces its old version.
     await page.locator('.shared-share').click();
@@ -69,15 +70,16 @@ test('shared here, found, played and opened by someone else', async ({ page, bro
 
     const play = card(other, song).locator('.project-card-play');
     await play.click();
-    await expect(play).toHaveText('■ Stop');
-    await expect(play).toHaveText('▶ Play', { timeout: 15000 });     // it ends by itself
+    await expect(play).toHaveText('■');
+    await expect(play).toHaveText('▶', { timeout: 15000 });     // it ends by itself
     await play.click();
-    await expect(play).toHaveText('■ Stop');
+    await expect(play).toHaveText('■');
     await other.locator('[data-menu="history"] .menu-label').click();
     await other.locator('#menu-emergency-stop').click();
-    await expect(play).toHaveText('▶ Play');
+    await expect(play).toHaveText('▶');
 
     // Parts of it into the open project, then the whole as a copy.
+    await unfold(card(other, song));
     await card(other, song).getByText('Import parts…').click();
     await other.locator('.import-into-go').click();
     const names = () => other.evaluate(() => { const p = window.__opProject.get(); return [p.name, Object.values(p.patterns).map(x => x.name), Object.values(p.patches).map(x => x.name)]; });
@@ -88,12 +90,13 @@ test('shared here, found, played and opened by someone else', async ({ page, bro
 
     await other.locator('.shared-tags .shared-tag.active').click();
     await other.locator('.shared-search').fill('pling' + unique);
-    await card(other, 'Pling' + unique).getByText('Add', { exact: true }).click();
+    await card(other, 'Pling' + unique).getByText('Download', { exact: true }).click();
     await expect.poll(async () => (await names())[2].length).toBe(2);
     await other.context().close();
 
     // Gone again.
     page.once('dialog', d => d.accept());
+    await unfold(card(page, song));
     await card(page, song).locator('.shared-remove').click();
     await expect(card(page, song)).toHaveCount(0);
 });
@@ -153,7 +156,7 @@ test('saved for oneself, and back after logging in elsewhere', async ({ page, br
     await expect(card(other, song)).toHaveCount(0);
     await plings.locator('.project-card-play').click();
     await expect(plings.locator('.shared-patch.active')).toHaveCount(1);
-    await expect(plings.locator('.project-card-play')).toHaveText('▶ Play', { timeout: 10000 });
+    await expect(plings.locator('.project-card-play')).toHaveText('▶', { timeout: 10000 });
     await plings.getByText('Add', { exact: true }).click();
     expect(await other.evaluate(() => { const p = window.__opProject.get(); return Object.values(p.canvas.containers).map(c => [c.name, c.patchIds.length]); }))
         .toEqual([['Plings' + unique, 1]]);
@@ -203,11 +206,12 @@ test('something shared is reported by someone without an account, who gets a cod
     await page.locator('.share-declare input').check();
     await page.locator('.share-dialog .share-go').click();
     await page.locator('.share-dialog .share-go').click();
-    await expect(card(page, song).locator('.shared-card-mine')).toBeVisible();
+    await expect(card(page, song).locator('.shared-card-mine')).toHaveCount(1);
     await expect(card(page, song).locator('.shared-report')).toHaveCount(0);        // one's own
 
     const other = await otherBrowser(page, browser, server);
     await tab(other);
+    await unfold(card(other, song));
     await card(other, song).locator('.shared-report').click();
     const dialog = other.locator('.report-dialog');
     await expect(dialog).toContainText(song);
@@ -245,7 +249,7 @@ test('Delete All Data logs out, says so, and leaves what is online', async ({ pa
     await dialog.locator('.share-declare input').check();
     await dialog.locator('.share-go').click();
     await dialog.locator('.share-go').click();
-    await expect(card(page, 'Kept' + unique).locator('.shared-card-mine')).toBeVisible();
+    await expect(card(page, 'Kept' + unique).locator('.shared-card-mine')).toHaveCount(1);
     let asked = '';
     page.once('dialog', d => { asked = d.message(); d.accept(); });
     await page.locator('[data-menu="history"] .menu-label').click();

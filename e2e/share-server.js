@@ -14,11 +14,11 @@ export async function otherBrowser(page, browser, server) {
     return other;
 }
 
-/** 30 voices: E.PIANO 00, BASS 01, E.PIANO 02… */
-const CODEBOOK = Array.from({ length: 30 }, (_, i) => {
+/** 70 voices: E.PIANO 00, BASS 01, E.PIANO 02… */
+const CODEBOOK = Array.from({ length: 70 }, (_, i) => {
     const v = Buffer.alloc(128);
     for (let op = 0; op < 6; op++) v.set([99, 99, 99, 99, 99, 99, 99, 0, 0, 0, 0, 0, 7 << 3, 0, op === 5 ? 99 : 0, 2, 0], op * 17);
-    v.set([99, 99, 99, 99, 50, 50, 50, 50, i, 5, 0, 0, 0, 0, 0, 24], 102);
+    v.set([99, 99, 99, 99, 50, 50, 50, 50, i & 31, 5, 0, 0, 0, 0, 0, 24], 102);
     const name = (i % 2 ? 'BASS ' : 'E.PIANO ') + String(i).padStart(2, '0');
     v.write(name.padEnd(10), 118, 'latin1');
     return { id: 'c' + i, kind: 'patch', name, tags: i % 2 ? ['bass'] : ['piano', 'bell'], voice_data: v.toString('base64') };

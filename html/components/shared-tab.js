@@ -15,6 +15,7 @@ import { readShared, codebookPatch } from './share-model.js';
 const TYPING_MS = 250;
 const SHOWN_TAGS = 24;
 const CODEBOOK = 'codebook';
+const CODEBOOK_PAGE = 60;
 
 const strings = (v) => (Array.isArray(v) ? v.filter(s => typeof s === 'string') : []);
 
@@ -34,6 +35,7 @@ export function describeItem(item) {
  * @param {object} opts.api        share-api.js
  * @param {object} opts.preview    shared-preview.js
  * @param {object} opts.actions    openCopy(project, item), importParts(project), addPatches(patches, item),
+ *                                 downloadPatch(patch, item),
  *                                 playPatch(patch), beforePreview(), share(), account(), report(item)
  * @param {function} opts.showError
  * @returns {HTMLElement} the tab's content, with `refresh()` on it
@@ -168,77 +170,108 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         return row;
     }
 
-    function makeCard(item) {
-        const card = el('article', 'project-card shared-card');
-        card.dataset.id = item.id;
-        card.appendChild(el('h4', 'project-card-name', item.name));
-        if (item.author) card.appendChild(el('div', 'shared-author', 'by ' + item.author));
-        card.appendChild(el('div', 'project-card-meta', describeItem(item)));
-        const names = strings(item.summary && item.summary.tracks);
-        if (names.length) card.appendChild(el('div', 'shared-tracks', names.join(', ')));
-        const sounds = strings(item.summary && item.summary.patches);
-        if (sounds.length) card.appendChild(patchRow(item, sounds));
-        const own = el('div', 'shared-card-tags');
-        for (const tag of strings(item.tags)) own.appendChild(tagButton(tag));
-        if (own.children.length) card.appendChild(own);
+    /** What the closed row says after the name. */
+    function rowInfo(item) {
+        const kindName = { container: 'Container', project: 'Project' }[item.kind];
+        return [
+            item.removed ? 'Taken down' : item.mine && (item.private ? '🔒 Yours' : 'Yours'),
+            item.author && 'by ' + item.author,
+            kindName,
+            strings(item.tags).join(', '),
+        ].filter(Boolean).join(' · ');
+    }
 
-        const actionsRow = el('div', 'project-card-actions');
+    /** One line: hear it, its name, get it. The name unfolds the rest. */
+    function makeRow(item) {
+        const card = el('article', 'shared-card');
+        card.dataset.id = item.id;
+        const row = el('div', 'shared-row');
+        const details = el('div', 'shared-details');
+        details.hidden = true;
+
+        const toggle = el('button', 'shared-toggle');
+        toggle.type = 'button';
+        toggle.title = item.name;
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.appendChild(el('span', 'project-card-name', item.name));
+        toggle.appendChild(el('span', 'shared-info', rowInfo(item)));
+        toggle.addEventListener('click', () => {
+            details.hidden = !details.hidden;
+            toggle.setAttribute('aria-expanded', String(!details.hidden));
+        });
+
+        let play, get;
         if (item.kind === 'patch') {
-            actionsRow.appendChild(button('project-card-play', '▶ Play', 'Hear one note', async () => {
+            play = button('project-card-play', '▶', 'Hear one note', async () => {
                 preview.stop();
                 await actions.playPatch((await read(item)).patch);
-            }));
-            actionsRow.appendChild(button('project-card-open', 'Add', 'Add this patch to your project', async () => {
-                actions.addPatches([(await read(item)).patch], item);
-            }));
+            });
+            get = button('project-card-open shared-get', 'Download', 'Into the container DOWNLOADED of your project', async () => {
+                actions.downloadPatch((await read(item)).patch, item);
+                get.textContent = '✓ Downloaded';
+            });
         } else if (item.kind === 'container') {
-            actionsRow.appendChild(button('project-card-play', '▶ Play', 'Hear a note of each patch', async () => {
+            play = button('project-card-play', '▶', 'Hear a note of each patch', async () => {
                 const st = preview.state();
                 preview.stop();
                 if (st && st.id === item.id) return;
                 const { patches } = await read(item);
                 actions.beforePreview();
                 await preview.playPatches(item.id, patches);
-            }));
-            actionsRow.appendChild(button('project-card-open', 'Add', 'Add this container to your project', async () => {
+            });
+            get = button('project-card-open shared-get', 'Add', 'Add this container to your project', async () => {
                 actions.addPatches((await read(item)).patches, item);
-            }));
+            });
         } else {
-            actionsRow.appendChild(button('project-card-play', '▶ Play', 'Hear the piece', async () => {
+            play = button('project-card-play', '▶', 'Hear the piece', async () => {
                 const st = preview.state();
                 if (st && st.id === item.id) { preview.stop(); return; }
                 preview.stop();
                 const { project } = await read(item);
                 actions.beforePreview();
                 await preview.play(item.id, project);
-            }));
-            actionsRow.appendChild(button('project-card-open', 'Import parts…', 'Pick patches and patterns for your project', async () => {
-                actions.importParts((await read(item)).project);
-            }));
-            actionsRow.appendChild(button('project-card-open', 'Open', 'Open a copy — the project you have open now is kept', async () => {
+            });
+            get = button('project-card-open shared-get', 'Open', 'Open a copy — the project you have open now is kept', async () => {
                 const { project } = await read(item);
                 preview.stop();
                 actions.openCopy({ ...project, name: item.name }, item);
+            });
+        }
+        for (const n of [play, toggle, get]) row.appendChild(n);
+        card.appendChild(row);
+
+        if (!item.codebook) details.appendChild(el('div', 'project-card-meta', describeItem(item)));
+        const names = strings(item.summary && item.summary.tracks);
+        if (names.length) details.appendChild(el('div', 'shared-tracks', names.join(', ')));
+        const sounds = strings(item.summary && item.summary.patches);
+        if (sounds.length) details.appendChild(patchRow(item, sounds));
+        const own = el('div', 'shared-card-tags');
+        for (const tag of strings(item.tags)) own.appendChild(tagButton(tag));
+        if (own.children.length) details.appendChild(own);
+        if (item.kind === 'project') {
+            details.appendChild(button('project-card-open shared-parts', 'Import parts…', 'Pick patches and patterns for your project', async () => {
+                actions.importParts((await read(item)).project);
             }));
         }
-        card.appendChild(actionsRow);
         if (item.mine) {
-            const row = el('div', 'shared-card-mine');
-            row.appendChild(el('span', null, item.removed ? `Taken down, only you see it: ${item.removed}` : item.private ? '🔒 Only you can see it' : 'Shared by you'));
+            const line = el('div', 'shared-card-mine');
+            line.appendChild(el('span', null, item.removed ? `Taken down, only you see it: ${item.removed}` : item.private ? '🔒 Only you can see it' : 'Shared by you'));
             const hidden = item.private || !!item.removed;
-            row.appendChild(button('shared-remove', 'Remove', hidden ? 'Delete it from the server' : 'Stop sharing it', async () => {
+            line.appendChild(button('shared-remove', 'Remove', hidden ? 'Delete it from the server' : 'Stop sharing it', async () => {
                 if (!confirm(hidden
                     ? `Delete “${item.name}” from the server? What you have in this browser stays.`
                     : `Stop sharing “${item.name}”? Copies others have made stay with them.`)) return;
                 await api.remove(item.id);
                 await refresh();
             }));
-            card.appendChild(row);
+            details.appendChild(line);
         } else if (!item.codebook) {
-            const row = el('div', 'shared-card-report');
-            row.appendChild(button('shared-report', 'Report…', 'Tell whoever runs this site that something is wrong with it', () => actions.report(item)));
-            card.appendChild(row);
+            const line = el('div', 'shared-card-report');
+            line.appendChild(button('shared-report', 'Report…', 'Tell whoever runs this site that something is wrong with it', () => actions.report(item)));
+            details.appendChild(line);
         }
+        if (details.children.length) card.appendChild(details);
+        else toggle.disabled = true;        // the row says it all
         syncPreview(card);
         return card;
     }
@@ -249,7 +282,8 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         const here = !!st && st.id === card.dataset.id;
         card.classList.toggle('auditioning', here);
         play.classList.toggle('active', here);
-        play.textContent = here ? '■ Stop' : '▶ Play';
+        play.textContent = here ? '■' : '▶';
+        play.setAttribute('aria-label', here ? 'Stop' : 'Play');
         if (here) play.disabled = false;     // it stops what it has started
         card.querySelectorAll('.shared-patch').forEach((b, i) => b.classList.toggle('active', here && st.index === i));
     }
@@ -273,14 +307,14 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         if (!offset && !items.length) status.textContent = 'Loading…';
         try {
             const codebook = inCodebook();
-            const got = codebook ? await api.codebook({ q: query.q, offset }) : await api.list({ ...query, offset });
+            const got = codebook ? await api.codebook({ q: query.q, limit: CODEBOOK_PAGE, offset }) : await api.list({ ...query, offset });
             if (mineNow !== generation) return;
             if (codebook) for (const it of got.items) it.codebook = true;
             if (!offset) { items = []; cards.innerHTML = ''; }
             // A page may repeat what moved down since the last one.
             const fresh = got.items.filter(it => !items.some(x => x.id === it.id));
             items.push(...fresh);
-            for (const it of fresh) cards.appendChild(makeCard(it));
+            for (const it of fresh) cards.appendChild(makeRow(it));
             more.hidden = !got.more;
             const asked = query.q || query.tags.length || query.kind || query.mine;
             status.textContent = items.length ? '' : asked ? 'Nothing found.' : 'Nobody has shared anything yet.';

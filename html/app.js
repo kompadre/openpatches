@@ -1049,6 +1049,7 @@ function initToolbar() {
 
 // --- Shared projects and patches (shared-tab.js) ---
 
+const DOWNLOADED = 'DOWNLOADED';     // as in trkr
 
 function mountSharedTab(dock) {
     const panel = dock.querySelector('.dock-panel-shared');
@@ -1078,6 +1079,14 @@ function mountSharedTab(dock) {
                 addContainer(item.author ? `${item.name} by ${item.author}` : item.name, { patchIds: fresh.map(p => p.id) });
                 refreshCanvas();
                 appendLog(`Added ${item.kind} ${item.name}`);
+            },
+            // Single patches gather in one container instead of one each.
+            downloadPatch(patch, item) {
+                if (patchStore.get(patch.id)) { appendLog(`${item.name} is already in this project`); return; }
+                patchStore.put(patch);
+                const into = Object.values(canvasStore.getContainers()).find(c => c.name === DOWNLOADED) || addContainer(DOWNLOADED);
+                addPatchToContainer(patch.id, into.id);
+                appendLog(`Downloaded ${item.name}${item.author ? ' by ' + item.author : ''}`);
             },
             playPatch,
             share: shareSomething,
