@@ -1,5 +1,7 @@
-// The patches last put on a track, newest first — the shortcuts behind the
-// patch name on a Mixer strip. Each carries its voice, so it works in any
+// The patches last dealt with, newest first: put on a track, heard, opened in
+// the editor, made there or downloaded — the shortcuts behind the patch name on
+// a Mixer strip. One at a time: a whole container, played or added, would leave
+// nothing else on the list. Each carries its voice, so it works in any
 // project, whether or not the patch lives there. Kept in this browser, not in
 // the project: it is about what you reach for, not about the song.
 
@@ -43,4 +45,9 @@ export function noteRecent(patch) {
     try {
         localStorage.setItem(KEY, JSON.stringify(mergeRecent([patch], recentPatches())));
     } catch { /* a shortcut, not data */ }
+}
+
+/** The same for a patch as the project keeps it (patch-model.js). */
+export function notePatch({ id, name, voice_data }) {
+    if (voice_data) noteRecent({ name, voiceData: voice_data, patchId: id });
 }

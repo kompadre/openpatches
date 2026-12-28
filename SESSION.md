@@ -183,6 +183,12 @@ before anything is uploaded. One sound per import; several at once may come late
 - **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
   new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
 
+### Recent patches: any dealing with a patch — asked for 2026-12-28, ready for review
+
+Not only those put on a track: also heard (rows, the Shared tab, the codebook),
+opened in the editor, made there, downloaded (`notePatch`, recent-patches.js).
+Whole containers, played or added, do not count: they would fill the list.
+
 ### The ♫ picker floats over the page — asked for 2026-12-28, ready for review
 
 It hung inside the patch's row, where a container's scrolling list cut it off.

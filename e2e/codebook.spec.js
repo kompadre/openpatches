@@ -88,6 +88,10 @@ test('found by name and tag, heard, and added to the project', async ({ page }) 
     });
     expect(containers).toEqual([['DOWNLOADED', ['E.PIANO 04', 'BASS 07']]]);
 
+    // What was heard or downloaded is at hand in the Mixer, once each.
+    const recent = await page.evaluate(async () => (await import('/html/components/recent-patches.js')).recentPatches().map((p) => p.name));
+    expect(recent).toEqual(['BASS 07', 'E.PIANO 04']);
+
     // And back to what others have shared.
     await page.locator('.shared-search').fill('');
     await page.locator('.shared-kind').selectOption('');

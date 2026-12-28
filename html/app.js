@@ -11,6 +11,7 @@ import { FX_FIELDS, FX_GLOBAL_FIELDS, FX_ENABLE_FIELDS, FX_RANGES, FX_GLOBAL_RAN
 import { patchStore, canvasStore, jobStore, createPatch, bindProjectSession, loadPatchNames, savePatchNames } from './components/patch-model.js';
 import { initCanvas, addContainer, addPatchToContainer, refreshCanvas } from './components/canvas.js';
 import { createToolbar } from './components/toolbar.js';
+import { notePatch } from './components/recent-patches.js';
 import { updateBankSlots } from './components/patch-row.js';
 import { openEdit } from './components/edit-panel.js';
 import { Job, jobManager } from './components/job.js';
@@ -472,6 +473,7 @@ async function playNote(midi, voiceData, durationMs, channel, noteOpts = {}) {
 }
 
 async function playPatch(patch, midi) {
+    notePatch(patch);
     const note = midi || patch.midi_note || activeKeyboardNote || 60;
     if (patch.voice_data) {
         // Live audition on external hardware, alongside the local preview.
@@ -819,6 +821,7 @@ function getCanvasOpts() {
             }
         },
         onEdit: (patch) => {
+            notePatch(patch);
             openEdit(patch);
             if (pianoDockWrapper && pianoDockWrapper._showEdit) pianoDockWrapper._showEdit();
         },
@@ -994,6 +997,7 @@ function initToolbar() {
             showProgress,
             hideProgress,
             onPatchCreated: (patch) => {
+                notePatch(patch);
                 addContainer(patch.name, { patchIds: [patch.id], isNew: true });
                 initCanvas(getCanvasOpts());
                 // Show the new patch where it landed. This used to collapse
@@ -1082,6 +1086,7 @@ function mountSharedTab(dock) {
             },
             // Single patches gather in one container instead of one each.
             downloadPatch(patch, item) {
+                notePatch(patch);
                 if (patchStore.get(patch.id)) { appendLog(`${item.name} is already in this project`); return; }
                 patchStore.put(patch);
                 const into = Object.values(canvasStore.getContainers()).find(c => c.name === DOWNLOADED) || addContainer(DOWNLOADED);

@@ -29,6 +29,13 @@ describe('the list', () => {
         assert.equal(names().length, R.RECENT_MAX);
     });
 
+    test('a patch of the project goes on it too; one without a voice does not', () => {
+        R.noteRecent(patch(1));
+        R.notePatch({ id: 'x', name: 'Heard', voice_data: voice(2) });
+        R.notePatch({ id: 'y', name: 'Empty', voice_data: null });
+        assert.deepEqual(R.recentPatches().map(p => [p.name, p.patchId]), [['Heard', 'x'], ['P1', 'id1']]);
+    });
+
     test('survives junk in storage', () => {
         for (const junk of ['{', '7', 'null', '[1,null,{"name":"x"}]']) {
             localStorage.setItem('openpatches_recent_patches', junk);
