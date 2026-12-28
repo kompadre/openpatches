@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { installBrowserEnv } from './harness.js';
 
 installBrowserEnv();
-const { publicProject, projectDocument, patchDocument, containerDocument, shareableContainers, readShared, hasMusic } = await import('../html/components/share-model.js');
+const { publicProject, projectDocument, patchDocument, containerDocument, shareableContainers, readShared, codebookPatch, hasMusic } = await import('../html/components/share-model.js');
 const { createShareApi } = await import('../html/components/share-api.js');
 const { createSharedPreview } = await import('../html/synth/shared-preview.js');
 const { createSharedTab } = await import('../html/components/shared-tab.js');
@@ -72,6 +72,14 @@ describe('what leaves', () => {
         assert.equal(readShared(doc).patch.id, patch.id, 'the same patch twice is one patch');
         assert.throws(() => patchDocument({ voice_data: 'AAAA' }, 'x'), /no sound/);
     });
+});
+
+test('a voice of the codebook becomes a patch like any other; a broken one is refused', () => {
+    const raw = String.fromCharCode(1).repeat(110) + String.fromCharCode(31, 8 | 6) + 'x'.repeat(16);
+    const p = codebookPatch({ name: 'E.PIANO 1', tags: ['piano'], voice_data: btoa(raw) });
+    assert.deepEqual([p.name, p.algorithm, p.feedback, p.tags, p.voice_data], ['E.PIANO 1', 31, 6, ['piano'], btoa(raw)]);
+    assert.equal(codebookPatch({ name: 'E.PIANO 1', tags: [], voice_data: btoa(raw) }).id, p.id);
+    for (const voice_data of [undefined, 5, 'AAAA', 'not base64!']) assert.throws(() => codebookPatch({ name: 'x', voice_data }), /no sound/);
 });
 
 describe('containers', () => {

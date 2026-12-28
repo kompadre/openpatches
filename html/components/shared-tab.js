@@ -5,12 +5,16 @@
 // the same as for files. Everything drawn here was written by strangers, so
 // it goes in as text only, and a document passes `readShared()` before
 // anything else sees it.
+//
+// One account also finds the server's own collection of voices here, as one
+// more thing to show: the codebook. Who that is, the server says.
 
 import { el } from './modal.js';
-import { readShared } from './share-model.js';
+import { readShared, codebookPatch } from './share-model.js';
 
 const TYPING_MS = 250;
 const SHOWN_TAGS = 24;
+const CODEBOOK = 'codebook';
 
 const strings = (v) => (Array.isArray(v) ? v.filter(s => typeof s === 'string') : []);
 
@@ -48,11 +52,15 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
     search.setAttribute('aria-label', 'Search what others have shared');
     const kind = el('select', 'shared-kind');
     kind.setAttribute('aria-label', 'What to show');
-    for (const [value, label] of [['', 'Everything'], ['project', 'Projects'], ['container', 'Containers'], ['patch', 'Patches']]) {
+    const kindOption = (value, label) => {
         const o = el('option', null, label);
         o.value = value;
-        kind.appendChild(o);
+        return o;
+    };
+    for (const [value, label] of [['', 'Everything'], ['project', 'Projects'], ['container', 'Containers'], ['patch', 'Patches']]) {
+        kind.appendChild(kindOption(value, label));
     }
+    const codebookOption = kindOption(CODEBOOK, 'Codebook');     // in the list once the server has said yes
     const mineLabel = el('label', 'shared-mine');
     const mine = el('input');
     mine.type = 'checkbox';
@@ -81,12 +89,27 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         clearTimeout(timer);
         timer = setTimeout(() => { query.q = search.value.trim(); load(); }, TYPING_MS);
     });
-    kind.addEventListener('change', () => { query.kind = kind.value; load(); });
+    kind.addEventListener('change', () => {
+        query.kind = kind.value;
+        items = [];         // nothing of the one belongs among the other
+        cards.innerHTML = '';
+        more.hidden = true;
+        load();
+        if (inCodebook()) search.focus();
+    });
     mine.addEventListener('change', () => { query.mine = mine.checked; load(); });
     more.addEventListener('click', () => load(items.length));
 
+    const inCodebook = () => query.kind === CODEBOOK;
+    const words = () => query.q.split(/\s+/).filter(Boolean);
+
     function toggleTag(tag) {
         const same = (t) => t.toLowerCase() === tag.toLowerCase();
+        if (inCodebook()) {     // its tags are found by the same words as its names
+            query.q = search.value = (words().some(same) ? words().filter(t => !same(t)) : [...words(), tag]).join(' ');
+            load();
+            return;
+        }
         query.tags = query.tags.some(same) ? query.tags.filter(t => !same(t)) : [...query.tags, tag];
         load();
     }
@@ -94,7 +117,7 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
     function tagButton(tag, count) {
         const b = el('button', 'tag-chip shared-tag', tag);
         b.type = 'button';
-        const on = query.tags.some(t => t.toLowerCase() === tag.toLowerCase());
+        const on = (inCodebook() ? words() : query.tags).some(t => t.toLowerCase() === tag.toLowerCase());
         b.classList.toggle('active', on);
         b.setAttribute('aria-pressed', String(on));
         if (count) b.appendChild(el('span', 'shared-tag-count', String(count)));
@@ -105,6 +128,7 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
     let tags = [];
     function drawTags() {
         tagRow.innerHTML = '';
+        if (inCodebook()) return;
         // What is being filtered by stays in reach, however rare.
         const rare = query.tags.filter(t => !tags.slice(0, SHOWN_TAGS).some(x => x.tag.toLowerCase() === t.toLowerCase()));
         for (const t of rare) tagRow.appendChild(tagButton(t));
@@ -112,6 +136,7 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
     }
 
     async function read(item) {
+        if (item.codebook) return { patch: codebookPatch(item) };
         const key = item.id + '@' + item.updated;
         if (!documents.has(key)) {
             if (documents.size > 20) documents.clear();
@@ -209,7 +234,7 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
                 await refresh();
             }));
             card.appendChild(row);
-        } else {
+        } else if (!item.codebook) {
             const row = el('div', 'shared-card-report');
             row.appendChild(button('shared-report', 'Report…', 'Tell whoever runs this site that something is wrong with it', () => actions.report(item)));
             card.appendChild(row);
@@ -233,14 +258,24 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
     async function load(offset = 0) {
         const mineNow = ++generation;
         const loggedIn = api.loggedIn();
-        mineLabel.hidden = !loggedIn;
+        if (!loggedIn) allowCodebook(false);
+        mineLabel.hidden = !loggedIn || inCodebook();
         account.textContent = loggedIn ? 'Profile…' : 'Log in…';
         if (!loggedIn) { query.mine = false; mine.checked = false; }
         drawTags();
+        if (inCodebook() && !query.q) {     // thousands: only what is searched for
+            items = [];
+            cards.innerHTML = '';
+            more.hidden = true;
+            status.textContent = 'Type a name or a tag to search the codebook.';
+            return;
+        }
         if (!offset && !items.length) status.textContent = 'Loading…';
         try {
-            const got = await api.list({ ...query, offset });
+            const codebook = inCodebook();
+            const got = codebook ? await api.codebook({ q: query.q, offset }) : await api.list({ ...query, offset });
             if (mineNow !== generation) return;
+            if (codebook) for (const it of got.items) it.codebook = true;
             if (!offset) { items = []; cards.innerHTML = ''; }
             // A page may repeat what moved down since the last one.
             const fresh = got.items.filter(it => !items.some(x => x.id === it.id));
@@ -258,11 +293,37 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         }
     }
 
+    function allowCodebook(yes) {
+        if (yes === codebookOption.isConnected) return;
+        if (yes) { kind.appendChild(codebookOption); return; }
+        codebookOption.remove();
+        if (inCodebook()) { query.kind = kind.value = ''; items = []; cards.innerHTML = ''; }
+    }
+
+    // The name decides who may see the codebook, so an account is asked for
+    // again only under another one, and without one not at all.
+    let askedAs = '';
+    async function askForCodebook(alias) {
+        if (alias === askedAs) return;
+        let yes = false;
+        try { await api.codebook({ limit: 1 }); yes = true; } catch (e) {
+            if (e.status !== 403 && e.status !== 404) return;       // no answer: next time
+        }
+        askedAs = alias;
+        if (!yes && inCodebook()) { allowCodebook(false); load(); } else allowCodebook(yes && api.loggedIn());
+    }
+
     /** Whoever runs the server sees here that somebody has written. */
-    async function countReports() {
+    async function askAccount() {
         if (!api.loggedIn()) return;
         let n = 0;
-        try { n = (await api.account()).reports || 0; } catch { /* the list says what is wrong */ }
+        let alias = '';
+        try {
+            const a = await api.account();
+            n = a.reports || 0;
+            alias = a.alias || '';
+        } catch { return; /* the list says what is wrong */ }
+        await askForCodebook(alias);
         if (n && api.loggedIn()) account.textContent = `Profile… (${n === 1 ? '1 message' : `${n} messages`})`;
     }
 
@@ -271,13 +332,15 @@ export function createSharedTab({ api, preview, actions, showError, confirm = (m
         try { tags = await api.tags(); } catch { tags = []; }     // the list says what is wrong
         drawTags();
         await listed;
-        await countReports();
+        await askAccount();
     }
 
     /** Another account, or none: nothing read with the old one is kept. */
     root.accountChanged = () => {
         preview.stop();
         documents.clear();
+        askedAs = '';
+        allowCodebook(false);
         items = [];
         cards.innerHTML = '';
         query.mine = mine.checked = api.loggedIn();     // what one logs in for

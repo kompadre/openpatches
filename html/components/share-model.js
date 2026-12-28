@@ -216,3 +216,13 @@ export function readShared(doc) {
     if (!p) throw new ImportError('That patch has no sound in it.');
     return { patch: arrived(p) };
 }
+
+/** A voice of the server's codebook as a patch. Throws ImportError. */
+export function codebookPatch({ name, tags, voice_data }) {
+    const bytes = isVoice(voice_data) ? atob(voice_data) : '';
+    return readShared({
+        kind: PATCH_KIND,
+        schemaVersion: PATCH_VERSION,
+        patch: { name, tags, voice_data, algorithm: bytes.charCodeAt(110) & 31, feedback: bytes.charCodeAt(111) & 7 },
+    }).patch;
+}

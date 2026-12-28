@@ -91,6 +91,20 @@ export function createShareApi({ base = '', fetch = (...a) => globalThis.fetch(.
 
         async tags() { return (await call('GET', '/api/shared/tags')).tags; },
 
+        /**
+         * The server's own collection of voices, by words in their names and
+         * tags → `{ items, more }`, each with its `voice_data`. Open to one
+         * account; which, only the server knows (403 for the others).
+         */
+        codebook({ q = '', limit = 0, offset = 0 } = {}) {
+            const params = new URLSearchParams();
+            if (q) params.set('q', q);
+            if (limit) params.set('limit', String(limit));
+            if (offset) params.set('offset', String(offset));
+            const query = params.toString();
+            return call('GET', '/api/codebook' + (query ? '?' + query : ''));
+        },
+
         document: (id) => call('GET', '/api/shared/' + encodeURIComponent(id)),
 
         /** Publish; with `replace`, as a new version of that item. */

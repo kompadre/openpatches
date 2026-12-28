@@ -183,6 +183,19 @@ before anything is uploaded. One sound per import; several at once may come late
 - **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
   new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
 
+### The server's codebook in the Shared tab — asked for 2026-12-28, ready for review
+
+As in trkr: whoever the server lets in (the account named by its
+`-codebook-for`, Kompadre) can search its 2,000 voices, hear and add them.
+- "Codebook" in the tab's list of kinds, only once `GET /api/codebook` has said
+  yes: asked once per login and account name, never for an account without one.
+  The page itself knows no name.
+- Only results are shown (user): with an empty search nothing is fetched.
+  The server matches words in names and tags, so a tag there is a word more.
+- `codebookPatch` in share-model.js lets a voice in like any shared patch.
+- e2e `codebook`; tried once against the real server and codebook. Online it
+  needs the server from fmguessr 71cb72e on, started with `-db`.
+
 ### Shared projects and patches, and a login — phases agreed 2026-12-26, DONE 2026-12-27
 
 Find, play and import what others have published; log in on another browser

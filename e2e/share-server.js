@@ -14,6 +14,16 @@ export async function otherBrowser(page, browser, server) {
     return other;
 }
 
+/** 30 voices: E.PIANO 00, BASS 01, E.PIANO 02… */
+const CODEBOOK = Array.from({ length: 30 }, (_, i) => {
+    const v = Buffer.alloc(128);
+    for (let op = 0; op < 6; op++) v.set([99, 99, 99, 99, 99, 99, 99, 0, 0, 0, 0, 0, 7 << 3, 0, op === 5 ? 99 : 0, 2, 0], op * 17);
+    v.set([99, 99, 99, 99, 50, 50, 50, 50, i, 5, 0, 0, 0, 0, 0, 24], 102);
+    const name = (i % 2 ? 'BASS ' : 'E.PIANO ') + String(i).padStart(2, '0');
+    v.write(name.padEnd(10), 118, 'latin1');
+    return { id: 'c' + i, kind: 'patch', name, tags: i % 2 ? ['bass'] : ['piano', 'bell'], voice_data: v.toString('base64') };
+});
+
 /** What the server does, as far as the page can tell. */
 export function standIn() {
     const items = [];
@@ -38,6 +48,14 @@ export function standIn() {
             const token = 't' + Object.keys(tokens).length;
             tokens[token] = { declared: false, synced: {} };
             return say(201, { code: 'zoo zebra youth yellow year yard', token });
+        }
+        if (url.pathname === '/api/codebook') {
+            if (!me) return say(401, { error: 'Log in first' });
+            if (!/^kompadre/i.test(me.alias || '')) return say(403, { error: 'This is not open to your account' });
+            const q = (url.searchParams.get('q') || '').toLowerCase().split(' ').filter(Boolean);
+            const from = Number(url.searchParams.get('offset') || 0), limit = Number(url.searchParams.get('limit') || 24);
+            const found = CODEBOOK.filter(v => q.every(w => `${v.name} ${v.tags}`.toLowerCase().includes(w)));
+            return say(200, { items: found.slice(from, from + limit), more: found.length > from + limit });
         }
         if (url.pathname === '/api/login') return say(200, { token: Object.keys(tokens)[0] });
         if (url.pathname === '/api/report') {
@@ -94,7 +112,7 @@ export function standIn() {
 }
 
 export async function open(page, server) {
-    if (!REAL) await page.route(/\/api\/(account|login|logout|shared|synced|report)/, server);
+    if (!REAL) await page.route(/\/api\/(account|login|logout|shared|synced|report|codebook)/, server);
     await openApp(page);
 }
 
