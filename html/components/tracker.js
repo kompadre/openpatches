@@ -1513,7 +1513,19 @@ export function createTracker(opts) {
         return { ...loc, track: t.track, lane: t.track.compact ? 0 : cursor.lane };
     }
 
+    /** The clip an edit of `pattern` was made in: under the cursor, else selected, else the first that plays it. */
+    function editedClip(pattern) {
+        const here = bySlot(cursor.slot);
+        const at = here && repeatAt(here, cursor.col);
+        if (at && at.block.pattern === pattern) return at.block.clip;
+        const blocks = layout.flatMap(t => t.blocks).filter(b => b.pattern === pattern);
+        const block = blocks.find(b => sel && b.clip.id === sel.clipId) || blocks[0];
+        return block ? block.clip : null;
+    }
+
     function edited(pattern) {
+        const on = opts.onEditClip && editedClip(pattern);
+        if (on) opts.onEditClip(on);
         // The first keystroke into a pattern opens an edit; the commit
         // (touchPattern below) closes it. Nothing of it travels in between.
         if (!dirty.has(pattern.id) && session.beginEdit) session.beginEdit({ patternId: pattern.id }, 'tracker');

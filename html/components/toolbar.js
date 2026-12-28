@@ -869,6 +869,14 @@ export function createToolbar(opts) {
         playNote: (midi, slot) => pianorollPlayFn(sounded(midi, slot), 300, null, slot),
         // ✎ → Edit opens the clip in the Pattern editor.
         onOpenPattern: openClipInRoll,
+        // The pattern edited here is the one Play Pattern plays, and the
+        // Pattern editor shows. Not during a take, which has its own.
+        onEditClip: (clip) => {
+            const now = pianorollRef.getEditTarget();
+            if (transport.isRecording() || (now && now.clipId === clip.id)) return;
+            pianorollRef.openClip(clip.id);
+            if (transport.setSectionPosition) transport.setSectionPosition(clip.startCol);
+        },
         // The Section pane outlines the rows the tracker has on screen.
         onViewport: (range) => {
             if (sectionEditor.setTrackerViewport) sectionEditor.setTrackerViewport(range);

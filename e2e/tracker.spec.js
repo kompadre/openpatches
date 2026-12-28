@@ -616,3 +616,39 @@ test('the lone knob under the last pattern adds a rest and drags it', async ({ p
     });
     expect(rest).toEqual([16, 5]);
 });
+
+test('the pattern edited here is the one Play Pattern plays', async ({ page }) => {
+    await openApp(page);
+    await seed(page);
+    // A second pattern after the first, on the same track.
+    await page.evaluate(async () => {
+        const M = await import('/html/components/project-model.js');
+        const next = window.__opProject.createPattern({ name: 'Fill', notes: [{ midi: 50, start: 0, dur: 1 }] }, 'e2e');
+        window.__opProject.update((project, section) => {
+            M.addClip(project, section, { trackId: project.tracks[0].id, patternId: next.id, startCol: 16 });
+        }, 'e2e');
+    });
+    const target = () => page.evaluate(() => window.__opDock._pianoroll.getEditTarget().pattern.name);
+    const loop = () => page.evaluate(() => {
+        const t = window.__opDock._pianoroll.getTransport();
+        t.setMode('pattern');
+        t.play();
+        const at = t.getPlacement();
+        t.stop();
+        return at && at.startCol;
+    });
+    await page.locator('.dock-tab-tracker').click();
+    const canvas = page.locator('.tracker-canvas');
+    // Looking around changes nothing; a note does.
+    await canvas.click({ position: { x: 40, y: 20 * 16 + 8 } });
+    expect(await target()).toBe('Riff');
+    await page.keyboard.press('KeyQ');
+    expect(await target()).toBe('Fill');
+    expect(await loop()).toBe(16);
+    await expect(page.locator('.pianoroll-pattern option:checked')).toHaveText('Fill');
+    // So does taking one away, in the first.
+    await canvas.click({ position: { x: 40, y: 8 * 16 + 8 } });
+    await page.keyboard.press('Delete');
+    expect(await target()).toBe('Riff');
+    expect(await loop()).toBe(0);
+});
