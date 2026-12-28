@@ -5,12 +5,13 @@ Project backlog. Parent tasks with nested subtasks; `[ ]` pending, `[x]` done,
 
 ## Project
 
-### Transcribe a recording into tracks and patterns (next, user 2026-12-25)
+### Transcribe a recording into tracks and patterns (after MIDI import, user 2026-12-25)
 
 Drop in a recording, get notes as patterns (which also export as MIDI), later
-one track per instrument with a matched patch, drums as one kit track. Now
-ahead of MIDI import P2, so the step from notes to patterns is built here and
-MIDI import reuses it. Runs in fmguessr as its own endpoint, `/api/transcribe`,
+one track per instrument with a matched patch, drums as one kit track. Comes
+after MIDI import P2 and P3 (SESSION.md), which build the step from notes to
+patterns and the preview it reuses. The trial can write MIDI files, so its
+results are imported and heard with no interface of its own. Runs in fmguessr as its own endpoint, `/api/transcribe`,
 beside the matcher and the pitch detector. Licences: Basic Pitch (Apache 2.0)
 is allowed as a helper, MuScriptor (non-commercial) is not.
 - [ ] **P0 — trial, no interface**: about 20 short pieces rendered from known
@@ -21,7 +22,7 @@ is allowed as a helper, MuScriptor (non-commercial) is not.
 - [ ] **P2 — several instruments and drums**: a track, patch and pattern each;
   drop and merge in the preview.
 - [ ] **P3 — whole pieces**: repeats, clips and sections, shared with MIDI
-  import P4.
+  import P3.
 
 ### Tracker (agreed 2026-11-07)
 
@@ -57,5 +58,8 @@ The Piece panel shipped 2026-11-15 (CHANGELOG). Not started; nothing is decided 
   Tracker view becomes the one home of timeline events; other views read
   it. Explicitly *not* a sudden pivot — a direction to drift towards.
 - [ ] Import and export **MIDI** → moved to SESSION.md (active 2026-11-23).
+- [ ] **Export the whole piece as MIDI** (type 1; was MIDI P3, put off
+  2026-12-25): one track per project track, clips expanded, tempo per section,
+  the piece's order.
 - [ ] Export (and maybe import) the project as a **Reaper project** (.rpp): tracks, clips as MIDI items, tempo.
 - [ ] Per section track configuration.

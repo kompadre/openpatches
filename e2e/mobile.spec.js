@@ -409,7 +409,7 @@ test.describe('mobile tab bar', () => {
         // Every tab in the bar on one line — Mute used to wrap onto a second.
         const tops = await page.locator('.dock-tabs > .dock-tab').evaluateAll((els) =>
             els.filter((el) => el.offsetParent).map((el) => Math.round(el.getBoundingClientRect().top)));
-        expect(tops.length).toBe(7);
+        expect(tops.length).toBe(8);
         expect(new Set(tops).size, 'all tabs on one row').toBe(1);
         await expect(page.locator('.dock-tabs > .dock-tab-stop')).toBeVisible();
 

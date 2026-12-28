@@ -16,6 +16,7 @@ import { createScope } from './scope.js';
 // Namespaced as midiManager, not midi: `midi` is the note-number parameter
 // name throughout this file and would shadow the import.
 import * as midiManager from '../synth/midi-manager.js';
+import { isPhone, isSideways, onTurn } from './phone.js';
 
 const logRecord = () => {};
 
@@ -105,6 +106,12 @@ export function createToolbar(opts) {
     tabSection.innerHTML = '<span>🎼</span><span>Section</span>';
     tabSection.title = 'Section';
 
+    // Phones only: on a desktop the piece is the top of the Section pane.
+    const tabPiece = document.createElement('button');
+    tabPiece.className = 'dock-tab dock-tab-piece' + (effectiveInitialTab === 'piece' ? ' active' : '');
+    tabPiece.innerHTML = '<span>🎞️</span><span>Piece</span>';
+    tabPiece.title = 'Piece — the sections in the order they play';
+
     const tabMixer = document.createElement('button');
     tabMixer.className = 'dock-tab dock-tab-mixer' + (effectiveInitialTab === 'mixer' ? ' active' : '');
     tabMixer.innerHTML = '<span>🎚️</span><span>Mixer</span>';
@@ -175,6 +182,9 @@ export function createToolbar(opts) {
     const sectionPanel = document.createElement('div');
     sectionPanel.className = 'dock-panel dock-panel-section' + (effectiveInitialTab === 'section' ? ' active' : '');
 
+    const piecePanel = document.createElement('div');
+    piecePanel.className = 'dock-panel dock-panel-piece' + (effectiveInitialTab === 'piece' ? ' active' : '');
+
     const mixerPanel = document.createElement('div');
     mixerPanel.className = 'dock-panel dock-panel-mixer' + (effectiveInitialTab === 'mixer' ? ' active' : '');
 
@@ -196,7 +206,7 @@ export function createToolbar(opts) {
     // pane (it grows downward without end, so it wants height) and houses
     // Mixer, Edit and Log in a resizable bottom pane — full-page, each of
     // them was mostly empty space.
-    const isMobileLayout = window.matchMedia('(max-width: 600px)').matches;
+    const isMobileLayout = isPhone();
 
     const mainTabs = [tabCanvas, tabShared, tabPianoroll, tabTracker];
     const mainPanels = [canvasPanel, sharedPanel, pianorollPanel, trackerPanel];
@@ -209,8 +219,9 @@ export function createToolbar(opts) {
     let miscMenu = null;
     const miscTabs = [tabShared, tabEdit, tabScope, tabDevice, tabLog];
     if (isMobileLayout) {
-        mainTabs.push(tabSection, tabMixer, tabEdit, tabScope, tabDevice, tabLog);
-        mainPanels.push(sectionPanel, mixerPanel, editPanel, scopePanel, devicePanel, logPanel);
+        mainTabs.push(tabSection, tabPiece, tabMixer, tabEdit, tabScope, tabDevice, tabLog);
+        mainPanels.push(sectionPanel, piecePanel, mixerPanel, editPanel, scopePanel, devicePanel, logPanel);
+        tabBar.insertBefore(tabPiece, tabMixer);
 
         tabMisc = document.createElement('button');
         tabMisc.className = 'dock-tab dock-tab-misc'
@@ -291,6 +302,7 @@ export function createToolbar(opts) {
     }
     if (isMobileLayout) {
         centre.appendChild(sectionPanel);
+        centre.appendChild(piecePanel);
         centre.appendChild(mixerPanel);
         centre.appendChild(editPanel);
         centre.appendChild(scopePanel);
@@ -327,6 +339,7 @@ export function createToolbar(opts) {
     let showSection;
     if (isMobileLayout) {
         tabSection.addEventListener('click', () => activateTab(tabSection, sectionPanel));
+        tabPiece.addEventListener('click', () => activateTab(tabPiece, piecePanel));
         showSection = () => activateTab(tabSection, sectionPanel);
     } else {
         // --- Left pane (desktop) ---
@@ -800,6 +813,7 @@ export function createToolbar(opts) {
     const sectionEditor = createSectionEditor({
         session,
         transport,
+        pieceApart: isMobileLayout,     // a phone shows the piece as a view of its own
         log: opts.appendLog || (() => {}),
         getSlotData: (slot) => {
             const entries = voiceBank._getEntries ? voiceBank._getEntries() : [];
@@ -826,6 +840,7 @@ export function createToolbar(opts) {
         },
     });
     sectionPanel.appendChild(sectionEditor.element);
+    if (isMobileLayout) piecePanel.appendChild(sectionEditor.pieceElement);
     // The voice bank's names and colours are read at render time; re-render
     // when they change so track heads and clips keep up.
     wrapper._session = session;
@@ -1397,21 +1412,28 @@ export function createToolbar(opts) {
         }
     }
 
-    const isMobileKb = window.matchMedia('(max-width: 600px)').matches;
-    let kbOctave = isMobileKb ? 2 : -1; // -1 = all octaves (desktop), 2 = C3-B3
+    const isMobileKb = isMobileLayout;
+    let kbOctave = isMobileKb ? 2 : -1; // -1 = all octaves (desktop), 2 = from C2
+    // A phone shows a part of the keys: one octave upright, two sideways,
+    // and the C above them.
+    const kbSpan = () => (isSideways() ? 2 : 1);
+    const kbLastOctave = () => 6 - kbSpan();    // the keys end at C6
+
+    // The keys built last. A turn resizes the page before they are rebuilt.
+    let kbNotes = [];
 
     function getKbNotes() {
         if (kbOctave < 0) return PIANO_NOTES; // desktop: all octaves
-        const lo = (kbOctave + 1) * 12; // C of octave
-        const hi = lo + 11;             // B of octave
+        const lo = (kbOctave + 1) * 12;
+        const hi = lo + 12 * kbSpan();
         return PIANO_NOTES.filter(n => n.midi >= lo && n.midi <= hi);
     }
 
     function rebuildKeyboard() {
         kb.innerHTML = '';
         for (const midi of Object.keys(keyElements)) delete keyElements[midi];
-        const notes = getKbNotes();
-        notes.forEach(n => {
+        kbNotes = getKbNotes();
+        kbNotes.forEach(n => {
             const key = document.createElement('div');
             key.className = 'key ' + (n.white ? 'white' : 'black');
             key.title = n.name;
@@ -1500,24 +1522,26 @@ export function createToolbar(opts) {
         placeKeyboard(trackerPanel.classList.contains('active') ? trackerPanel : pianorollPanel);
     }
 
-    // Octave selector (mobile)
-    let octaveBtns = [];
+    // Octave selector (mobile): where the keys on screen begin. How many of
+    // them fit depends on how the phone is held, so both are redone on a turn.
     if (isMobileKb) {
         const octaveRow = document.createElement('div');
         octaveRow.className = 'kb-octave-row';
-        for (let i = 2; i <= 7; i++) {
-            const btn = document.createElement('button');
-            btn.className = 'kb-octave-btn' + (i === kbOctave ? ' active' : '');
-            btn.textContent = i;
-            btn.addEventListener('click', () => {
-                kbOctave = i;
-                octaveBtns.forEach((b, idx) => b.classList.toggle('active', idx + 2 === i));
-                rebuildKeyboard();
-            });
-            octaveBtns.push(btn);
-            octaveRow.appendChild(btn);
-        }
+        const fillOctaves = () => {
+            octaveRow.innerHTML = '';
+            kbOctave = Math.min(kbOctave, kbLastOctave());
+            for (let i = 2; i <= kbLastOctave(); i++) {
+                const btn = document.createElement('button');
+                btn.className = 'kb-octave-btn' + (i === kbOctave ? ' active' : '');
+                btn.textContent = 'C' + i;
+                btn.title = 'Keys from C' + i;
+                btn.addEventListener('click', () => { kbOctave = i; fillOctaves(); rebuildKeyboard(); });
+                octaveRow.appendChild(btn);
+            }
+        };
+        fillOctaves();
         kbWrapper.appendChild(octaveRow);
+        onTurn(() => { fillOctaves(); rebuildKeyboard(); });
     }
 
     let kbStartCollapsed = false;
@@ -1526,8 +1550,7 @@ export function createToolbar(opts) {
 
     // Position black keys absolutely over white keys (mobile layout)
     function positionBlackKeys() {
-        const isMobile = window.matchMedia('(max-width: 600px)').matches;
-        if (!isMobile) {
+        if (!isMobileKb) {
             kb.querySelectorAll('.key.black').forEach(k => { k.style.left = ''; k.style.position = ''; });
             return;
         }
@@ -1535,8 +1558,7 @@ export function createToolbar(opts) {
         const whiteKeyWidth = whiteKeys.length > 0 ? whiteKeys[0].offsetWidth : 0;
         const blackKeyWidth = 32; // matches CSS
         let whiteIdx = 0;
-        const notes = getKbNotes();
-        notes.forEach(n => {
+        kbNotes.forEach(n => {
             const key = keyElements[n.midi];
             if (n.white) {
                 whiteIdx++;
@@ -1594,6 +1616,7 @@ export function createToolbar(opts) {
     wrapper._showLog = () => { showBottom('log'); };
     wrapper._showDevice = () => { showBottom('device'); };
     wrapper._showSection = () => { showSection(); };
+    wrapper._showPiece = () => { if (isMobileLayout) activateTab(tabPiece, piecePanel); else showSection(); };
     wrapper._logPanel = logPanel;
     wrapper._setKeyboardCollapsed = setKeyboardCollapsed;
     wrapper._isKeyboardCollapsed = () => kbWrapper.classList.contains('collapsed');

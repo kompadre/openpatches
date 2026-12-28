@@ -6,6 +6,49 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
+### Phones: landscape, every view its own full screen — asked for 2026-12-28, P1 built, **tracker controls active**
+
+Landscape instead of portrait on phones (user). Sideways, a phone used to get
+the *desktop* page at 390 px of height: no tracker, no roll. Upright is
+unwieldy too: one octave of keys, no way to edit the tracker's grid.
+
+**The user's rules (2026-12-28):**
+- Every view is a full screen of its own: Piece, Section, Tracker, Pattern,
+  and what is in the desktop's bottom pane.
+- The Tracker and the Pattern editor each have the folding keyboard.
+- The Tracker also gets a pane of handheld controls, as in an emulator, so
+  that it can be played like LSDJ.
+- An upright phone sees "Turn your phone" above everything else, with a way
+  out ("I know, I want portrait"). So the upright layout stays.
+
+**Phases:**
+- **P1 — the landscape layout** (agreed). Icon rail on the left, menu and
+  transport in one row, Piece a view of its own, two octaves of keys. Patches,
+  Piece, Section, Tracker, Pattern, Mixer. What is a phone is decided in one
+  place, by touch and the short side, so that turning it mixes no layouts;
+  tablets and desktops stay as they are. **Built 2026-12-28, ready for review**;
+  e2e `phone-landscape`, unit `phone`.
+  - `components/phone.js` has the three media queries (PHONE, UPRIGHT,
+    SIDEWAYS) and `onTurn`; style.css repeats them word for word and
+    `test/phone.test.js` holds the two together. No other width queries.
+  - The dock is built once, for a phone or not; which way it is held is CSS,
+    except the keys (one or two octaves) and the Mixer's meters: `onTurn`.
+  - The Section editor takes `pieceApart` and hands out `pieceElement`; the
+    Section's toolbar then has the list of sections, as nothing else says which
+    one is on screen. Upright phones have the Piece view as well.
+  - Upright, the octave buttons 6 and 7 went: there are no keys above C6.
+- **Tracker controls** (asked for; that it is a phase of its own, and the
+  buttons, are to be agreed): the handheld pane, sharing the keyboard's place.
+- **Turn your phone** (agreed): the overlay and its way out; on Android a
+  fullscreen button that locks landscape, and landscape when installed. iPhones
+  cannot be locked, as far as known: the overlay says to switch the rotation
+  lock off. Rotating the page by CSS was rejected: 11 files read pointer
+  positions, and the phone's own keyboard would still come up sideways.
+- **The rest** (agreed): Shared, Edit, Scope, Device, Log, dialogs, typing with
+  the phone's keyboard open, the tutorial; the phone tests move to landscape.
+
+MIDI import (below) waits until this is done.
+
 ### Ratchet, triplets, groove, syncopation — phases DONE 2026-12-27
 
 A row is six ticks, as in the classic trackers (user), so an eighth triplet is
@@ -230,13 +273,19 @@ browser at `localhost:8000`. `baseUrl` is now always the page's origin, and
 fmguessr at `localhost:8080`, or `FMGUESSR=host:port`. A plain static server no
 longer reaches the match server. Unit: `dev-server`.
 
-### MIDI import/export — phases agreed 2026-11-23, P1 DONE
+### MIDI import/export — phases agreed 2026-11-23, re-ordered 2026-12-25; P1 DONE, **P2 is next**
+
+**Order agreed 2026-12-25:** P2, then P3 (whole-file import, formerly P4), then
+the transcription trial (TODO.md). Whole-piece export (formerly P3) moved to
+TODO.md. The step from notes to patterns is built here once, as its own module
+that knows nothing of MIDI files, because transcription feeds it too: snap to
+16ths, pattern length, velocity, overlapping and off-grid notes, drums.
 
 Moved from TODO.md › Ideas. The scope decisions are the user's (2026-11-23):
 
 1. **Export = the whole piece**, as a multi-track SMF (type 1).
 2. **Import = multi-track**: patterns + a new section with clips placed.
-   *User idea for P2/P4:* detect patterns that repeat identically in the
+   *User idea, now P3:* detect patterns that repeat identically in the
    file and reuse them as one OpenPatches pattern instead of one per span.
 3. **Import asks about channels**: a checkbox "honour channel mapping"
    (the MIDI settings' slot→channel map), yes/no.
@@ -257,19 +306,18 @@ Moved from TODO.md › Ideas. The scope decisions are the user's (2026-11-23):
   suite 1642/1642, new e2e `midi-file` (2: the download's MThd magic + both
   notes + tempo + name; refusal with nothing open), `boot`/`project`/`layout`
   (30) green.* Committed 2026-12-25.
-- **P2 — SMF reader + single-pattern import (type 0).** `midi-parser.js`
+- **P2 — SMF reader + single-pattern import.** `midi-parser.js`
   (the `syx-parser.js` shape: DataView, user-facing errors like
-  `project-io.js`'s `ImportError`); reads notes, velocities, tempo; creates
-  one pattern via `projectSession.createPattern`. Menu item + `pickKind`
-  wiring in app.js. *Gate: unit + round-trip (P1 write → P2 read).*
-- **P3 — whole-piece export (type 1).** One track per project track,
-  channel = `track.slot` (or the slot→channel map?), clips expanded via
-  `patternPlacements()`/`createSectionSequence()` from
-  `section-sequencer.js`, tempo per section (`effectiveBpm`), arrangement
-  order from `pieceLayout()`. *Gate: unit + e2e.*
-- **P4 — multi-track import.** Type 1 → one pattern per MIDI track, clips
-  placed in a new section; the "honour channel mapping" checkbox; the
-  repeat-detection idea above. *Gate: round-trip piece → file → piece.*
+  `project-io.js`'s `ImportError`); reads notes, velocities, tempo; the shared
+  notes-to-pattern step; one pattern via `projectSession.createPattern`. A drum
+  channel's General MIDI notes are translated to our keys (`PERC_KEYS`; the clap
+  39 and the toms land wrong otherwise). Menu item + `pickKind` wiring in
+  app.js. *Gate: unit + round trip (P1 writes → P2 reads the same pattern).*
+- **P3 — whole-file import.** One track and pattern set per instrument, up to 8,
+  the drums as one kit track, clips placed in a new section; repeated bars become
+  one reused pattern; a preview to drop, merge and rename instruments; the
+  "honour channel mapping" checkbox. *Gate: known multi-track files, note for
+  note.*
 
 ### Rack-level delay + live bit crusher — DONE 2026-11-22 (committed f3c54c9)
 
@@ -1153,7 +1201,7 @@ OpenPatches is a browser-based DX7 patch editor and sequencer. It communicates w
 - `#page-content`: CSS grid, `grid-template-rows: 1fr 1fr`, `height: calc(100vh - header - footer)`. Top half: night-sky, bottom half: piano dock.
 - `#night-sky`: CSS grid (`grid-template: 1fr / 1fr`), `overflow: auto`. Background, border, and border-radius applied directly. `pointer-events` managed on children.
 - `#piano-dock`: `overflow: auto`. Tab bar + active panel.
-- Mobile (≤600px): `#page-content` is `display: block`. `#piano-dock` is `position: fixed`, full-screen below header. Icon-only tabs (labels in `title`), opening on Patches. Hamburger menu. The song editor stacks palette over grid.
+- Phones (what is one: `components/phone.js`). Sideways: a rail of tabs on the left, one line at the top, every view the rest of the screen (the last block of style.css). Upright: `#page-content` is `display: block`. `#piano-dock` is `position: fixed`, full-screen below header. Icon-only tabs (labels in `title`), opening on Patches. Hamburger menu. The song editor stacks palette over grid.
 
 **MSFA DX7 synth architecture (multitimbral):**
 - 16 MIDI channels, 32 patch slots, 16 polyphonic voices, 16 LFOs.

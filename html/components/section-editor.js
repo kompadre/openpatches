@@ -159,7 +159,8 @@ export function createSectionEditor(opts = {}) {
     // section is on screen, folded or not.
     const piece = document.createElement('div');
     piece.className = 'section-piece';
-    root.appendChild(piece);
+    // `pieceApart`: the caller shows it as a view of its own (a phone).
+    if (!opts.pieceApart) root.appendChild(piece);
     root.appendChild(toolbar);
     root.appendChild(grid);
     root.appendChild(actions);
@@ -289,7 +290,7 @@ export function createSectionEditor(opts = {}) {
     // lit, the picked one most; then the library row: every section (used
     // or not) in the select, and what to do with it.
 
-    let pieceFolded = (() => { try { return localStorage.getItem(PIECE_KEY) === '1'; } catch { return false; } })();
+    let pieceFolded = !opts.pieceApart && (() => { try { return localStorage.getItem(PIECE_KEY) === '1'; } catch { return false; } })();
     // Which placement of the edited section is meant — a chorus placed
     // three times is one section and three entries. Follows the section:
     // kept while it is one of the edited section's, else its first.
@@ -457,6 +458,7 @@ export function createSectionEditor(opts = {}) {
         function end() {
             document.removeEventListener('pointermove', move);
             document.removeEventListener('pointerup', up);
+            document.removeEventListener('pointercancel', end);
             document.removeEventListener('keydown', esc, true);
             b.classList.remove('dragging');
             strip.classList.remove('drag-active', 'drag-copy');
@@ -485,6 +487,7 @@ export function createSectionEditor(opts = {}) {
         }
         document.addEventListener('pointermove', move);
         document.addEventListener('pointerup', up);
+        document.addEventListener('pointercancel', end);    // a finger that scrolls instead
         document.addEventListener('keydown', esc, true);
     }
 
@@ -573,12 +576,20 @@ export function createSectionEditor(opts = {}) {
         // --- Header ---
         const head = document.createElement('div');
         head.className = 'section-piece-head';
-        head.appendChild(button((pieceFolded ? '▸' : '▾') + ' Piece · ' + bars(layout.total / COLS_PER_MEASURE),
-            pieceFolded ? 'Show the piece: every section in the order it plays' : 'Fold the piece away', () => {
-                pieceFolded = !pieceFolded;
-                try { localStorage.setItem(PIECE_KEY, pieceFolded ? '1' : '0'); } catch { /* ignore */ }
-                render();
-            }, 'section-piece-toggle'));
+        const title = 'Piece · ' + bars(layout.total / COLS_PER_MEASURE);
+        if (opts.pieceApart) {
+            const t = document.createElement('span');       // a whole view has nothing to fold
+            t.className = 'section-piece-title';
+            t.textContent = title;
+            head.appendChild(t);
+        } else {
+            head.appendChild(button((pieceFolded ? '▸' : '▾') + ' ' + title,
+                pieceFolded ? 'Show the piece: every section in the order it plays' : 'Fold the piece away', () => {
+                    pieceFolded = !pieceFolded;
+                    try { localStorage.setItem(PIECE_KEY, pieceFolded ? '1' : '0'); } catch { /* ignore */ }
+                    render();
+                }, 'section-piece-toggle'));
+        }
 
         const swatch = document.createElement('span');
         swatch.className = 'section-piece-swatch';
@@ -734,20 +745,7 @@ export function createSectionEditor(opts = {}) {
         // --- The library row ---
         const row = document.createElement('div');
         row.className = 'section-pick-row';
-        const pickSel = document.createElement('select');
-        pickSel.className = 'section-pick';
-        pickSel.title = 'Every section, in the piece or not — pick one to edit it';
-        for (const s of project.sections) {
-            const n = sectionUsage(project, s.id).length;
-            const opt = document.createElement('option');
-            opt.value = s.id;
-            opt.textContent = s.name + (n === 0 ? ' · unused' : n > 1 ? ` · ×${n}` : '');
-            if (s.id === sec().id) opt.selected = true;
-            pickSel.appendChild(opt);
-        }
-        pickSel.value = sec().id;
-        pickSel.addEventListener('change', () => pickSection(pickSel.value));
-        row.appendChild(pickSel);
+        row.appendChild(sectionSelect(project));
 
         row.appendChild(button('+ Add to piece', 'Place this section at the end of the piece — again, if it is there already', () => {
             const entry = session.placeSection(sec().id, undefined, 'section-editor');
@@ -808,9 +806,29 @@ export function createSectionEditor(opts = {}) {
         piece.appendChild(row);
     }
 
+    /** Every section in a list: which one is edited, and a switch to another. */
+    function sectionSelect(project) {
+        const pickSel = document.createElement('select');
+        pickSel.className = 'section-pick';
+        pickSel.title = 'Every section, in the piece or not — pick one to edit it';
+        for (const s of project.sections) {
+            const n = sectionUsage(project, s.id).length;
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = s.name + (n === 0 ? ' · unused' : n > 1 ? ` · ×${n}` : '');
+            if (s.id === sec().id) opt.selected = true;
+            pickSel.appendChild(opt);
+        }
+        pickSel.value = sec().id;
+        pickSel.addEventListener('change', () => pickSection(pickSel.value));
+        return pickSel;
+    }
+
     function renderToolbar(project) {
         toolbar.innerHTML = '';
-
+        // With the piece on a view of its own, nothing else here says which
+        // section this is.
+        if (opts.pieceApart) toolbar.appendChild(sectionSelect(project));
 
         // Play, Stop and BPM used to be here too; they are the transport
         // bar's now, above every panel, with a Section/Pattern switch.
@@ -2148,6 +2166,7 @@ export function createSectionEditor(opts = {}) {
 
     return {
         element: root,
+        pieceElement: piece,        // in `element`, unless `pieceApart`
         render,
         getSelectedPatternId() { return selectedPatternId; },
         getSelectedClipId() { return selectedClipId; },

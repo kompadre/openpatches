@@ -242,7 +242,7 @@ body {
 .profile-item { display: flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0; border-top: 1px solid #2a3558; }
 .profile-item-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-item-when { color: #999; font-size: 0.72rem; white-space: nowrap; }
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-height: 600px) and (max-width: 1000px) and (pointer: coarse) and (orientation: landscape) {
     .profile-item, .collab-row { flex-wrap: wrap; }
     .profile-item-name { flex-basis: 100%; }
     .profile-item-when { flex: 1 1 auto; }
@@ -3431,7 +3431,7 @@ button.voicebank-patch:focus-visible {
 .share-new-code { margin-bottom: 0.8rem; }
 .share-error { color: #ff8a80; }
 .share-error:empty { display: none; }
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-height: 600px) and (max-width: 1000px) and (pointer: coarse) and (orientation: landscape) {
     .share-field { grid-template-columns: 1fr; gap: 0.2rem; }
 }
 
@@ -3902,7 +3902,7 @@ button.voicebank-patch:focus-visible {
 /* A phone shows the Scope as a page of its own, so the cards share its
    height two across rather than sitting in a strip at the top with the
    screen empty under them. */
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-height: 600px) and (max-width: 1000px) and (pointer: coarse) and (orientation: landscape) {
     .dock-panel-scope { padding: 0; }
     .dock-panel-scope .scope { padding: 6px; }
     .dock-panel-scope .scope-cards {
@@ -4704,7 +4704,7 @@ button.voicebank-patch:focus-visible {
 }
 
 /* Mobile: stack layout */
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-height: 600px) and (max-width: 1000px) and (pointer: coarse) and (orientation: landscape) {
     .dx7-top-row {
         grid-template-columns: 1fr;
         height: auto;
@@ -5678,9 +5678,12 @@ footer {
     max-width: 180px;
 }
 
-/* --- Mobile Responsiveness --- */
+/* --- Phones ---
+   These three queries are the ones in components/phone.js; keep them the
+   same. PHONE is a phone either way up, "Upright only" and "Sideways" the two
+   ways it can be held. */
 
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-height: 600px) and (max-width: 1000px) and (pointer: coarse) and (orientation: landscape) {
     /* Mobile: no grid, piano-dock is fixed overlay */
     #page-content {
         display: block;
@@ -5962,10 +5965,6 @@ footer {
         width: 100% !important;
         max-width: 100vw !important;
     }
-    @media (orientation: landscape) {
-        .pianoroll-row { flex-direction: row !important; }
-    }
-    
     .pianoroll-container {
         flex: 1;
         min-height: 200px;
@@ -5987,116 +5986,7 @@ footer {
 
     .pianoroll-hint { display: none !important; }
 
-    /* The Mixer on a phone: the eight strips as rows sharing the panel's
-       height — side by side they were slivers over an empty screen, with
-       the M/S row spilling out of them. Each row is two lines: number,
-       name, value, FX and buttons; under them the fader, lying down, the
-       row's full width. The fill follows (--vol becomes a width) and so does the
-       drag (voicebank.js reads the axis off the fader's shape). */
-    .dock-panel-mixer .voicebank {
-        flex: 1;
-        min-height: 0;
-        display: flex;
-        flex-direction: column;
-    }
-    .dock-panel-mixer .voicebank-list {
-        flex: 1;
-        min-height: 0;
-        flex-direction: column;
-        gap: 4px;
-        padding: 6px;
-    }
-    .dock-panel-mixer .voicebank-item {
-        flex: 1 1 0;
-        max-width: none;
-        min-height: 64px;
-        max-height: 96px;
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr) auto auto;
-        grid-template-areas:
-            "num   name  meta  ctrl"
-            "fader fader fader fader";
-        grid-template-rows: auto 1fr;
-        align-items: center;
-        gap: 6px 8px;
-        padding: 6px 8px;
-    }
-    .dock-panel-mixer .voicebank-item.voicebank-empty {
-        display: flex;
-        flex-direction: row;
-        justify-content: flex-start;
-        gap: 8px;
-    }
-    .dock-panel-mixer .voicebank-head {
-        grid-area: num;
-        gap: 6px;
-    }
-    .dock-panel-mixer .voicebank-slot-num {
-        grid-area: auto;
-        font-size: 0.75rem;
-        line-height: 20px;
-        min-width: 22px;
-    }
-    .dock-panel-mixer .voicebank-name {
-        grid-area: name;
-        font-size: 0.8rem;
-    }
-    .dock-panel-mixer button.voicebank-patch { justify-self: start; min-height: 28px; padding: 1px 11px 1px 0; text-align: left; }
-    .dock-panel-mixer button.voicebank-patch::after { right: 0; }
     .patch-menu-item { min-height: 40px; font-size: 0.85rem; }
-    .dock-panel-mixer .voicebank-meta { grid-area: meta; width: auto; gap: 4px; }
-    /* Room on the right for the corner remove button. */
-    .dock-panel-mixer .voicebank-strip-controls { grid-area: ctrl; gap: 4px; margin-right: 30px; }
-    .dock-panel-mixer .voicebank-remove { top: 6px; right: 6px; }
-    /* The spanner goes under it, at the end of the fader's line. */
-    .dock-panel-mixer .voicebank-edit { top: auto; bottom: 6px; left: auto; right: 6px; width: 28px; height: 28px; font-size: 0.8rem; }
-    .dock-panel-mixer .voicebank-add { min-height: 28px; padding: 3px 12px; font-size: 0.75rem; }
-    .dock-panel-mixer .voicebank-engine { height: 28px; padding: 0 7px; font-size: 0.65rem; }
-    .dock-panel-mixer .voicebank-fx { height: 28px; min-width: 28px; }
-    .dock-panel-mixer .voicebank-mute,
-    .dock-panel-mixer .voicebank-solo,
-    .dock-panel-mixer .voicebank-play,
-    .dock-panel-mixer .voicebank-remove {
-        width: 28px;
-        height: 28px;
-        font-size: 0.8rem;
-    }
-    /* The row is the grid item now; the fader lies down inside it with the
-       meter beside it. (The meter is built horizontal here too —
-       voicebank.js asks for that off the same media query.) */
-    .dock-panel-mixer .voicebank-fader-row {
-        grid-area: fader;
-        align-items: center;
-        gap: 6px;
-        min-height: 24px;
-        width: auto;
-        margin-right: 32px;     /* the spanner's corner */
-    }
-    .dock-panel-mixer .voicebank-fader-row .voicebank-fader {
-        flex: 1 1 auto;
-        width: auto;
-        height: 100%;
-        min-height: 24px;
-        cursor: ew-resize;
-    }
-    .dock-panel-mixer .meter-wrap {
-        flex: 0 0 104px;
-        width: 104px;
-    }
-    /* Room for a finger: the light is the same size, its target is not. */
-    .dock-panel-mixer .meter-clip { width: 12px; }
-    .dock-panel-mixer .voicebank-volume-overlay {
-        top: 0;
-        height: 100%;
-        width: calc(var(--vol, 0) * 100%);
-    }
-    .dock-panel-mixer .voicebank-vol {
-        font-size: 0.75rem;
-        min-width: 2em;
-        text-align: right;
-    }
-    .dock-panel-mixer .voicebank-fx { padding: 2px 7px; }
-    .dock-panel-mixer .voicebank-fx-label { font-size: 0.7rem; }
 
     /* Keyboard recording controls */
     .kb-controls {
@@ -6266,6 +6156,119 @@ footer {
         font-size: 0.75rem;
         padding: 4px 8px;
     }
+}
+
+/* Upright only */
+@media (max-width: 600px) and (orientation: portrait), (max-width: 600px) and (not (pointer: coarse)) {
+    /* The Mixer on an upright phone: the eight strips as rows sharing the panel's
+       height — side by side they were slivers over an empty screen, with
+       the M/S row spilling out of them. Each row is two lines: number,
+       name, value, FX and buttons; under them the fader, lying down, the
+       row's full width. The fill follows (--vol becomes a width) and so does the
+       drag (voicebank.js reads the axis off the fader's shape). */
+    .dock-panel-mixer .voicebank {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    .dock-panel-mixer .voicebank-list {
+        flex: 1;
+        min-height: 0;
+        flex-direction: column;
+        gap: 4px;
+        padding: 6px;
+    }
+    .dock-panel-mixer .voicebank-item {
+        flex: 1 1 0;
+        max-width: none;
+        min-height: 64px;
+        max-height: 96px;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
+        grid-template-areas:
+            "num   name  meta  ctrl"
+            "fader fader fader fader";
+        grid-template-rows: auto 1fr;
+        align-items: center;
+        gap: 6px 8px;
+        padding: 6px 8px;
+    }
+    .dock-panel-mixer .voicebank-item.voicebank-empty {
+        display: flex;
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 8px;
+    }
+    .dock-panel-mixer .voicebank-head {
+        grid-area: num;
+        gap: 6px;
+    }
+    .dock-panel-mixer .voicebank-slot-num {
+        grid-area: auto;
+        font-size: 0.75rem;
+        line-height: 20px;
+        min-width: 22px;
+    }
+    .dock-panel-mixer .voicebank-name {
+        grid-area: name;
+        font-size: 0.8rem;
+    }
+    .dock-panel-mixer button.voicebank-patch { justify-self: start; min-height: 28px; padding: 1px 11px 1px 0; text-align: left; }
+    .dock-panel-mixer button.voicebank-patch::after { right: 0; }
+    .dock-panel-mixer .voicebank-meta { grid-area: meta; width: auto; gap: 4px; }
+    /* Room on the right for the corner remove button. */
+    .dock-panel-mixer .voicebank-strip-controls { grid-area: ctrl; gap: 4px; margin-right: 30px; }
+    .dock-panel-mixer .voicebank-remove { top: 6px; right: 6px; }
+    /* The spanner goes under it, at the end of the fader's line. */
+    .dock-panel-mixer .voicebank-edit { top: auto; bottom: 6px; left: auto; right: 6px; width: 28px; height: 28px; font-size: 0.8rem; }
+    .dock-panel-mixer .voicebank-add { min-height: 28px; padding: 3px 12px; font-size: 0.75rem; }
+    .dock-panel-mixer .voicebank-engine { height: 28px; padding: 0 7px; font-size: 0.65rem; }
+    .dock-panel-mixer .voicebank-fx { height: 28px; min-width: 28px; }
+    .dock-panel-mixer .voicebank-mute,
+    .dock-panel-mixer .voicebank-solo,
+    .dock-panel-mixer .voicebank-play,
+    .dock-panel-mixer .voicebank-remove {
+        width: 28px;
+        height: 28px;
+        font-size: 0.8rem;
+    }
+    /* The row is the grid item now; the fader lies down inside it with the
+       meter beside it. (The meter is built horizontal here too —
+       voicebank.js asks for that off the same media query.) */
+    .dock-panel-mixer .voicebank-fader-row {
+        grid-area: fader;
+        align-items: center;
+        gap: 6px;
+        min-height: 24px;
+        width: auto;
+        margin-right: 32px;     /* the spanner's corner */
+    }
+    .dock-panel-mixer .voicebank-fader-row .voicebank-fader {
+        flex: 1 1 auto;
+        width: auto;
+        height: 100%;
+        min-height: 24px;
+        cursor: ew-resize;
+    }
+    .dock-panel-mixer .meter-wrap {
+        flex: 0 0 104px;
+        width: 104px;
+    }
+    /* Room for a finger: the light is the same size, its target is not. */
+    .dock-panel-mixer .meter-clip { width: 12px; }
+    .dock-panel-mixer .voicebank-volume-overlay {
+        top: 0;
+        height: 100%;
+        width: calc(var(--vol, 0) * 100%);
+    }
+    .dock-panel-mixer .voicebank-vol {
+        font-size: 0.75rem;
+        min-width: 2em;
+        text-align: right;
+    }
+    .dock-panel-mixer .voicebank-fx { padding: 2px 7px; }
+    .dock-panel-mixer .voicebank-fx-label { font-size: 0.7rem; }
 }
 
 /* ===== Section editor — time runs down ===== */
@@ -6784,7 +6787,7 @@ footer {
 .section-empty { padding: 0.5rem; color: #777; font-style: italic; }
 .section-status { min-height: 1em; padding: 0 0.4rem; color: #e9a045; font-size: 0.7rem; }
 
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-height: 600px) and (max-width: 1000px) and (pointer: coarse) and (orientation: landscape) {
     /* Icons only in the bar, labels in the title attribute (the Misc
        menu shows its labels, see .dock-misc-menu). */
     .dock-tab span:last-child { display: none; }
@@ -7038,13 +7041,6 @@ footer {
     background: var(--peer-color, #f0a030); color: #111; pointer-events: none; white-space: nowrap;
 }
 
-/* Phones: the Piece panel is desktop-first for now (2026-11-15). The strip
-   is hidden so the grid keeps its height; the header and the library row
-   still switch, add and place sections. A phone layout is next session's. */
-@media (max-width: 600px) {
-    .section-piece-strip { display: none; }
-}
-
 /* --- Piece panel: dragging blocks, and the block menu --- */
 .section-piece-strip { position: relative; }
 .section-piece-strip.drag-active .section-piece-block { cursor: grabbing; }
@@ -7085,3 +7081,261 @@ footer {
 }
 /* Someone else editing this section (presence.js): the alias tag sits inside the block. */
 .section-piece-block.peer-editing::after { top: 1px; right: 1px; }
+
+/* ============================================================
+   Phones, sideways: every view is a full screen of its own.
+
+   There is width to spare and hardly any height (about 300 to 390 px), so
+   nothing that is always there may take a row of its own: the tabs are a
+   rail down the left, and the menu, the transport and the project's name
+   share the one line at the top.
+   ============================================================ */
+@media (max-height: 600px) and (max-width: 1000px) and (pointer: coarse) and (orientation: landscape) {
+    :root { --rail-w: 48px; --name-w: 7.5rem; }
+    body { overflow: hidden; }
+
+    /* The top line: the menu bar keeps its two ends, the transport sits
+       between them (it lives in the dock, which starts at the top here). */
+    .menu-bar {
+        position: fixed;
+        inset: 0 0 auto auto;
+        width: var(--name-w);
+        height: var(--header-h);
+        padding: 0 0.4rem;
+        justify-content: flex-end;
+        background: transparent;
+        border: none;
+    }
+    .menu-brand { display: none; }
+    .hamburger {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: var(--rail-w);
+        height: var(--header-h);
+        padding: 0;
+    }
+    .menu-status { min-width: 0; padding: 0; }
+    .menu-collab-chip { min-width: 0; }
+    /* One of the two: what is going on in a session matters more. */
+    .menu-collab-chip:not([style*="none"]) ~ .menu-status { display: none; }
+    /* The menus side by side, instead of one long list. */
+    .menu-bar.menu-open .menu-items { flex-direction: row; left: var(--rail-w); padding: 0.4rem; }
+    .menu-bar.menu-open .menu-item { flex: 1 1 0; width: auto; min-width: 0; }
+    .menu-bar.menu-open .menu-label { padding: 0.4rem 0.5rem; font-size: 0.85rem; }
+    .menu-bar.menu-open .menu-dropdown { padding: 0.1rem 0; min-width: 0; }
+    .menu-bar.menu-open .menu-dropdown button { padding: 0.5rem; font-size: 0.8rem; }
+
+    #piano-dock { top: 0; padding: 0; }
+    .piano-dock-inner {
+        box-sizing: border-box;
+        height: 100%;
+        padding: var(--header-h) 0 0 var(--rail-w);
+    }
+    .dock-top { position: static; display: contents; }
+    .transport-bar {
+        position: absolute;
+        top: 0;
+        left: var(--rail-w);
+        right: var(--name-w);
+        width: auto;
+        justify-self: stretch;
+        height: var(--header-h);
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        padding: 0 4px;
+        background: transparent;
+        border: none;
+    }
+    .transport-btn { min-height: 28px; }
+    .transport-split .transport-play { min-width: 0; }
+    .meter-wrap.transport-meter { flex: 1 1 40px; order: 0; margin: 0 4px; }
+    .transport-groove { position: relative; }
+    .transport-groove-panel {
+        left: auto;
+        right: 0;
+        width: 19rem;
+        max-height: calc(100vh - var(--header-h) - 8px);
+        overflow-y: auto;
+    }
+
+    .dock-tabs {
+        position: absolute;
+        top: var(--header-h);
+        left: 0;
+        bottom: 0;
+        width: var(--rail-w);
+        height: auto;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        border-top: none;
+        border-right: 1px solid #222;
+    }
+    .dock-tabs > .dock-tab {
+        flex: 1 1 0;
+        min-height: 0;
+        width: 100%;
+        padding: 0;
+        border: none;
+        border-left: 3px solid transparent;
+        font-size: 1rem;
+    }
+    .dock-tabs > .dock-tab.active { border-bottom: none; border-left-color: #e94560; }
+    .dock-misc-menu {
+        top: auto;
+        left: var(--rail-w);
+        right: auto;
+        bottom: 0;
+        border: 1px solid #333;
+    }
+    .dock-misc-menu .dock-tab { height: 42px; }
+
+    .dock-panel { max-width: none; }
+
+    /* Patches: the other projects beside the sky, not above it. */
+    .dock-panel-canvas.has-shelf.active { flex-direction: row; align-items: stretch; }
+    .project-shelf {
+        width: 13rem;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        border-bottom: none;
+        border-right: 1px solid #333;
+    }
+    .project-shelf.folded { width: auto; }
+    .project-shelf-list { flex-direction: column; flex: 1; min-height: 0; overflow: hidden auto; }
+    .project-card { flex: 0 0 auto; max-height: none; }
+    .project-card-tracks { display: none; }
+
+    /* The keyboard: one line that folds it (the Pattern editor's own buttons
+       are on it too), and the keys with their octaves beside them. */
+    .dock-panel-pianoroll.active {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) 30px auto;
+        align-items: stretch;
+        overflow: hidden;
+    }
+    .dock-panel-tracker { overflow: hidden; }
+    .dock-panel-pianoroll .pianoroll-row { grid-column: 1 / -1; max-height: none; height: 100%; min-height: 0; }
+    .dock-panel-pianoroll .kb-toggle { grid-area: 2 / 1; width: auto; padding-right: 1rem; }
+    .dock-panel-pianoroll .kb-controls {
+        grid-area: 2 / 2;
+        width: auto;
+        flex-wrap: nowrap;
+        gap: 8px;
+        padding: 0 6px;
+        background: transparent;
+        border: none;
+        border-top: 1px solid #2a2a3e;
+    }
+    .dock-panel-pianoroll .keyboard-wrapper { grid-area: 3 / 1 / auto / -1; }
+    .kb-btn { padding: 4px 10px; }
+    .kb-toggle { height: 30px; background: #0d0d1a; }
+    .keyboard-wrapper { display: flex; align-items: stretch; }
+    .dock-panel-pianoroll .keyboard,
+    .dock-panel-tracker .keyboard { flex: 1 1 0; width: auto !important; min-width: 0; height: 92px !important; }
+    .kb-octave-row { order: -1; flex: 0 0 44px; width: 44px; flex-direction: column; padding: 0 4px 0 0; gap: 2px; }
+    .kb-octave-btn { padding: 0; font-size: 0.75rem; }
+
+    /* The Pattern editor: its tools on one line that scrolls sideways,
+       instead of a menu behind a button. */
+    .pianoroll-container {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-rows: 36px minmax(0, 1fr);
+        padding: 0;
+        min-height: 0;
+        overflow: hidden;
+    }
+    .pianoroll-controls { width: auto; margin: 0; flex-wrap: nowrap; }
+    .pianoroll-controls .pianoroll-more { display: none !important; }
+    .pianoroll-more-menu {
+        display: flex !important;
+        flex-wrap: nowrap;
+        align-items: center;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding: 0 4px;
+        background: transparent;
+        border: none;
+    }
+    .pianoroll-more-menu > * { flex: 0 0 auto; white-space: nowrap; }
+    .pianoroll-more-menu .pianoroll-btn { min-height: 28px; }
+    .pianoroll-scroll { grid-column: 1 / -1; align-self: stretch; min-height: 0; }
+    .pianoroll-legend { display: none; }
+
+    /* The Tracker: its tools on one such line too. */
+    .tracker-controls { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 0 0.4rem; height: 36px; }
+    .tracker-controls > * { flex: 0 0 auto; white-space: nowrap; }
+    .tracker-container { flex: 1 1 0; height: auto; }
+
+    /* The Section: the patterns beside the grid, not under it. */
+    .section-editor {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 11rem;
+        grid-template-rows: auto minmax(0, 1fr) auto auto;
+        gap: 0 0.3rem;
+        height: 100%;
+    }
+    .section-toolbar { grid-column: 1 / -1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-height: 36px; }
+    .section-toolbar > * { flex: 0 0 auto; white-space: nowrap; }
+    .section-toolbar .section-btn { min-height: 28px; }
+    .section-toolbar .section-pick { max-width: 9rem; }
+    .section-grid { grid-area: 2 / 1; --section-track-w: 4rem; }
+    .section-clip-actions { grid-area: 3 / 1; }
+    .section-status { grid-area: 4 / 1; }
+    .section-library-head { white-space: nowrap; padding: 0.2rem 0.1rem; }
+    .section-library-bar { flex-wrap: wrap; }
+    .section-library-scope { padding: 0.25rem 0.5rem; }
+    .section-library { grid-area: 2 / 2 / -1 / 3; max-height: none; margin: 0; border-top: none; border-left: 1px solid #2a2a3e; }
+
+    /* The Mixer: strips again, as on a desktop, with room for a finger. */
+    .dock-panel-mixer.active { padding: 0; overflow: hidden; }
+    .dock-panel-mixer .voicebank { height: 100%; display: flex; flex-direction: column; border: none; }
+    .dock-panel-mixer .voicebank-header { padding: 0.15rem 0.5rem; }
+    .dock-panel-mixer .voicebank-list { flex: 1; min-height: 0; padding: 4px; gap: 4px; }
+    .dock-panel-mixer .voicebank-item { min-height: 0; max-width: none; gap: 3px; padding: 4px 3px; }
+    .dock-panel-mixer .voicebank-fader-row { min-height: 0; }
+    .dock-panel-mixer .voicebank-fader-row .voicebank-fader { flex-basis: 34px; }
+    /* FX, M, S and play two by two: in one row they are too small to hit,
+       and spill out of the strip on a small phone. */
+    .dock-panel-mixer .voicebank-strip-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 100%; }
+    .dock-panel-mixer .voicebank-strip-controls > * { width: 100%; height: 26px; font-size: 0.75rem; }
+    .dock-panel-mixer .voicebank-engine { height: 22px; font-size: 0.65rem; }
+    .dock-panel-mixer .voicebank-remove,
+    .dock-panel-mixer .voicebank-edit { width: 26px; height: 26px; top: 0; font-size: 0.75rem; }
+    .dock-panel-mixer .voicebank-edit { left: 0; }
+    .dock-panel-mixer .voicebank-remove { right: 0; }
+    .dock-panel-mixer .voicebank-add { min-height: 32px; min-width: 32px; }
+}
+
+/* The piece as a view of its own (phones): blocks a finger can hold. */
+.dock-panel-piece.active { overflow: hidden; }
+.dock-panel-piece .section-piece {
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    border: none;
+    padding: 0.4rem;
+    gap: 0.5rem;
+}
+.dock-panel-piece .section-piece-title { font-weight: 600; color: #ccc; white-space: nowrap; }
+.dock-panel-piece .section-piece-strip {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    align-content: flex-start;
+    gap: 5px;
+}
+.dock-panel-piece .section-piece-block {
+    height: 3.2rem;
+    width: max(4.6rem, calc(var(--block-bars, 1) * 1.1rem));
+    touch-action: pan-y;        /* sideways it is dragged, up and down it scrolls */
+}
+.dock-panel-piece .section-piece-block-name { font-size: 0.8rem; }
+.dock-panel-piece .section-piece-block-bars { font-size: 0.7rem; }
+.dock-panel-piece .section-btn { min-height: 32px; }
+.dock-panel-piece .section-pick { min-height: 32px; min-width: 8rem; }

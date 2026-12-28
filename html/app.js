@@ -2,6 +2,7 @@
 // Wires up file input, menu bar, canvas, toolbar, and import flows.
 
 import { parseSyxFile, voiceRawToBase64 } from './components/syx-parser.js';
+import { isPhone } from './components/phone.js';
 import { patternToMidi } from './components/midi-builder.js';
 import { batchRenderWaveforms } from './synth/dx7-synth.js';
 import { acquire, loadGuestSound, setGuestVolume, shutdownAll, extendIdle, playNoteRealtime, playNoteOnChannel, releaseAllNotes, sendVoiceSnapshot, setChannelVolume, base64ToUint8Array, renderOffline, isReady, getState, setOnStatusChange, setPianorollStop, emergencyStop, stopWhenHidden, playFile, trackSound, soundOf, sendFxSnapshot, setFxParam, setGlobalFxParam, setKitLive } from './synth/audio-manager.js';
@@ -773,7 +774,7 @@ function getCanvasOpts() {
                 if (pianoDockWrapper && pianoDockWrapper._voiceBank) {
                     pianoDockWrapper._voiceBank._addEntry(patch.name || 'Untitled', patch.voice_data, patch.name);
                 }
-                const isMobile = window.matchMedia('(max-width: 600px)').matches;
+                const isMobile = isPhone();
                 if (isMobile && pianoDockWrapper && pianoDockWrapper._showPianoroll) {
                     pianoDockWrapper._showPianoroll();
                 } else if (pianoDockWrapper) {
@@ -791,7 +792,7 @@ function getCanvasOpts() {
                 voiceData: patch.voice_data,
                 patchId: patch.name,
             });
-            const isMobile = window.matchMedia('(max-width: 600px)').matches;
+            const isMobile = isPhone();
             if (isMobile && pianoDockWrapper._showPianoroll) {
                 pianoDockWrapper._showPianoroll();
             } else {
@@ -809,7 +810,7 @@ function getCanvasOpts() {
                     pianoDockWrapper._voiceBank._addEntry(patch.name || 'Untitled', patch.voice_data, patch.name);
                 }
             }
-            const isMobile = window.matchMedia('(max-width: 600px)').matches;
+            const isMobile = isPhone();
             if (isMobile && pianoDockWrapper && pianoDockWrapper._showPianoroll) {
                 pianoDockWrapper._showPianoroll();
             } else {
@@ -926,7 +927,7 @@ function initToolbar() {
     const pianoDock = document.getElementById('piano-dock');
     pianoDock.innerHTML = '';
 
-    const isMobile = window.matchMedia('(max-width: 600px)').matches;
+    const isMobile = isPhone();
     const playFn = (midi, durationMs, voiceData, channel, noteOpts) =>
         playNote(midi, voiceData || activeSyxVoiceData, durationMs, channel, noteOpts);
     const stopNoteFn = (midi, channel) => {

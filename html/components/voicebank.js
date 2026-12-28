@@ -1,6 +1,6 @@
 // VoiceBank — the Mixer. One vertical channel strip per slot: fader (drag
 // vertically, 0-127), Mute, Solo, preview and remove. Each entry has a
-// color that maps to pianoroll note colors. On a phone the strips are rows
+// color that maps to pianoroll note colors. On an upright phone the strips are rows
 // and the fader lies down (CSS only); the fill is a `--vol` fraction and
 // the drag reads its axis off the fader's shape, so both work unchanged.
 //
@@ -25,6 +25,7 @@
 // sendVoiceSnapshot speak effectiveVolume, so a snapshot can never un-mute
 // a channel behind the user's back.
 
+import { isPhone, isSideways, onTurn } from './phone.js';
 import { onPatchDroppedOnSlot, wireDropZone } from './slot-drop.js';
 import { voiceKey } from './patch-model.js';
 import { createTrack, setTrackSound, hasSound } from './project-model.js';
@@ -142,9 +143,7 @@ export function createVoiceBank(opts) {
     // writing two custom properties per strip is cheaper than it sounds and
     // keeps the drawing in CSS.
     function meterHorizontal() {
-        return typeof window !== 'undefined' && window.matchMedia
-            ? window.matchMedia('(max-width: 600px)').matches
-            : false;
+        return isPhone() && !isSideways();
     }
 
     function onMeterFrame(frame) {
@@ -936,6 +935,7 @@ export function createVoiceBank(opts) {
         }
     };
     container._render = render;
+    onTurn(render);     // rows upright, strips sideways: the meters are built for one or the other
     container._notifySnapshot = notifySnapshot;
 
     return container;

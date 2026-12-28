@@ -2,6 +2,8 @@
 // Each step highlights an element, opens a menu, and shows a modal.
 // Steps are extensible: add objects to STEPS array for new tutorial pages.
 
+import { isPhone } from './phone.js';
+
 const STORAGE_KEY = 'openpatches_tutorial';
 
 const STEPS = [
@@ -220,7 +222,7 @@ function showStep(index) {
     }
 
     // Cut a hole in the overlay around the highlighted element (skip on mobile)
-    var isMobile = window.innerWidth <= 600;
+    var isMobile = isPhone();
     if (highlightTarget && !isMobile) {
         var rect = highlightTarget.getBoundingClientRect();
         var pad = 6;
