@@ -14,6 +14,8 @@ import { test as base, expect } from '@playwright/test';
 // Keys read by html/components/tutorial.js and html/app.js on load.
 const TUTORIAL_KEY = 'openpatches_tutorial';
 const DEMO_OFFERED_KEY = 'openpatches_demo_offered';
+// "I know, I want portrait" (html/components/phone-screen.js).
+const PORTRAIT_KEY = 'openpatches_portrait_ok';
 
 /**
  * Console messages that are expected noise rather than a defect. Keep this
@@ -31,16 +33,19 @@ function isIgnored(text) {
 }
 
 export const test = base.extend({
+    /** False: an upright phone gets "Turn your phone" over the page, as a new visitor does. */
+    portraitOk: [true, { option: true }],
     /**
      * A page with first-run prompts suppressed and a console guard attached.
      * `errors` is live — assert on it at the end of a test, or let the
      * auto-check below fail the test for you.
      */
-    page: async ({ page }, use) => {
+    page: async ({ page, portraitOk }, use) => {
         await page.addInitScript(([tutorialKey, demoKey]) => {
             localStorage.setItem(tutorialKey, 'completed');
             localStorage.setItem(demoKey, '1');
         }, [TUTORIAL_KEY, DEMO_OFFERED_KEY]);
+        if (portraitOk) await page.addInitScript((key) => localStorage.setItem(key, '1'), PORTRAIT_KEY);
 
         const errors = [];
         page.on('pageerror', (err) => errors.push(`uncaught: ${err.message}`));

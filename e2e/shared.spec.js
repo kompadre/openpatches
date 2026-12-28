@@ -260,7 +260,7 @@ test('Delete All Data logs out, says so, and leaves what is online', async ({ pa
 test('on a phone it is under Misc, and fits', async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL: test.info().project.use.baseURL });
     const page = await ctx.newPage();
-    await page.addInitScript(() => { localStorage.setItem('openpatches_tutorial', 'completed'); localStorage.setItem('openpatches_demo_offered', '1'); });
+    await page.addInitScript(() => { localStorage.setItem('openpatches_tutorial', 'completed'); localStorage.setItem('openpatches_demo_offered', '1'); localStorage.setItem('openpatches_portrait_ok', '1'); });
     if (!REAL) await page.route(/\/api\/shared/, standIn());
     await page.goto('/index.html');
     await page.locator('.dock-tab-misc').tap();

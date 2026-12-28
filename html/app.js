@@ -3,6 +3,7 @@
 
 import { parseSyxFile, voiceRawToBase64 } from './components/syx-parser.js';
 import { isPhone } from './components/phone.js';
+import { createPhoneScreen } from './components/phone-screen.js';
 import { patternToMidi } from './components/midi-builder.js';
 import { batchRenderWaveforms } from './synth/dx7-synth.js';
 import { acquire, loadGuestSound, setGuestVolume, shutdownAll, extendIdle, playNoteRealtime, playNoteOnChannel, releaseAllNotes, sendVoiceSnapshot, setChannelVolume, base64ToUint8Array, renderOffline, isReady, getState, setOnStatusChange, setPianorollStop, emergencyStop, stopWhenHidden, playFile, trackSound, soundOf, sendFxSnapshot, setFxParam, setGlobalFxParam, setKitLive } from './synth/audio-manager.js';
@@ -1239,6 +1240,13 @@ document.querySelectorAll('.menu-dropdown button').forEach(btn => {
     btn.addEventListener('click', () => {
         if (menuBar) menuBar.classList.remove('menu-open');
     });
+});
+
+createPhoneScreen({
+    log: appendLog,
+    bar: menuBar,
+    fillItem: document.getElementById('menu-full-screen'),
+    askItem: document.getElementById('menu-ask-turn'),
 });
 
 // --- Project menu ---

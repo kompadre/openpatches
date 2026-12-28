@@ -172,6 +172,8 @@ test('the Mixer stands its strips up, buttons inside them', async ({ page }) => 
 });
 
 test('turning the phone changes the arrangement, not the page: same view, right keys and meters', async ({ page }) => {
+    // Turning it goes full screen, and a full window cannot be given a size.
+    await page.addInitScript(() => { Element.prototype.requestFullscreen = async () => { throw new TypeError('not here'); }; });
     await page.setViewportSize(UPRIGHT);
     await openPhone(page);
     await seed(page);
@@ -191,6 +193,18 @@ test('turning the phone changes the arrangement, not the page: same view, right 
     // The black keys were placed again for the new widths.
     const last = await page.locator('.key.black').last().boundingBox();
     expect(last.x + last.width).toBeLessThan(UPRIGHT.width);
+});
+
+test('with the browser’s bars on, the end of the menu can be scrolled to', async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 230 });
+    await openPhone(page);
+    await page.locator('#hamburger').tap();
+    await page.locator('#menu-about').scrollIntoViewIfNeeded();
+    for (const id of ['#menu-load-demo', '#menu-donate']) {
+        await page.locator(id).scrollIntoViewIfNeeded();
+        const b = await page.locator(id).boundingBox();
+        expect(b.y + b.height, id).toBeLessThanOrEqual(231);
+    }
 });
 
 test('the menu opens as columns over the view and closes again', async ({ page }) => {

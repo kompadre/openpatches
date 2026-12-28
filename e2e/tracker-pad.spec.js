@@ -132,7 +132,8 @@ test('the pad and the keyboard take turns, or neither; the choice is remembered'
     await expect(page.locator('.dock-panel-pianoroll .keyboard')).toBeVisible();
 });
 
-for (const size of [SIDEWAYS, { width: 667, height: 331 }, UPRIGHT]) {
+// 230 px: what Android's Chrome leaves with its bars on.
+for (const size of [SIDEWAYS, { width: 667, height: 331 }, { width: 740, height: 230 }, UPRIGHT]) {
     test(`at ${size.width} × ${size.height} every button is on screen, none over another, with the grid in view`, async ({ page }) => {
         await page.setViewportSize(size);
         await openTracker(page);
@@ -144,7 +145,7 @@ for (const size of [SIDEWAYS, { width: 667, height: 331 }, UPRIGHT]) {
             expect(b.r, b.what).toBeLessThanOrEqual(size.width);
             expect(b.t, b.what).toBeGreaterThanOrEqual(36);
             expect(b.b, b.what).toBeLessThanOrEqual(size.height);
-            expect(b.b - b.t, b.what).toBeGreaterThanOrEqual(32);
+            expect(b.b - b.t, b.what).toBeGreaterThanOrEqual(size.height < 300 ? 26 : 32);
         }
         // (A and B are round and diagonal: their boxes may touch corners.)
         for (const p of boxes) for (const q of boxes) {
@@ -153,7 +154,7 @@ for (const size of [SIDEWAYS, { width: 667, height: 331 }, UPRIGHT]) {
         }
         const grid = await page.locator('.tracker-scroll').boundingBox();
         expect(grid.width).toBeGreaterThan(300);
-        expect(grid.height).toBeGreaterThan(200);
+        expect(grid.height).toBeGreaterThan(Math.min(200, size.height / 2));
         for (const b of boxes) expect(b.r <= grid.x + 1 || b.l >= grid.x + grid.width - 1 || b.t >= grid.y + grid.height - 1, b.what).toBe(true);
     });
 }

@@ -7177,6 +7177,45 @@ footer {
     .dock-panel-tracker.with-pad > .tpad { width: 100%; height: 100%; }
 }
 
+/* --- A phone's whole screen (phone-screen.js) --- */
+.turn-phone {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 20000;         /* above everything, the tutorial included */
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    padding: 1.5rem;
+    overflow-y: auto;
+    background: #0d0d1a;
+    text-align: center;
+}
+.turn-phone.open { display: flex; }
+.turn-phone-picture {
+    width: 64px;
+    height: 112px;
+    margin: 1.5rem;
+    border: 4px solid #e94560;
+    border-radius: 12px;
+    animation: turn-phone 3s ease-in-out infinite;
+}
+@keyframes turn-phone {
+    0%, 25% { transform: rotate(0); }
+    60%, 100% { transform: rotate(-90deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .turn-phone-picture { animation: none; transform: rotate(-90deg); }
+}
+.turn-phone-title { font-size: 1.5rem; }
+.turn-phone-text { max-width: 20rem; color: #aab; line-height: 1.4; }
+.turn-phone-hint:empty { display: none; }
+.turn-phone button { min-height: 48px; padding: 0 1.25rem; border-radius: 8px; font-size: 1rem; }
+.turn-phone-go { background: #e94560; border: none; color: #fff; font-weight: 600; }
+.turn-phone-portrait { background: transparent; border: 1px solid #3a3a55; color: #ccc; }
+.fill-screen { display: none; }
+
 /* ============================================================
    Phones, sideways: every view is a full screen of its own.
 
@@ -7212,6 +7251,21 @@ footer {
     }
     .menu-status { min-width: 0; padding: 0; }
     .menu-collab-chip { min-width: 0; }
+    /* The browser's bars are there and can go: a button at the line's end. */
+    body.can-fill { --name-w: 9.75rem; }
+    .can-fill .fill-screen {
+        display: block;
+        flex: 0 0 36px;
+        height: 30px;
+        margin-left: 6px;
+        padding: 0;
+        background: #e94560;
+        border: none;
+        border-radius: 6px;
+        color: #fff;
+        font-size: 1.1rem;
+        line-height: 1;
+    }
     /* One of the two: what is going on in a session matters more. */
     .menu-collab-chip:not([style*="none"]) ~ .menu-status { display: none; }
     /* The menus side by side, instead of one long list. */
@@ -7250,7 +7304,7 @@ footer {
         left: auto;
         right: 0;
         width: 19rem;
-        max-height: calc(100vh - var(--header-h) - 8px);
+        max-height: calc(100dvh - var(--header-h) - 8px);
         overflow-y: auto;
     }
 
@@ -7385,7 +7439,19 @@ footer {
     .dock-panel-tracker.with-pad .tracker-container { grid-area: 1 / 2; height: 100%; }
     .tpad-left { grid-area: 1 / 1; }
     .tpad-right { grid-area: 1 / 3; }
-    .dock-panel-tracker.with-pad > .tpad { width: auto; justify-content: space-evenly; }
+    .dock-panel-tracker.with-pad > .tpad {
+        /* With the browser's bars in the way some 230 px are left (dvh: as it
+           is now, vh is without them); every button still has to be there. */
+        --small: clamp(26px, 11dvh, 34px);
+        --cross: clamp(96px, calc(100dvh - var(--header-h) - 2 * var(--small) - 24px), 144px);
+        --ab: clamp(78px, calc(100dvh - var(--header-h) - 3 * var(--small) - 30px), 108px);
+        width: auto;
+        justify-content: space-evenly;
+    }
+    .tpad-small { min-height: 0; height: var(--small); }
+    .tpad-cross { width: var(--cross); height: var(--cross); }
+    .tpad-ab { height: var(--ab); }
+    .tpad-btn { width: calc(var(--ab) * 2 / 3); height: calc(var(--ab) * 2 / 3); }
 
     /* The Section: the patterns beside the grid, not under it. */
     .section-editor {

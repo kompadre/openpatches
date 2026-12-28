@@ -6,7 +6,7 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Phones: landscape, every view its own full screen — asked for 2026-12-28, P1 and tracker controls built, **"turn your phone" active**
+### Phones: landscape, every view its own full screen — asked for 2026-12-28, P1 and tracker controls built, **"turn your phone" ready for review**
 
 Landscape instead of portrait on phones (user). Sideways, a phone used to get
 the *desktop* page at 390 px of height: no tracker, no roll. Upright is
@@ -50,10 +50,20 @@ unwieldy too: one octave of keys, no way to edit the tracker's grid.
   - [Pad | Keys] on the tools line, a tap on the lit one folds it
     (`openpatches_tracker_pane`). The Pattern editor's keyboard folds separately.
   - A CDP touch sequence cannot lift one finger of several: e2e lifts all.
-- **Turn your phone** (agreed): the overlay and its way out; on Android a
-  fullscreen button that locks landscape, and landscape when installed. iPhones
-  cannot be locked, as far as known: the overlay says to switch the rotation
-  lock off. Rotating the page by CSS was rejected: 11 files read pointer
+- **Turn your phone** (agreed), and the browser's bars, which left a sideways
+  phone hardly any height (user). **Built 2026-12-28, ready for review**; e2e
+  `phone-screen`, unit `manifest`; not yet tried on a real phone.
+  - `phone-screen.js`: the overlay; its button goes full screen and locks
+    landscape. "I know, I want portrait" is remembered
+    (`openpatches_portrait_ok`), Help › Ask Me to Turn the Phone takes it back.
+  - Turning the phone asks for full screen by itself (Chrome allows it inside
+    `screen.orientation`'s change event only), until it was left once; ⛶ in the
+    top line while the bars are there, Help › (Leave) Full Screen.
+  - `html/manifest.json` and icons: from the home screen it opens without bars,
+    sideways. iPhones have no full screen or lock, as far as known: the overlay
+    speaks of the rotation lock and the home screen.
+  - With the bars on some 230 px are left: the pad shrinks to fit (`dvh`).
+  - e2e: the fixture sets "portrait is fine"; `portraitOk: false` for a new visitor. Rotating the page by CSS was rejected: 11 files read pointer
   positions, and the phone's own keyboard would still come up sideways.
 - **The rest** (agreed): Shared, Edit, Scope, Device, Log, dialogs, typing with
   the phone's keyboard open, the tutorial; the phone tests move to landscape.

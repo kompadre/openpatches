@@ -20,6 +20,8 @@ const matches = (q) => { const m = query(q); return !!m && m.matches; };
 
 export const isPhone = () => matches(PHONE);
 export const isSideways = () => matches(SIDEWAYS);
+/** A phone in the hand and upright: one that could be turned, not a narrow window. */
+export const isUprightTouch = () => isPhone() && !isSideways() && matches('(pointer: coarse)');
 
 /** Call `fn(sideways)` whenever the phone is turned. Returns the unsubscribe. */
 export function onTurn(fn) {
