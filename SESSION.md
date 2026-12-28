@@ -201,8 +201,8 @@ rewrote the notes by an octave (4538887); replaced.
 - **Key** (user): root and scale, C major by default; `project.key = {root,
   scale}`, absent for C major, `components/key.js`. It moves no notes. The
   Transpose list names the key heard, "+2 · D maj": always the key's own scale.
-- The Piece panel folded shows its title only (user); before, the section's name,
-  tempo and the block playing stayed.
+- The Piece panel folded hides them; the section's name and tempo and the block
+  playing stay (user).
 - Unit `transpose`, e2e `transpose`.
 
 ### Recent patches: any dealing with a patch — asked for 2026-12-28, ready for review
@@ -1163,6 +1163,9 @@ yet stable enough to be an AGENTS.md rule.)_
   gap and fails about a third of the time beside other workers — run it with
   `--workers=1`. `scope` › "draws the voice that sounds" sometimes reads an empty
   canvas (about 3 in 10 at `1d49e07`).
+- **A rare unit failure:** `piece-render` › "humanize comes out the same" ('no
+  nudge') failed 1 run in 80 on 2026-12-28. The nudges come from the random
+  track id, and it wants one of two notes to be late.
 - **One selection at a time spans three editors** (2026-11-23, CHANGELOG):
   `selection-bus.js` carries roll, Section **and** the Tracker. The Tracker
   publishes on any canvas mousedown, on `extendFromCursor` and on `armStamp`,

@@ -60,13 +60,14 @@ test('a section placed twice plays twice; − From piece leaves it in the list',
     await expect(page.locator('.section-piece-usage')).toHaveText('not in the piece');
 });
 
-test('folded, the Piece panel is its title only', async ({ page }) => {
+test('folded, the Piece header still names the section on screen', async ({ page }) => {
     await openApp(page);
     await openSectionPane(page);
     await page.locator('.section-add').click();
     await page.locator('.section-piece-toggle').click();
-    await expect(page.locator('.section-piece')).toHaveText('▸ Piece · 0 bars');
-    await expect(page.locator('.section-piece :is(input, select)')).toHaveCount(0);
+    await expect(page.locator('.section-piece-block')).toHaveCount(0);
+    await expect(page.locator('.section-name')).toHaveValue('Section 2');
+    await expect(page.locator('.section-piece select')).toHaveCount(0);      // no key, no transposition
     await page.reload();
     await openSectionPane(page);
     await expect(page.locator('.section-piece-block')).toHaveCount(0);   // remembered
@@ -185,7 +186,7 @@ test('keyboard: Alt+arrows move the focused block, Delete takes it out', async (
     await expect(blocks.nth(1)).toBeFocused();
 });
 
-test('playback: the playing block is lit, double-click plays from a block, folding and unfolding keeps the count', async ({ page }) => {
+test('playback: the playing block is lit, double-click plays from a block, the folded header counts along', async ({ page }) => {
     await openApp(page);
     await openSectionPane(page);
     await page.locator('.section-add-track').click();
@@ -209,8 +210,6 @@ test('playback: the playing block is lit, double-click plays from a block, foldi
 
     await page.locator('.section-piece-toggle').click();
     await expect(page.locator('.section-piece-block')).toHaveCount(0);
-    await expect(page.locator('.section-piece-playing')).toHaveCount(0);
-    await page.locator('.section-piece-toggle').click();
     await expect(page.locator('.section-piece-playing')).toHaveText(/▶ [12] of 3/);
     await page.locator('.transport-stop').click();
     await expect(page.locator('.section-piece-playing')).toBeHidden();

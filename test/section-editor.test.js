@@ -1522,13 +1522,14 @@ describe('the Piece panel', () => {
         assert.match(h.btn('section-piece-toggle').textContent, /Piece · 0 bars/);
     });
 
-    test('folded, only the title is left; the fold is remembered', () => {
+    test('folded, the header still names the section on screen; the fold is remembered', () => {
         const h = one();
         h.btn('section-piece-toggle').dispatch('click', ev());
         assert.equal(blocks(h).length, 0, 'no strip');
         assert.equal(h.btn('section-pick'), null, 'no library row');
-        assert.match(h.btn('section-piece-toggle').textContent, /^▸ Piece · /);
-        assert.equal(h.root.querySelector('.section-piece-head').children.length, 1, 'nothing beside the title');
+        assert.equal(h.btn('section-name').value, 'Section 1', 'the name is in the header');
+        assert.ok(h.btn('section-bpm-start'), 'and the tempo');
+        assert.equal(h.btn('section-key') || h.btn('section-transpose'), null, 'the piece\'s key and transposition are not');
         assert.equal(localStorage.getItem('openpatches_section_piece'), '1');
         h.editor.destroy();
         const again = one();

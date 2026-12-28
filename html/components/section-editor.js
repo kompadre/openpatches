@@ -156,8 +156,8 @@ export function createSectionEditor(opts = {}) {
     const status = document.createElement('div');
     status.className = 'section-status';
     // The piece: the sections in play order, folding from the top as the
-    // pattern library folds from the bottom. Its header says which section
-    // is on screen; folded, only the title is left.
+    // pattern library folds from the bottom. Its header always says which
+    // section is on screen, folded or not.
     const piece = document.createElement('div');
     piece.className = 'section-piece';
     // `pieceApart`: the caller shows it as a view of its own (a phone).
@@ -284,13 +284,13 @@ export function createSectionEditor(opts = {}) {
 
     // --- The Piece panel ---
     //
-    // Header: fold toggle with the piece's length (all that is left when
-    // folded); the key and transposition; the edited section's colour,
-    // name, tempo and where it is used. Body: one block
-    // per entry of the arrangement, in play order, sized by bars and
-    // painted in the section's colour — every block of the edited section
-    // lit, the picked one most; then the library row: every section (used
-    // or not) in the select, and what to do with it.
+    // Header (always): fold toggle with the piece's length; the piece's key
+    // and transposition, unless folded; the edited section's colour, name,
+    // tempo and where it is used. Body: one block per entry of the
+    // arrangement, in play order, sized by bars and painted in the section's
+    // colour — every block of the edited section lit, the picked one most;
+    // then the library row: every section (used or not) in the select, and
+    // what to do with it.
 
     let pieceFolded = !opts.pieceApart && (() => { try { return localStorage.getItem(PIECE_KEY) === '1'; } catch { return false; } })();
     // Which placement of the edited section is meant — a chorus placed
@@ -648,11 +648,11 @@ export function createSectionEditor(opts = {}) {
                 }, 'section-piece-toggle'));
         }
 
-        piece.appendChild(head);
-        if (pieceFolded) return;
-
-        head.appendChild(keyField(project));
-        head.appendChild(transposeField(project));
+        // The piece's own; folded, the header is about the section only.
+        if (!pieceFolded) {
+            head.appendChild(keyField(project));
+            head.appendChild(transposeField(project));
+        }
 
         const swatch = document.createElement('span');
         swatch.className = 'section-piece-swatch';
@@ -723,12 +723,14 @@ export function createSectionEditor(opts = {}) {
             : uses.length === 1 ? '' : `${ordinal(at + 1)} of ${uses.length}`;
         usage.title = uses.length > 1 ? 'Placed ' + uses.length + ' times — an edit here changes every one' : '';
         head.appendChild(usage);
-        // Which block is playing — the name beside it is the
+        // Which block is playing, folded or not — the name beside it is the
         // playing section's already, since piece playback edits as it goes.
         const playingTag = document.createElement('span');
         playingTag.className = 'section-piece-playing';
         playingTag.title = 'The block the piece is playing';
         head.appendChild(playingTag);
+        piece.appendChild(head);
+        if (pieceFolded) { applyPiecePos(); return; }
 
         // --- The strip: one block per entry ---
         const strip = document.createElement('div');
