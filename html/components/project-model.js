@@ -1144,6 +1144,26 @@ export function patternUsage(project, patternId) {
         .map(s => s.id);
 }
 
+/**
+ * Move every note of the project by `semitones`, placed or not. Patterns that
+ * only drum tracks play stay: a kit's keys are drums, not pitches. All or
+ * nothing: if a note would leave MIDI's 0–127, none moves.
+ *
+ * @returns {{moved: number, outside: number}} notes moved, and notes in the way
+ */
+export function transposeProject(project, semitones) {
+    const drums = new Set(project.tracks.filter(t => t.engine === ENGINE_PERCUSSION).map(t => t.id));
+    const clips = project.sections.flatMap(s => s.clips);
+    const notes = Object.values(project.patterns).filter((p) => {
+        const uses = clips.filter(c => c.patternId === p.id);
+        return !uses.length || uses.some(c => !drums.has(c.trackId));
+    }).flatMap(p => p.notes);
+    const outside = notes.filter(n => n.midi + semitones < 0 || n.midi + semitones > 127).length;
+    if (outside) return { moved: 0, outside };
+    for (const n of notes) n.midi += semitones;
+    return { moved: notes.length, outside: 0 };
+}
+
 // --- Sections and the piece ---
 //
 // `project.sections` is the **library**: every section, used in the piece

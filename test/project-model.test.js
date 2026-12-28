@@ -595,3 +595,45 @@ describe('rest clips', () => {
         assert.equal(back.sections[0].clips[0].rest, true);
     });
 });
+
+describe('transposeProject', () => {
+    const midis = (p) => p.notes.map(n => n.midi);
+    function piece() {
+        const { project, pattern, section } = build();
+        pattern.notes.push({ midi: 60, start: 0, dur: 2, vel: 90 }, { midi: 72, start: 0, dur: 2 });
+        const kit = M.addTrack(project, { name: 'Kit', engine: 'percussion' });
+        const beat = addPattern(project, { name: 'Beat', notes: [{ midi: 36, start: 0, dur: 1 }] });
+        addClip(project, section, { trackId: kit.id, patternId: beat.id, startCol: 0 });
+        const loose = addPattern(project, { name: 'Loose', notes: [{ midi: 40, start: 0, dur: 1 }] });
+        return { project, pattern, section, beat, loose };
+    }
+
+    test('moves every note, placed or not, in place; drums stay', () => {
+        const { project, pattern, beat, loose } = piece();
+        const [first] = pattern.notes;
+        assert.deepEqual(M.transposeProject(project, 12), { moved: 3, outside: 0 });
+        assert.deepEqual([midis(pattern), midis(beat), midis(loose)], [[72, 84], [36], [52]]);
+        assert.equal(pattern.notes[0], first);
+        assert.equal(first.vel, 90);
+        M.transposeProject(project, -12);
+        assert.deepEqual([midis(pattern), midis(beat), midis(loose)], [[60, 72], [36], [40]]);
+    });
+
+    test('a pattern played by a kit and by a patch moves', () => {
+        const { project, section, beat } = piece();
+        addClip(project, section, { trackId: project.tracks[1].id, patternId: beat.id, startCol: 0 });
+        M.transposeProject(project, 12);
+        assert.deepEqual(midis(beat), [48]);
+    });
+
+    test('nothing moves when a note would leave 0–127', () => {
+        const { project, pattern, loose } = piece();
+        loose.notes[0].midi = 11;
+        assert.deepEqual(M.transposeProject(project, -12), { moved: 0, outside: 1 });
+        loose.notes[0].midi = 116;
+        assert.deepEqual(M.transposeProject(project, 12), { moved: 0, outside: 1 });
+        assert.deepEqual(midis(pattern), [60, 72]);
+        loose.notes[0].midi = 115;
+        assert.equal(M.transposeProject(project, 12).moved, 3);
+    });
+});

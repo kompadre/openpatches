@@ -38,6 +38,7 @@ import { importCandidates, planImport } from './components/project-merge.js';
 import { createCollab } from './components/collab.js';
 import { attachCollabChip, openCollabDialog } from './components/collab-panel.js';
 import { createUndo } from './components/undo.js';
+import { transposeProject } from './components/project-model.js';
 import { createShareApi } from './components/share-api.js';
 import { createSharedTab } from './components/shared-tab.js';
 import { openReportDialog } from './components/report-dialog.js';
@@ -1635,6 +1636,24 @@ function doUndo(what) {
 }
 undoButtons.undo.addEventListener('click', () => doUndo('undo'));
 undoButtons.redo.addEventListener('click', () => doUndo('redo'));
+
+// --- Transpose ---
+
+/** Every note of the project, an octave up (12) or down (-12): one step to undo. */
+async function transpose(semitones) {
+    if (projectSession.isRecordingEdit()) { appendLog('[transpose] Stop recording first'); return; }
+    // Notes typed just now are a step of their own, taken at the end of the tick.
+    if (pianoDockWrapper && pianoDockWrapper._tracker) pianoDockWrapper._tracker.commit();
+    await null;
+    const { moved, outside } = transposeProject(projectSession.get(), semitones);
+    const way = semitones > 0 ? 'up' : 'down';
+    if (outside) { appendLog(`Cannot transpose ${way}: ${outside} note${outside === 1 ? '' : 's'} would leave the MIDI range`); return; }
+    if (!moved) { appendLog('Nothing to transpose'); return; }
+    projectSession.update(() => {}, 'transpose');
+    appendLog(`Transposed ${moved} note${moved === 1 ? '' : 's'} ${way} an octave`);
+}
+document.getElementById('menu-octave-up').addEventListener('click', () => transpose(12));
+document.getElementById('menu-octave-down').addEventListener('click', () => transpose(-12));
 
 // Text fields keep their own undo; a slider or a list that still has the
 // focus does not count as one. Not while a button is held: the drag it

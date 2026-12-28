@@ -183,6 +183,19 @@ before anything is uploaded. One sound per import; several at once may come late
 - **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
   new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
 
+### Transpose the whole project by an octave — asked for 2026-12-28, ready for review
+
+File › Transpose Up / Down an Octave. It changes the notes (`transposeProject`
+in project-model.js), not how they are played, so exports, sharing and live
+sessions need nothing new.
+- Every pattern, placed or not; those only drum tracks play stay.
+- All or nothing: if a note would leave 0–127, none moves (said in the Log).
+- One undo step, "notes in N patterns"; notes just typed in the Tracker are a
+  step of their own before it.
+- The Pattern editor shows C2–C6 only: notes moved past that still play and are
+  in the Tracker, as before.
+- Unit: `project-model`, `undo`. e2e: `undo`.
+
 ### Recent patches: any dealing with a patch — asked for 2026-12-28, ready for review
 
 Not only those put on a track: also heard (rows, the Shared tab, the codebook),

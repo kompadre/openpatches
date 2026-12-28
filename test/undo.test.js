@@ -61,6 +61,19 @@ describe('undo and redo', () => {
         assert.equal(undo.redo(), null);
     });
 
+    test('transposing the project is one step, over all its patterns', async () => {
+        const other = session.createPattern({ name: 'Other', notes: [{ midi: 48, start: 0, dur: 1 }] }, 'test').id;
+        note(60, 0); note(72, 0); await tick();
+        const before = state();
+        pm.transposeProject(session.get(), 12);
+        session.update(() => {}, 'transpose'); await tick();
+        assert.equal(undo.next(), 'notes in 2 patterns');
+        undo.undo();
+        assert.equal(state(), before);
+        undo.redo();
+        assert.deepEqual([pat, other].map(id => session.getPattern(id).notes.map(n => n.midi).sort()), [[72, 84], [60]]);
+    });
+
     test('a removed track returns with its sound, effects and clips', async () => {
         session.update((p) => { p.tracks[0].fx.delay = true; }, 'voicebank-fx', 'tracks'); await tick();
         const before = state();

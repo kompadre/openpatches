@@ -101,3 +101,30 @@ test('in a text field Ctrl+Z is the field\'s own', async ({ page }) => {
     await page.keyboard.press('Control+z');
     expect(await notes(page)).toEqual([60]);
 });
+
+test('the whole project an octave up and down from the menu; what was just typed is a step of its own', async ({ page }) => {
+    await openApp(page);
+    await seed(page);
+    await page.locator('.dock-tab-tracker').click();
+    await page.locator('.tracker-canvas').click({ position: { x: 40, y: 4 * 16 + 8 } });
+    await page.keyboard.press('KeyQ');
+    await expect.poll(async () => (await notes(page)).length).toBe(2);
+    const before = await notes(page);
+    const moved = (by) => before.map(m => m + by);
+    const file = async (id) => {
+        await page.locator('[data-menu="file"] .menu-label').click();
+        await page.locator(id).click();
+    };
+    await file('#menu-octave-up');
+    await expect.poll(() => notes(page)).toEqual(moved(12));
+    expect(await page.evaluate(() => window.__opDock._pianoroll.getNotes().map(n => n.midi).sort())).toEqual(moved(12));
+    await file('#menu-octave-down');
+    await file('#menu-octave-down');
+    await expect.poll(() => notes(page)).toEqual(moved(-12));
+    for (const by of [0, 12, 0]) {
+        await page.keyboard.press('Control+z');
+        expect(await notes(page)).toEqual(moved(by));
+    }
+    await page.keyboard.press('Control+z');
+    expect(await notes(page)).toEqual([60]);
+});
