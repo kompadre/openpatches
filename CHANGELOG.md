@@ -2,6 +2,25 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-28: Phones sideways, the rest
+
+Completes the phone layout of the entry below. Commit 9da358a; played on a real phone by the user.
+
+- **Edit** is two halves that scroll by themselves: the patch, and its parameters. **Scope**, **Device** and **Log** fill the view.
+- **Dialogs** take nearly the whole low height and stay above the phone's own keyboard, with the field being typed in kept in view (`keepAboveKeyboard`, `modal.js`).
+- **Tutorial:** texts for phones where a phone does it differently, and the tab a step is about stays lit. Fixed: started again right after loading, it fell back to step 1.
+- The phone tests run sideways; what only exists upright has a block of its own.
+
+Tests: 1928 unit; full e2e 281, all green.
+
+## 2026-12-28: Cut one sound out of a longer .wav
+
+Built 2026-12-25, in use by the user since. Commits 7726dfb, 14f2fbc.
+
+- A .wav with many sounds opens a dialog before the upload: pick a sound it found, drag its edges, or mark one by hand, and hear it. Only that piece is uploaded, as 16-bit mono. One short sound skips the dialog.
+- `wav-slicer.js` finds and cuts, `wav-cutter.js` is the dialog. 8, 24 and 32-bit files can be read; 24-bit ones used to draw no waveform.
+- In fmguessr, 32-bit float files no longer come out as noise (3f68b9f).
+
 ## 2026-12-28: Phones sideways, Tracker controls, "Turn your phone"
 
 A phone is used sideways now; upright still works for those who want it. Shared, Edit, Scope, Device, Log, the dialogs and the tutorial follow (SESSION.md). Commits 88e7c0e, 2397371, 7aa3e6b.

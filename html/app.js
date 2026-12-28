@@ -957,8 +957,7 @@ function initToolbar() {
         appendLog,
         playNoteFn: playFn,
         stopNoteFn: stopNoteFn,
-        // Desktop opens on the Tracker; phones keep Patches until the
-        // Tracker has its mobile phase (TODO.md › Tracker, phase 4).
+        // Desktop opens on the Tracker, phones on Patches.
         initialTab: isMobile ? 'canvas' : 'tracker',
         tickWorker: tickWorker,
         startWorker: startTickWorker,

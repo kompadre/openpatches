@@ -6,7 +6,7 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Phones: landscape, every view its own full screen — asked for 2026-12-28; P1, Tracker controls, "turn your phone" DONE; **"the rest" in progress**
+### Phones: landscape, every view its own full screen — DONE 2026-12-28
 
 Landscape instead of portrait on phones (user). Sideways, a phone used to get
 the *desktop* page at 390 px of height: no tracker, no roll. Upright is
@@ -67,20 +67,17 @@ unwieldy too: one octave of keys, no way to edit the tracker's grid.
   positions, and the phone's own keyboard would still come up sideways.
 - **The rest** (agreed): Shared, Edit, Scope, Device, Log, dialogs, typing with
   the phone's keyboard open, the tutorial; the phone tests move to landscape.
-  **Ready for review 2026-12-28.**
+  **Done 2026-12-28**, played on a real phone by the user.
   - Edit is two halves, each scrolling by itself: what is edited, and its
     parameters. Scope, Device and Log fill their view. Shared was right already.
   - Dialogs take nearly the whole low height. `modal.js` `keepAboveKeyboard`
     (phones only) holds an open dialog to `visualViewport` while the phone's
-    keyboard covers part of the page. Tested with a stand-in: no browser here
-    has such a keyboard, so **not yet seen on a real phone**, full screen least
-    of all. Outside dialogs the browser itself is left to show the field.
+    keyboard covers part of the page. e2e uses a stand-in: no browser here has
+    such a keyboard. Outside dialogs the browser itself is left to show the field.
   - The tour: a step's `phone` text where a phone does it differently; the
     step's tab (or ☰, ⋯) stays lit; without the placeholder picture sideways.
   - `mobile.spec.js` runs sideways, with an `upright` block at the end for what
     only exists there; note-timing, groove and shared run sideways as well.
-
-MIDI import (below) waits until this is done.
 
 ### Ratchet, triplets, groove, syncopation — phases DONE 2026-12-27
 
@@ -167,33 +164,21 @@ A row is six ticks, as in the classic trackers (user), so an eighth triplet is
   - Unit: `groove`, `toolbar-step-record`. e2e: `groove`.
 - **P4 — syncopation: dropped** (user). Moving and nudging notes already does it.
 
-### Cut one sound out of a longer .wav before the upload — phases agreed 2026-12-25, P1 DONE, P2 ready for review
+### Cut one sound out of a longer .wav before the upload — DONE 2026-12-28
 
-The user's request: isolate a sound from a .wav containing many, on the client,
-before anything is uploaded. One sound per import; several at once may come later.
+One sound per import; several at once may come later. What to keep in mind:
 
-- **P1 — reading, finding, cutting.** `patch.js` gained `decodeWav`
-  (`{samples, sampleRate}`; now also 8/24/32-bit PCM and the extensible
-  header — 24-bit files used to draw no waveform) and `decodeWavSamples`
-  wraps it. New `html/components/wav-slicer.js`, pure: `findSounds(samples,
-  rate)` → `[{start, end}]` in samples, split at silences and at attacks that
-  rise 6 dB above the last 60 ms; `cutWav(samples, rate, start, end)` →
-  16-bit mono bytes. *No fades, on purpose:* the matcher scores the first
-  100 ms in detail and treats a hard end as a cut. Not found: soft or legato
-  changes, and sounds playing at once — those are marked by hand.
-- **P2 — the dialog.** `html/components/wav-cutter.js`, `openWavCutter({fileName,
-  samples, sampleRate, sounds})` → `{bytes, name}` or null. One short sound (up
-  to 4 s, the server's limit) skips it, but is sent as 16-bit mono too. Overview
-  with the found sounds, close-up of the selection; in both, drag an edge —
-  past any found sound, which is the answer to a tremolo coming apart into
-  several — or drag elsewhere to mark by hand. Held at the side of the close-up
-  an edge keeps going. Green = the 2 s the matcher compares. Play sounds the
-  very bytes Import sends; nothing is uploaded before Import. Its keys (Space,
-  arrows, Escape) are captured, or Space would start the song. app.js
-  `pickSound()` is the one way in; a file the page cannot decode goes to the
-  server as it is, for its error message. e2e: `wav-cutter`.
-- **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
-  new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
+- `wav-slicer.js` is pure: `findSounds`, split at silences and at attacks that
+  rise 6 dB above the last 60 ms; `cutWav` → 16-bit mono. *No fades, on
+  purpose:* the matcher scores the first 100 ms in detail and treats a hard end
+  as a cut. Not found: soft or legato changes, sounds playing at once; those are
+  marked by hand.
+- `wav-cutter.js`, `openWavCutter(…)` → `{bytes, name}` or null; one sound up to
+  4 s (the server's limit) skips it. Green = the 2 s the matcher compares. Play
+  sounds the very bytes Import sends. Its keys (Space, arrows, Escape) are
+  captured, or Space would start the song.
+- app.js `pickSound()` is the one way in; a file the page cannot decode goes to
+  the server as it is, for its error message. e2e: `wav-cutter`.
 
 ### Transpose the project, and its key — DONE 2026-12-28
 
@@ -908,7 +893,7 @@ Tabs at the top centred, canvas is the Patches tab. See CHANGELOG.md. Live
 state:
 
 - **Desktop opens on the Tracker** (user, 2026-11-16; `initialTab` in
-  app.js — phones keep Patches until the Tracker's mobile phase). The
+  app.js; phones open on Patches). The
   tracker draws only once told it is on screen: toolbar.js calls
   `trackerRef.setShown(true)` for an initial Tracker tab, since otherwise
   only a tab click does. The keyboard strip shows under it, so `openApp()`
