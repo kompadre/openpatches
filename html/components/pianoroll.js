@@ -2256,6 +2256,7 @@ export function createPianoroll(opts) {
             selectSlot(slot);
             draw();
             renderLegend();
+            if (opts.onTargetChange) opts.onTargetChange();
         },
         /** The voice on screen — the one a take records into (the recorder's single source). */
         getActiveSlot() { return currentSlot(); },
@@ -2444,6 +2445,7 @@ export function createPianoroll(opts) {
             scroll.scrollLeft = 0;
             draw();
             renderLegend();
+            if (opts.onTargetChange) opts.onTargetChange();
             return true;
         },
         getSession() { return session; },

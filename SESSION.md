@@ -205,13 +205,18 @@ rewrote the notes by an octave (4538887); replaced.
   playing stay (user).
 - Unit `transpose`, e2e `transpose`.
 
-### Play Pattern plays the pattern edited in the Tracker — asked for 2026-12-28, ready for review
+### Tracker: the clip under the cursor is the active one — asked for 2026-12-28, ready for review
 
-An edit in the Tracker (`edited` → `onEditClip`, toolbar.js) opens its clip in the
-Pattern editor behind the tab, whose pattern is what Play Pattern plays, and parks
-the section position on it. Moving the cursor within a track does not; neither
-does an edit during a take. A pattern loop already running moves to the edited
-pattern, as when switching in the Pattern editor. e2e `tracker`.
+First an edit made a pattern the one Play Pattern plays; then placing the cursor
+was enough (user), and the active one is drawn in more of its colour (user).
+- `activate` in tracker.js → `onActivateClip` in toolbar.js: opens the clip in the
+  Pattern editor, whose edit target is the one source of what is active
+  (`getActiveClipId`), and parks the section position on it.
+- Off any clip the last one stays. Not during a take. A pattern loop already
+  running moves along.
+- Lit is the one clip, not every place of its pattern. The roll's
+  `onTargetChange` redraws the Tracker when it is chosen elsewhere.
+- e2e `tracker`.
 
 ### Recent patches: any dealing with a patch — asked for 2026-12-28, ready for review
 

@@ -604,13 +604,16 @@ export function createTracker(opts) {
         ctx.fillRect(fxX, 0, FX_W, rows * ROW_H);
         ctx.beginPath(); ctx.moveTo(fxX + FX_W + 0.5, 0); ctx.lineTo(fxX + FX_W + 0.5, rows * ROW_H); ctx.stroke();
 
+        // The active clip, whose pattern Play Pattern plays, stands out.
+        const activeClip = opts.getActiveClipId ? opts.getActiveClipId() : null;
         for (const b of t.blocks) {
             const y = b.startCol * ROW_H;
             const bh = (b.endCol - b.startCol) * ROW_H;
-            ctx.fillStyle = tint(b.pattern.color, 0.13);
+            const lit = b.clip.id === activeClip;
+            ctx.fillStyle = tint(b.pattern.color, lit ? 0.34 : 0.13);
             ctx.fillRect(t.x, y, t.w, bh);
             // The clip's start, as a line in the pattern's colour.
-            ctx.fillStyle = tint(b.pattern.color, 0.7);
+            ctx.fillStyle = tint(b.pattern.color, lit ? 1 : 0.7);
             ctx.fillRect(t.x, y, t.w, 2);
 
             // Repeat seams, so a 3× clip reads as three passes.
@@ -622,7 +625,7 @@ export function createTracker(opts) {
 
             // The margin, top→bottom: ⤒ cap, ✎ edit, name, + add, ⤓ cap.
             const gx = t.x + t.w;
-            ctx.fillStyle = tint(b.pattern.color, 0.22);
+            ctx.fillStyle = tint(b.pattern.color, lit ? 0.5 : 0.22);
             ctx.fillRect(gx + 2, y, GAP_W - 4, bh);
 
             const drawCap = (cy, kind, glyph) => {
@@ -1438,6 +1441,7 @@ export function createTracker(opts) {
         cursor.sub = sub;
         if (slot !== activeSlot) { selectTrack(slot); return; }   // re-renders
         clampCursor();
+        activate();
         if (loneKnobBlock() !== knobBefore && (loneKnobBlock() || knobBefore)) rebuild();
         draw();
         revealCursor();
@@ -1513,19 +1517,15 @@ export function createTracker(opts) {
         return { ...loc, track: t.track, lane: t.track.compact ? 0 : cursor.lane };
     }
 
-    /** The clip an edit of `pattern` was made in: under the cursor, else selected, else the first that plays it. */
-    function editedClip(pattern) {
-        const here = bySlot(cursor.slot);
-        const at = here && repeatAt(here, cursor.col);
-        if (at && at.block.pattern === pattern) return at.block.clip;
-        const blocks = layout.flatMap(t => t.blocks).filter(b => b.pattern === pattern);
-        const block = blocks.find(b => sel && b.clip.id === sel.clipId) || blocks[0];
-        return block ? block.clip : null;
+    /** The clip under the cursor becomes the active one; off any clip the last one stays. */
+    function activate() {
+        const t = bySlot(cursor.slot);
+        const at = t && repeatAt(t, cursor.col);
+        if (at && opts.onActivateClip) opts.onActivateClip(at.block.clip, at.block);
     }
 
     function edited(pattern) {
-        const on = opts.onEditClip && editedClip(pattern);
-        if (on) opts.onEditClip(on);
+        activate();
         // The first keystroke into a pattern opens an edit; the commit
         // (touchPattern below) closes it. Nothing of it travels in between.
         if (!dirty.has(pattern.id) && session.beginEdit) session.beginEdit({ patternId: pattern.id }, 'tracker');
@@ -2757,6 +2757,8 @@ export function createTracker(opts) {
         cursor.slot = slot;
         if (opts.onSelectTrack) opts.onSelectTrack(slot);
         render();
+        activate();
+        draw();
         revealCursor();
     }
 
@@ -2854,6 +2856,8 @@ export function createTracker(opts) {
             if (shown) render();
         },
         getViewport: viewport,
+        /** Another clip is the active one now. */
+        redraw() { if (shown) draw(); },
         /** Announce what was typed now, without waiting for the pause. */
         commit,
         dropPattern,

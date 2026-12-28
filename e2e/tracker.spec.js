@@ -617,7 +617,7 @@ test('the lone knob under the last pattern adds a rest and drags it', async ({ p
     expect(rest).toEqual([16, 5]);
 });
 
-test('the pattern edited here is the one Play Pattern plays', async ({ page }) => {
+test('the pattern under the cursor is the active one: it stands out, and Play Pattern plays it', async ({ page }) => {
     await openApp(page);
     await seed(page);
     // A second pattern after the first, on the same track.
@@ -639,16 +639,33 @@ test('the pattern edited here is the one Play Pattern plays', async ({ page }) =
     });
     await page.locator('.dock-tab-tracker').click();
     const canvas = page.locator('.tracker-canvas');
-    // Looking around changes nothing; a note does.
-    await canvas.click({ position: { x: 40, y: 20 * 16 + 8 } });
+    /** How far the edge of an empty cell is from black, on `row`. */
+    const light = (row) => canvas.evaluate((c, y) => {
+        const head = document.querySelector('.tracker-head');
+        const k = c.width / c.getBoundingClientRect().width;
+        const x = parseFloat(head.style.left) + 3;
+        const [r, g, b] = c.getContext('2d').getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data;
+        return r + g + b;
+    }, row * 16 + 8);
     expect(await target()).toBe('Riff');
-    await page.keyboard.press('KeyQ');
+    expect(await light(5)).toBeGreaterThan(await light(21) + 30);
+
+    await canvas.click({ position: { x: 40, y: 20 * 16 + 8 } });
     expect(await target()).toBe('Fill');
+    expect(await light(21)).toBeGreaterThan(await light(5) + 30);
     expect(await loop()).toBe(16);
     await expect(page.locator('.pianoroll-pattern option:checked')).toHaveText('Fill');
-    // So does taking one away, in the first.
-    await canvas.click({ position: { x: 40, y: 8 * 16 + 8 } });
-    await page.keyboard.press('Delete');
+    // By the keys too: one row up is the pattern before.
+    await canvas.click({ position: { x: 40, y: 16 * 16 + 8 } });
+    await page.keyboard.press('ArrowUp');
     expect(await target()).toBe('Riff');
     expect(await loop()).toBe(0);
+    // Chosen elsewhere, it stands out here all the same.
+    await page.evaluate(() => window.__opDock._pianoroll.openClip(window.__opProject.getSection().clips[1].id));
+    expect(await light(21)).toBeGreaterThan(await light(5) + 30);
+    // A loop already running moves along.
+    await page.evaluate(() => window.__opDock._pianoroll.getTransport().play({ mode: 'pattern' }));
+    await canvas.click({ position: { x: 40, y: 4 * 16 + 8 } });
+    expect(await page.evaluate(() => window.__opDock._pianoroll.getTransport().getPlacement().startCol)).toBe(0);
+    await page.evaluate(() => window.__opDock._pianoroll.getTransport().stop());
 });
