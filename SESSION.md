@@ -201,6 +201,8 @@ rewrote the notes by an octave (4538887); replaced.
 - **Key** (user): root and scale, C major by default; `project.key = {root,
   scale}`, absent for C major, `components/key.js`. It moves no notes. The
   Transpose list names the key heard, "+2 · D maj": always the key's own scale.
+- The Piece panel folded shows its title only (user); before, the section's name,
+  tempo and the block playing stayed.
 - Unit `transpose`, e2e `transpose`.
 
 ### Recent patches: any dealing with a patch — asked for 2026-12-28, ready for review
