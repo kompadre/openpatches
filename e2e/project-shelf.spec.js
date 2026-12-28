@@ -74,4 +74,38 @@ test.describe('project shelf', () => {
         await expect(page.locator('.project-shelf')).toHaveClass(/folded/);
         await expect(page.locator('.project-shelf-count')).toHaveText('1');
     });
+
+    test('Import parts… brings patches and patterns over, under the names their user gave them', async ({ page }) => {
+        await openApp(page);
+        const firstId = await page.evaluate(async () => {
+            const s = window.__opProject;
+            const id = s.getId();
+            s.createFrom({
+                name: 'Beat', patchNames: { p_x: 'My glass' },
+                patches: { p_x: { id: 'p_x', name: 'GLASS', voice_data: btoa('x'.repeat(128)) } },
+                patterns: {
+                    pat_a: { id: 'pat_a', name: 'Riff', measures: 1, notes: [{ midi: 60, start: 0, dur: 1 }] },
+                    pat_b: { id: 'pat_b', name: 'Skip me', measures: 1, notes: [] },
+                },
+            }, 'e2e');
+            await s.flush();
+            await s.open(id, 'e2e');
+            return id;
+        });
+        await openPatchesTab(page);
+        await page.locator('.project-card-parts').click();
+        const items = page.locator('.import-into-item');
+        await expect(items).toHaveCount(3);
+        await expect(items.first()).toContainText('My glass');
+        await items.filter({ hasText: 'Skip me' }).locator('input').uncheck();
+        await page.locator('.import-into-go').click();
+
+        await expect(page.locator('.sky-container-header', { hasText: 'From Beat' })).toBeVisible();
+        const now = await page.evaluate(() => {
+            const p = window.__opProject.get();
+            return { id: p.id, patterns: Object.values(p.patterns).map(x => x.name), patches: Object.keys(p.patches) };
+        });
+        expect(now).toEqual({ id: firstId, patterns: ['Riff'], patches: ['p_x'] });
+        await expect(page.locator('.project-card-name')).toHaveText('Beat');
+    });
 });

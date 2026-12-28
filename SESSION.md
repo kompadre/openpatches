@@ -596,9 +596,13 @@ discover:
 - **P3 — re-voice.** Drop a patch on a card's track to change what it sounds
   while auditioning. Proposed: it changes the **audition copy**, not the
   stored project — what is imported carries it.
-- **P4 — import the module** into the open project: its tracks into free
-  slots (with their patches), its patterns, and its clips placed — where, to
-  decide (`project-merge.js` already plans patches + patterns).
+- **Import parts… on the cards** (user, 2026-12-28). **Ready for review.** The
+  Import into This Project dialog (app.js `chooseParts`) fed from the card, as
+  the user answered above: patches and patterns, the stored body read at the
+  press, never opened. The dialog lists patches by the name their user gave
+  them, as the card does. Unit and e2e `project-shelf`.
+- **P4 — import the module** beyond that, not agreed: its tracks into free slots
+  (with their patches) and its clips placed — where, to decide.
 - **P5 — relations:** shared patches between projects (`voiceKey`, the
   name-independent hash) marked on the cards and the canvas.
 - **Maybe — effects for 8–14** (widen `FX_CHANNELS`), only if a dry module

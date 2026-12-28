@@ -6,8 +6,9 @@
 // **Open** is the File menu's project switch. **Play** auditions the card
 // beside the open project (P2, synth/audition.js): its first section on the
 // engine's spare channels, on the open project's clock; **Alone** mutes the
-// open project meanwhile. Re-voicing the audition copy (P3) and importing
-// parts of it (P4) build on these cards.
+// open project meanwhile. **Import parts…** picks patches and patterns of it
+// for the open project (app.js chooseParts). Re-voicing the audition copy (P3)
+// builds on these cards.
 //
 // The open project is not on the shelf: it is the canvas below.
 //
@@ -73,12 +74,13 @@ function saveFolded(folded) {
  * @param {object} opts
  * @param {object} opts.session        the project session (list, getId, read, open, subscribe)
  * @param {function} [opts.onOpened]   after Open switched project (app.js redraws the bench)
+ * @param {function} [opts.importParts]  (body) lets the user pick parts of it for the open project
  * @param {function} [opts.appendLog]
  * @returns {HTMLElement} the shelf, with `refresh()` and `destroy()` on it
  */
 export function createProjectShelf({
     session, onOpened = () => {}, appendLog = () => {},
-    audition = null, ensureAudio = async () => {},
+    audition = null, ensureAudio = async () => {}, importParts = null,
 } = {}) {
     const root = el('section', 'project-shelf');
     const head = el('div', 'project-shelf-head');
@@ -169,9 +171,7 @@ export function createProjectShelf({
         card.classList.remove('loading');
         card.classList.add('missing');
         card.querySelector('.project-card-meta').textContent = 'Its data is missing';
-        card.querySelector('.project-card-open').disabled = true;
-        const play = card.querySelector('.project-card-play');
-        if (play) play.disabled = true;
+        for (const b of card.querySelectorAll('.project-card-open, .project-card-play, .project-card-parts')) b.disabled = true;
     }
 
     function makeCard(entry) {
@@ -211,6 +211,19 @@ export function createProjectShelf({
                 if (st && st.id === entry.id) audition.setSolo(!st.solo);
             });
             actions.appendChild(alone);
+        }
+        if (importParts) {
+            const parts = el('button', 'project-card-parts', 'Import parts…');
+            parts.type = 'button';
+            parts.title = 'Pick patches and patterns of it for the project you have open';
+            parts.addEventListener('click', async () => {
+                parts.disabled = true;
+                const body = await session.read(entry.id);
+                if (!body) { failCard(card); return; }
+                parts.disabled = false;
+                importParts(body);
+            });
+            actions.appendChild(parts);
         }
         const open = el('button', 'project-card-open', 'Open');
         open.type = 'button';

@@ -1045,7 +1045,7 @@ function initToolbar() {
         }) : null;
         projectShelf = createProjectShelf({
             session: projectSession, appendLog, onOpened: afterProjectChange,
-            audition: projectAudition, ensureAudio: acquire,
+            audition: projectAudition, ensureAudio: acquire, importParts: chooseParts,
         });
         canvasPanel.classList.add('has-shelf');
         canvasPanel.appendChild(projectShelf);

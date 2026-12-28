@@ -1,5 +1,5 @@
 // Import from another project into the open one (File → Import into This
-// Project…). Unlike Import Project, nothing new is created: the user picks
+// Project…, and Import parts… on a project's card). Unlike Import Project, nothing new is created: the user picks
 // which **patches** and **patterns** of the file come in, and they join the
 // open project. Pure — this plans; app.js applies through the stores.
 //
@@ -16,9 +16,10 @@
 /** What the file offers, and whether each patch is already here. */
 export function importCandidates(source, target) {
     const have = (target && target.patches) || {};
+    const names = (source && source.patchNames) || {};     // what its user called them
     const patches = Object.values((source && source.patches) || {})
         .filter(p => p && p.id && p.voice_data)
-        .map(p => ({ id: p.id, name: p.name || 'Untitled', present: Object.prototype.hasOwnProperty.call(have, p.id) }))
+        .map(p => ({ id: p.id, name: names[p.id] || p.name || 'Untitled', present: Object.prototype.hasOwnProperty.call(have, p.id) }))
         .sort((a, b) => a.name.localeCompare(b.name));
     const patterns = Object.values((source && source.patterns) || {})
         .filter(p => p && p.id)

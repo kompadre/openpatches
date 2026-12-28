@@ -259,3 +259,33 @@ describe('auditioning from a card', () => {
         assert.ok(shelf);
     });
 });
+
+describe('Import parts…', () => {
+    const make = (bodies) => fakeSession({
+        current: 'mine', bodies,
+        index: [{ id: 'mine', name: 'Mine', modified: 2 }, { id: 'beat', name: 'Beat', modified: 1 }],
+    });
+    const beat = { id: 'beat', name: 'Beat', sections: [], tracks: [] };
+
+    test('hands the stored project over, read at the press, never opened', async () => {
+        const session = make({ beat });
+        const got = [];
+        const shelf = createProjectShelf({ session, importParts: (body) => got.push(body.name) });
+        await tick();
+        session.calls.read.length = 0;
+        cardFor(shelf, 'beat').querySelector('.project-card-parts').click();
+        await tick(); await tick();
+        assert.deepEqual(got, ['Beat']);
+        assert.deepEqual(session.calls.read, ['beat']);
+        assert.deepEqual(session.calls.open, []);
+        assert.equal(cardFor(shelf, 'beat').querySelector('.project-card-parts').disabled, false);
+    });
+
+    test('off when its data is missing', async () => {
+        const got = [];
+        const shelf = createProjectShelf({ session: make({}), importParts: (body) => got.push(body) });
+        await tick(); await tick();
+        assert.equal(cardFor(shelf, 'beat').querySelector('.project-card-parts').disabled, true);
+        assert.deepEqual(got, []);
+    });
+});

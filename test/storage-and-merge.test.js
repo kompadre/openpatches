@@ -39,9 +39,9 @@ describe('import into this project', () => {
     };
     const target = { patches: { pb: { id: 'pb' } }, patterns: { q: { id: 'q', name: 'Verse' } } };
 
-    test('candidates: patches with bytes, flagged when already here; every pattern', () => {
+    test('candidates: patches with bytes, by the name their user gave them, flagged when already here; every pattern', () => {
         const c = importCandidates(source, target);
-        assert.deepEqual(c.patches.map(p => [p.name, p.present]), [['Bass', true], ['Brass', false]]);
+        assert.deepEqual(c.patches.map(p => [p.name, p.present]), [['Bass', true], ['My Brass', false]]);
         assert.deepEqual(c.patterns.map(p => [p.name, p.notes]), [['Hook', 0], ['Verse', 1]]);
     });
 
