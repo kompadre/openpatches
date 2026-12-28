@@ -356,7 +356,7 @@ browser at `localhost:8000`. `baseUrl` is now always the page's origin, and
 fmguessr at `localhost:8080`, or `FMGUESSR=host:port`. A plain static server no
 longer reaches the match server. Unit: `dev-server`.
 
-### MIDI import/export — phases agreed 2026-11-23, re-ordered 2026-12-25; P1 DONE, **P2 is next**
+### MIDI import/export — phases agreed 2026-11-23, re-ordered 2026-12-25; P1 DONE, **P2 ready for review**
 
 **Order agreed 2026-12-25:** P2, then P3 (whole-file import, formerly P4), then
 the transcription trial (TODO.md). Whole-piece export (formerly P3) moved to
@@ -389,13 +389,24 @@ Moved from TODO.md › Ideas. The scope decisions are the user's (2026-11-23):
   suite 1642/1642, new e2e `midi-file` (2: the download's MThd magic + both
   notes + tempo + name; refusal with nothing open), `boot`/`project`/`layout`
   (30) green.* Committed 2026-12-25.
-- **P2 — SMF reader + single-pattern import.** `midi-parser.js`
-  (the `syx-parser.js` shape: DataView, user-facing errors like
-  `project-io.js`'s `ImportError`); reads notes, velocities, tempo; the shared
-  notes-to-pattern step; one pattern via `projectSession.createPattern`. A drum
-  channel's General MIDI notes are translated to our keys (`PERC_KEYS`; the clap
-  39 and the toms land wrong otherwise). Menu item + `pickKind` wiring in
-  app.js. *Gate: unit + round trip (P1 writes → P2 reads the same pattern).*
+- **P2 — SMF reader + single-pattern import. Ready for review 2026-12-28.**
+  File → **Import MIDI…** makes one new, unplaced pattern, as Import into This
+  Project does. Unit `midi-parser` (round trip with P1, and 300 random patterns
+  compared by what is heard), e2e `midi-file`.
+  - `midi-parser.js`: `parseMidiFile(buffer)` → tempo, metre and one *part* per
+    track and channel that plays, places in rows. No sustain pedal, only the
+    first tempo. Refuses SMPTE time.
+  - `notes-to-pattern.js` is the shared step: `notesToPattern(notes, {drums,
+    step, end})`, notes as `{midi, vel, from, to}` in rows, not rounded. It is
+    decided once per part: *written* (four in five begin on a tick) keeps
+    triplets and nudges; *played* snaps to 16ths, or to a triplet when both its
+    inner steps are there. `step` 0 = measured, as transcription will be.
+  - Same-key runs of a length no cell holds become `hits` again. Hits as long as
+    a cell come back as notes of their own: they sound the same.
+  - General MIDI drums only on channel 10. Our own export of a kit is on channel
+    1 with our keys and must stay untranslated.
+  - The dialog (app.js `importMidiFile`) asks which part when there are several,
+    until P3's preview, and offers the file's tempo, never by itself.
 - **P3 — whole-file import.** One track and pattern set per instrument, up to 8,
   the drums as one kit track, clips placed in a new section; repeated bars become
   one reused pattern; a preview to drop, merge and rename instruments; the

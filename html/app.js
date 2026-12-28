@@ -5,6 +5,9 @@ import { parseSyxFile, voiceRawToBase64 } from './components/syx-parser.js';
 import { isPhone } from './components/phone.js';
 import { createPhoneScreen } from './components/phone-screen.js';
 import { patternToMidi } from './components/midi-builder.js';
+import { parseMidiFile } from './components/midi-parser.js';
+import { notesToPattern, MAX_MEASURES } from './components/notes-to-pattern.js';
+import { MIN_BPM, MAX_BPM, COLS_PER_MEASURE } from './components/project-model.js';
 import { batchRenderWaveforms } from './synth/dx7-synth.js';
 import { acquire, loadGuestSound, setGuestVolume, shutdownAll, extendIdle, playNoteRealtime, playNoteOnChannel, releaseAllNotes, sendVoiceSnapshot, setChannelVolume, base64ToUint8Array, renderOffline, isReady, getState, setOnStatusChange, setPianorollStop, emergencyStop, stopWhenHidden, playFile, trackSound, soundOf, sendFxSnapshot, setFxParam, setGlobalFxParam, setKitLive } from './synth/audio-manager.js';
 import { FX_FIELDS, FX_GLOBAL_FIELDS, FX_ENABLE_FIELDS, FX_RANGES, FX_GLOBAL_RANGES, FxParam, FxGlobalParam } from './synth/fx-params.js';
@@ -34,7 +37,7 @@ import { decodeWav } from './components/patch.js';
 import { findSounds, needsCutting, cutWav } from './components/wav-slicer.js';
 import { openWavCutter } from './components/wav-cutter.js';
 import { planStorage, formatBytes } from './components/storage-gc.js';
-import { importCandidates, planImport } from './components/project-merge.js';
+import { importCandidates, planImport, freeName } from './components/project-merge.js';
 import { createCollab } from './components/collab.js';
 import { attachCollabChip, openCollabDialog } from './components/collab-panel.js';
 import { createUndo } from './components/undo.js';
@@ -634,7 +637,7 @@ jobManager.setOpts(jobOpts);
 // `.json` is neither: it could be anything. The menu option that opened the
 // picker is remembered too: a recognised extension still wins (the file is
 // unambiguous), the intent decides only when the extension says nothing.
-let pickKind = null; // 'project' | 'wav' | 'syx', or null when nothing was clicked
+let pickKind = null; // 'project' | 'wav' | 'syx' | 'midi', or null when nothing was clicked
 
 fileInput.addEventListener('change', async () => {
     const file = fileInput.files[0];
@@ -647,12 +650,19 @@ fileInput.addEventListener('change', async () => {
         lower.endsWith('.' + FILE_EXTENSION) || lower.endsWith('.' + FILE_SUFFIX) ? 'project'
         : lower.endsWith('.syx') ? 'syx'
         : lower.endsWith('.wav') ? 'wav'
+        : lower.endsWith('.mid') || lower.endsWith('.midi') ? 'midi'
         : null;
     const route = extSays || kind || 'wav';
 
     if (route === 'project') {
         fileInput.value = '';
         await importProjectFile(file);
+        return;
+    }
+
+    if (route === 'midi') {
+        fileInput.value = '';
+        await importMidiFile(file);
         return;
     }
 
@@ -1468,6 +1478,80 @@ function chooseParts(source) {
     });
 }
 
+// --- Import MIDI… : one instrument of a file as one new pattern ---
+
+async function importMidiFile(file) {
+    let midi;
+    try {
+        midi = parseMidiFile(await file.arrayBuffer());
+    } catch (e) {
+        showError(e instanceof ImportError ? e.message : 'Could not read that MIDI file: ' + e.message);
+        return;
+    }
+    const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+    const parts = midi.parts.map((part, i) => {
+        const { pattern, unknown, late } = notesToPattern(part.notes, { drums: part.drums, step: midi.step, end: part.end });
+        const about = [count(pattern.measures, 'bar'), count(pattern.notes.length, 'note')];
+        if (unknown) about.push(`${count(unknown, 'hit')} left out (no such drum here)`);
+        if (late) about.push(`${count(late, 'note')} after bar ${MAX_MEASURES} left out`);
+        return { pattern, name: part.name, label: part.name || (part.drums ? 'Drums' : `Instrument ${i + 1}`), drums: part.drums, about: about.join(', ') };
+    });
+    const bpm = midi.bpm && Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(midi.bpm)));
+    const now = projectSession.getBpm();
+    openModal(`Import "${file.name}"`, (body, close) => {
+        body.classList.add('import-midi-dialog');
+        let chosen = parts.find(p => p.pattern.notes.length) || parts[0];
+        const go = el('button', 'import-into-go', 'Import');
+        const sync = () => { go.disabled = chosen.pattern.notes.length === 0; };
+        if (parts.length > 1) {
+            const fs = el('fieldset', 'import-into-group');
+            fs.appendChild(el('legend', '', 'Which instrument'));
+            const list = el('div', 'import-into-list');
+            for (const p of parts) {
+                const row = el('label', 'import-into-item');
+                const radio = el('input'); radio.type = 'radio'; radio.name = 'import-midi-part';
+                radio.checked = p === chosen;
+                radio.addEventListener('change', () => { chosen = p; sync(); });
+                row.appendChild(radio);
+                row.appendChild(document.createTextNode(` ${p.label}${p.drums && p.name ? ' (drums)' : ''} — ${p.about}`));
+                list.appendChild(row);
+            }
+            fs.appendChild(list);
+            body.appendChild(fs);
+        } else {
+            body.appendChild(el('p', 'import-midi-about', `${chosen.label}: ${chosen.about}.`));
+        }
+        let tempo = null;
+        if (bpm && bpm !== now) {
+            const row = el('label', 'import-into-item import-midi-tempo');
+            tempo = el('input'); tempo.type = 'checkbox';
+            row.appendChild(tempo);
+            row.appendChild(document.createTextNode(` Set the tempo to the file's ${bpm} BPM (now ${now})`));
+            body.appendChild(row);
+        }
+        if (midi.metre && midi.metre.beats * COLS_PER_MEASURE / midi.metre.unit % COLS_PER_MEASURE) {
+            body.appendChild(el('p', 'import-into-note',
+                `The file is in ${midi.metre.beats}/${midi.metre.unit}. Bars here have four beats, so its bar lines fall elsewhere; the notes keep their time.`));
+        }
+        body.appendChild(el('p', 'import-into-note',
+            'It becomes a new, unplaced pattern: find it in the pattern library, under the Section\'s grid.'
+            + (parts.some(p => p.drums) ? ' Drums are for a track with a drum kit.' : '')));
+        sync();
+        go.addEventListener('click', () => {
+            const taken = new Set(projectSession.listPatterns().map(p => p.name));
+            const name = freeName(chosen.name || file.name.replace(/\.[^.]+$/, ''), taken);
+            if (tempo && tempo.checked) {
+                // Where the tempo now playing comes from: the section's own, or the project's.
+                projectSession.update((p, section) => { (section && section.bpm != null ? section : p).bpm = bpm; }, 'import-midi');
+            }
+            projectSession.createPattern({ ...chosen.pattern, name }, 'import-midi');
+            appendLog(`Imported pattern ${name} from ${file.name} (${chosen.about})`);
+            close();
+        });
+        body.appendChild(go);
+    });
+}
+
 async function importProjectFile(file) {
     if (importInto) { importInto = false; return importIntoCurrent(file); }
     let body;
@@ -1558,6 +1642,12 @@ document.getElementById('menu-import-syx').addEventListener('click', () => {
     importInto = false;
     pickKind = 'syx';
     fileInput.accept = '.syx';
+    fileInput.click();
+});
+document.getElementById('menu-import-midi').addEventListener('click', () => {
+    importInto = false;
+    pickKind = 'midi';
+    fileInput.accept = '.mid,.midi,audio/midi,audio/x-midi';
     fileInput.click();
 });
 document.getElementById('menu-load-demo').addEventListener('click', () => {

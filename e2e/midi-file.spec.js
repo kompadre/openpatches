@@ -74,3 +74,62 @@ test('Export MIDI with no pattern open says so instead of downloading', async ({
     await page.locator('#menu-export-midi').click();
     expect(await dl).toBe(null, 'no file leaves without a pattern');
 });
+
+const menu = async (page, item) => {
+    await page.locator('.menu-item[data-menu="file"] .menu-label').click();
+    await page.locator(item).click();
+};
+const pick = async (page, name, buffer) => {
+    const chooser = page.waitForEvent('filechooser');
+    await menu(page, '#menu-import-midi');
+    await (await chooser).setFiles({ name, mimeType: 'audio/midi', buffer });
+};
+const patterns = (page) => page.evaluate(() => window.__opProject.listPatterns()
+    .map(p => ({ name: p.name, measures: p.measures, notes: p.notes.map(n => [n.midi, n.start, n.dur]) })));
+
+test('Import MIDI: an exported pattern comes back the same, unplaced, under a free name', async ({ page }) => {
+    await openApp(page);
+    await seed(page);
+    await page.locator('.dock-tab-pianoroll').click();
+    const dl = page.waitForEvent('download');
+    await menu(page, '#menu-export-midi');
+    const buffer = readFileSync(await (await dl).path());
+
+    await page.evaluate(() => window.__opProject.update((p) => { p.bpm = 90; }, 'e2e'));
+    await pick(page, 'whatever.mid', buffer);
+    const dialog = page.locator('.import-midi-dialog');
+    await expect(dialog).toContainText('Riff: 1 bar, 2 notes.');
+    await expect(dialog.locator('.import-midi-tempo')).toHaveText("Set the tempo to the file's 120 BPM (now 90)");
+    await dialog.locator('.import-into-go').click();
+    await expect(dialog).toHaveCount(0);
+
+    const [a, b] = await patterns(page);
+    expect([a.name, b.name]).toEqual(['Riff', 'Riff (2)']);
+    expect(b).toEqual({ ...a, name: 'Riff (2)' });
+    const project = await page.evaluate(() => ({ bpm: window.__opProject.get().bpm, clips: window.__opProject.getSection().clips.length }));
+    expect(project).toEqual({ bpm: 90, clips: 1 });      // the tempo only when asked for
+});
+
+test('Import MIDI: a file with several instruments asks which; drums land on the kit', async ({ page }) => {
+    await openApp(page);
+    const chunk = (...b) => [0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, b.length + 4, ...b, 0, 0xff, 0x2f, 0];
+    const bytes = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 3, 0, 96,
+        ...chunk(0, 0xff, 0x51, 3, 0x09, 0x27, 0xc0, 0, 0xff, 0x58, 4, 3, 2, 24, 8),      // 100 BPM, 3/4
+        ...chunk(0, 0xff, 3, 4, 0x42, 0x61, 0x73, 0x73, 0, 0x90, 40, 100, 96, 0x80, 40, 0),
+        ...chunk(0, 0x99, 36, 100, 24, 0x89, 36, 0, 0, 0x99, 46, 100, 24, 0x89, 46, 0)];
+    await pick(page, 'song.MID', Buffer.from(bytes));
+    const dialog = page.locator('.import-midi-dialog');
+    await expect(dialog.locator('.import-into-item:has([type=radio])')).toHaveText([' Bass — 1 bar, 1 note', ' Drums — 1 bar, 2 notes']);
+    await expect(dialog).toContainText('The file is in 3/4');
+    await dialog.getByText('Drums — 1 bar').click();
+    await dialog.locator('.import-midi-tempo').click();
+    await dialog.locator('.import-into-go').click();
+    expect(await patterns(page)).toEqual([{ name: 'song', measures: 1, notes: [[36, 0, 1], [45, 1, 1]] }]);
+    expect(await page.evaluate(() => window.__opProject.getBpm())).toBe(100);
+});
+
+test('Import MIDI: a file that is none says so', async ({ page }) => {
+    await openApp(page);
+    await pick(page, 'not.mid', Buffer.from('hello there, no music here'));
+    await expect(page.locator('#error-message')).toHaveText('That file is not a MIDI file.');
+});
