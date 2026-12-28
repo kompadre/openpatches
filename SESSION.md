@@ -183,7 +183,7 @@ before anything is uploaded. One sound per import; several at once may come late
 - **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
   new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
 
-### Transpose the project — asked for 2026-12-28, ready for review
+### Transpose the project, and its key — asked for 2026-12-28, ready for review
 
 A setting of the project, −24…+24 semitones (user), in the Piece panel's first
 line; on a phone in the Piece view. First built as File-menu commands that
@@ -198,6 +198,9 @@ rewrote the notes by an octave (4538887); replaced.
 - Drums stay. Past 0–127 a note comes back by octaves.
 - The MIDI export is of one pattern and writes it as written, as with the groove.
 - Format version 7, live-session protocol 7: both sides need the new page.
+- **Key** (user): root and scale, C major by default; `project.key = {root,
+  scale}`, absent for C major, `components/key.js`. It moves no notes. The
+  Transpose list names the key heard, "+2 · D maj": always the key's own scale.
 - Unit `transpose`, e2e `transpose`.
 
 ### Recent patches: any dealing with a patch — asked for 2026-12-28, ready for review

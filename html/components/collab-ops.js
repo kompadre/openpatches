@@ -84,6 +84,7 @@ export function readAtoms(body) {
     put('name', body.name);
     put('bpm', body.bpm);
     put('groove', body.groove);
+    put('key', body.key);
     put('transpose', body.transpose);
     put('tags', body.tags);
     // Whole, last write wins: moves are rare and small, and an entry-level
@@ -160,7 +161,7 @@ export function parseAtom(atom) {
     const p = atom.split('/');
     if (p.some(s => !s)) return null;
     switch (p[0]) {
-    case 'name': case 'bpm': case 'groove': case 'transpose': case 'tags': case 'arrangement':
+    case 'name': case 'bpm': case 'groove': case 'key': case 'transpose': case 'tags': case 'arrangement':
         return p.length === 1 ? { kind: 'top', field: p[0] } : null;
     case 'fx':
         return p.length === 2 ? { kind: 'fx', field: p[1] } : null;

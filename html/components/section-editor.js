@@ -39,6 +39,7 @@ import {
     clipCols, clipRepeats, sectionLength, createTrack, pieceLayout, sectionUsage, entryRepeats, MAX_ENTRY_REPEATS, MAX_TRANSPOSE, transposeOf,
     COLS_PER_MEASURE, MAX_SLOTS, MIN_BPM, MAX_BPM,
 } from './project-model.js';
+import { ROOTS, SCALES, keyOf, storedKey, soundingKey } from './key.js';
 import { selectionMade, onSelectionElsewhere } from './selection-bus.js';
 import { thumbURL } from './pattern-thumbs.js';
 import { wireDropZone } from './slot-drop.js';
@@ -565,30 +566,58 @@ export function createSectionEditor(opts = {}) {
         }
     }
 
-    /** Transpose [+3 ▾]: how much higher or lower the whole project sounds. */
+    /** One of the piece's lists. `set` changes the project; the arrow keys go on in the list drawn anew. */
+    function pieceSelect(className, options, value, set) {
+        const list = document.createElement('select');
+        list.className = className;
+        for (const [v, text] of options) {
+            const opt = document.createElement('option');
+            opt.value = String(v);
+            opt.textContent = text;
+            list.appendChild(opt);
+        }
+        list.value = String(value);
+        list.addEventListener('change', () => {
+            session.update((p) => set(p, list.value), 'section-editor');
+            if (transport && transport.refresh) transport.refresh();
+            const again = piece.querySelector('.' + className);
+            if (again && again.focus) again.focus();
+        });
+        return list;
+    }
+
+    /** Key [C ▾] [major ▾]: what the piece is written in. */
+    function keyField(project) {
+        const field = document.createElement('span');
+        field.className = 'section-field section-key';
+        field.title = 'The key the piece is written in: its root and scale. Changing it moves no notes';
+        field.appendChild(document.createTextNode('Key '));
+        const key = keyOf(project.key);
+        const setKey = (p, change) => {
+            const next = storedKey({ ...keyOf(p.key), ...change });
+            if (next) p.key = next; else delete p.key;
+        };
+        field.appendChild(pieceSelect('section-key-root', ROOTS.map((name, i) => [i, name]), key.root,
+            (p, v) => setKey(p, { root: Number(v) })));
+        field.appendChild(pieceSelect('section-key-scale', Object.entries(SCALES).map(([id, [name]]) => [id, name]), key.scale,
+            (p, v) => setKey(p, { scale: v })));
+        return field;
+    }
+
+    /** Transpose [+2 · D maj ▾]: how much higher or lower the whole project sounds, and the key that makes. */
     function transposeField(project) {
         const label = document.createElement('label');
         label.className = 'section-field section-transpose-field';
-        label.title = 'How many semitones higher or lower the whole project plays. The notes stay as written, and drums as they are';
+        label.title = 'The key the whole project plays in, up to two octaves higher or lower. The scale stays, the notes stay as written, and drums as they are';
         label.appendChild(document.createTextNode('Transpose '));
-        const by = document.createElement('select');
-        by.className = 'section-transpose';
+        const options = [];
         for (let n = MAX_TRANSPOSE; n >= -MAX_TRANSPOSE; n--) {
-            const opt = document.createElement('option');
-            opt.value = String(n);
-            opt.textContent = (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
-            by.appendChild(opt);
+            options.push([n, (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n) + ' · ' + soundingKey(project.key, n)]);
         }
-        by.value = String(transposeOf(project));
-        by.addEventListener('change', () => {
-            const n = parseInt(by.value, 10);
-            session.update((p) => { if (n) p.transpose = n; else delete p.transpose; }, 'section-editor');
-            if (transport && transport.refresh) transport.refresh();
-            // Drawn anew: the arrow keys go on from there.
-            const again = piece.querySelector('.section-transpose');
-            if (again && again.focus) again.focus();
-        });
-        label.appendChild(by);
+        label.appendChild(pieceSelect('section-transpose', options, transposeOf(project), (p, v) => {
+            const n = Number(v);
+            if (n) p.transpose = n; else delete p.transpose;
+        }));
         return label;
     }
 
@@ -618,6 +647,7 @@ export function createSectionEditor(opts = {}) {
                 }, 'section-piece-toggle'));
         }
 
+        head.appendChild(keyField(project));
         head.appendChild(transposeField(project));
 
         const swatch = document.createElement('span');

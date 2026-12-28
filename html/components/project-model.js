@@ -47,6 +47,7 @@
 // kits, which the synth owns because the engine is what gives them meaning.
 
 import { grooveOf } from './groove.js';
+import { storedKey } from './key.js';
 import {
     FX_FIELDS, FX_GLOBAL_FIELDS, FX_ENABLE_FIELDS,
     FX_RANGES, FX_GLOBAL_RANGES,
@@ -91,7 +92,7 @@ const MAX_CLIP_COL = 4096 * COLS_PER_MEASURE;
 // 4: `note.tick` and `note.hits`; an older reader would straighten them.
 // 5: `note.cut` and `pattern.beats`, for triplets; the same.
 // 6: `groove` and `track.straight`; an older reader would lose the feel.
-// 7: `transpose`; an older reader would play in the written key.
+// 7: `transpose` and `key`; an older reader would play in the written key.
 export const SCHEMA_VERSION = 7;
 
 // --- Small helpers ---
@@ -647,6 +648,8 @@ export function createProject(partial = {}) {
         bpm: clampInt(p.bpm, MIN_BPM, MAX_BPM, DEFAULT_BPM),
         // How the piece leans when played (groove.js); omitted when straight.
         ...(grooveOf(p.groove) ? { groove: grooveOf(p.groove) } : {}),
+        // The key it is written in (key.js); omitted for C major.
+        ...(storedKey(p.key) ? { key: storedKey(p.key) } : {}),
         // Semitones everything but drums sounds higher (soundedMidi); omitted at 0.
         ...(transposeOf(p) ? { transpose: transposeOf(p) } : {}),
         fx: createProjectFx(p.fx),

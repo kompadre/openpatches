@@ -63,6 +63,25 @@ test('set in the Piece panel, heard on the tracks and the keys, undone', async (
     await expect.poll(() => page.evaluate(() => Object.values(window.__opProject.get().patterns)[0].notes.map(n => n.midi))).toEqual([60, 72]);
 });
 
+test('the key names the transpositions, in its own scale', async ({ page }) => {
+    await openApp(page);
+    const [root, scale, by] = ['.section-key-root', '.section-key-scale', '.section-transpose'].map(c => page.locator(c));
+    const shown = () => by.evaluate((s) => s.selectedOptions[0].textContent);
+    await expect(root).toHaveValue('0');
+    await expect(scale).toHaveValue('major');
+    expect(await shown()).toBe('0 · C maj');
+    await by.selectOption('2');
+    expect(await shown()).toBe('+2 · D maj');
+    await root.selectOption({ label: 'A' });
+    await scale.selectOption({ label: 'minor' });
+    expect(await shown()).toBe('+2 · B min');
+    expect(await by.locator('option').allTextContents()).toEqual(expect.arrayContaining(['+24 · A min', '−1 · G# min', '−24 · A min']));
+    expect(await page.evaluate(() => { const p = window.__opProject.get(); return [p.key, p.transpose]; })).toEqual([{ root: 9, scale: 'minor' }, 2]);
+    await page.keyboard.press('Control+z');
+    await page.locator('[data-menu="history"] .menu-label').click();
+    await expect(page.locator('#menu-redo')).toContainText('Redo key');
+});
+
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
 

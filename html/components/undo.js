@@ -85,7 +85,7 @@ export function describeOps(ops, body, before) {
     case 'sectionField': return `section ${nameOf('section/' + x.a.id)}`;
     case 'fx': return 'shared effects';
     case 'order': return 'section order';
-    case 'top': return { bpm: 'tempo', transpose: 'transposition', name: 'project name', arrangement: 'piece' }[x.a.field] || 'project';
+    case 'top': return { bpm: 'tempo', key: 'key', transpose: 'transposition', name: 'project name', arrangement: 'piece' }[x.a.field] || 'project';
     default: return 'change';
     }
 }

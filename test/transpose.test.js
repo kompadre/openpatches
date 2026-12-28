@@ -4,6 +4,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createProject, addTrack, addPattern, addClip, soundedMidi, transposeOf } from '../html/components/project-model.js';
+import { keyOf, soundingKey, SCALES } from '../html/components/key.js';
 import { createSectionSequence, createPatternSequence } from '../html/synth/section-sequencer.js';
 import { createPlayer } from '../html/synth/player.js';
 import { pieceNotes } from '../html/synth/piece-render.js';
@@ -72,5 +73,33 @@ describe('transposing', () => {
         delete p.transpose;
         applyOps(mirror, diffAtoms(before, readAtoms(p)));
         assert.equal('transpose' in mirror, false);
+    });
+});
+
+describe('the key', () => {
+    test('C major until said, and then not stored; what is unknown falls back', () => {
+        assert.equal('key' in createProject({}), false);
+        assert.equal('key' in createProject({ key: { root: 0, scale: 'major' } }), false);
+        assert.deepEqual(createProject({ key: { root: 9, scale: 'minor' } }).key, { root: 9, scale: 'minor' });
+        assert.deepEqual(createProject({ key: { root: 2, scale: 'toString' } }).key, { root: 2, scale: 'major' });
+        for (const bad of [null, 'C', { root: 12 }, { root: -1 }, { root: '3' }]) assert.deepEqual(keyOf(bad), { root: 0, scale: 'major' });
+    });
+
+    test('transposing goes to another root of the same scale', () => {
+        assert.deepEqual([0, 2, -1, 12, -24, 14].map(n => soundingKey(null, n)), ['C maj', 'D maj', 'B maj', 'C maj', 'C maj', 'D maj']);
+        for (const [scale, [, short]] of Object.entries(SCALES)) assert.equal(soundingKey({ root: 9, scale }, 5), 'D ' + short);
+    });
+
+    test('it moves no notes; saved, exported, shared live, and taken away again', () => {
+        const p = project();
+        p.key = { root: 9, scale: 'dorian' };
+        assert.equal(createSectionSequence(p, p.sections[0]).eventsAt(0)[0].midi, 60);
+        const back = importProject(JSON.parse(JSON.stringify(exportProject(p))));
+        assert.deepEqual((back.project || back).key, p.key);
+        const mirror = structuredClone(p);
+        const before = readAtoms(p);
+        delete p.key;
+        applyOps(mirror, diffAtoms(before, readAtoms(p)));
+        assert.equal('key' in mirror, false);
     });
 });

@@ -6947,7 +6947,9 @@ footer {
     padding: 0.15rem 0.3rem; font-size: 0.75rem;
 }
 /* The whole project's, so set apart from the section's name and tempo. */
-.section-piece-head .section-transpose-field { display: inline-flex; align-items: center; gap: 0.2rem; color: #999; font-size: 0.7rem; margin-right: 0.6rem; }
+.section-piece-head .section-key,
+.section-piece-head .section-transpose-field { display: inline-flex; align-items: center; gap: 0.2rem; color: #999; font-size: 0.7rem; }
+.section-piece-head .section-transpose-field { margin-right: 0.6rem; }
 .section-piece-head .section-tempo { display: inline-flex; align-items: center; gap: 0.2rem; color: #999; font-size: 0.7rem; }
 
 /* The strip: the piece in play order, wrapping rather than scrolling so
@@ -7545,5 +7547,5 @@ footer {
 .dock-panel-piece .section-piece-block-name { font-size: 0.8rem; }
 .dock-panel-piece .section-piece-block-bars { font-size: 0.7rem; }
 .dock-panel-piece .section-btn { min-height: 32px; }
-.dock-panel-piece .section-transpose { min-height: 32px; }
+.dock-panel-piece .section-piece-head select { min-height: 32px; }
 .dock-panel-piece .section-pick { min-height: 32px; min-width: 8rem; }

@@ -39,7 +39,7 @@ export function chipText(s) {
 }
 
 const FIELD_WORDS = {
-    name: 'name', bpm: 'tempo', groove: 'groove', transpose: 'transposition', straight: 'keeping out of the groove', bpmEnd: 'end tempo', color: 'colour', measures: 'length', kind: 'kind',
+    name: 'name', bpm: 'tempo', groove: 'groove', key: 'key', transpose: 'transposition', straight: 'keeping out of the groove', bpmEnd: 'end tempo', color: 'colour', measures: 'length', kind: 'kind',
     slot: 'slot', volume: 'volume', mute: 'mute', solo: 'solo', compact: 'compact view', divider: 'speed',
     patchId: 'patch', voiceData: 'voice', engine: 'engine', parked: 'the other engine\'s sound', startCol: 'position', repeats: 'repeats', lengthCols: 'length', loop: 'loop',
     trackId: 'track', patternId: 'pattern', tags: 'tags', created: 'created',
