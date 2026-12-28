@@ -1784,12 +1784,9 @@ h1 {
     text-align: center;
 }
 
-/* The ♫ slot picker. Anchored to the row (or container header), which gets
-   position:relative via the rules below. */
+/* The ♫ slot picker, floating over the page (placed by patch-row.js). */
 .patch-assign-pop {
-    position: absolute;
-    right: 0.4rem;
-    top: 100%;
+    position: fixed;
     z-index: 1000;
     display: flex;
     gap: 3px;

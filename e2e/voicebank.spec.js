@@ -35,13 +35,42 @@ function bankState(page) {
 /** Open the ♫ picker on a patch row and commit slot `n` (1-based label). */
 async function assignRowToSlot(row, n) {
     await row.locator('.patch-assign').click();
-    const pop = row.locator('.patch-assign-pop');
+    const pop = row.page().locator('.patch-assign-pop');
     await expect(pop).toBeVisible();
     await pop.locator('.patch-assign-slot').nth(n - 1).click();
     await expect(pop).toHaveCount(0);
 }
 
 test.describe('assigning patches to the bank', () => {
+    for (const height of [800, 1000]) {
+        test(`the ♫ picker is all in sight wherever the row is in its list, ${height} px high`, async ({ page }) => {
+            await page.setViewportSize({ width: 1280, height });
+            await openApp(page);
+            await importDemoBank(page);
+            const list = page.locator('.sky-container-body').first();
+            const pop = page.locator('.patch-assign-pop');
+            // The last row the list shows, half cut off or not: under it there is nothing left.
+            for (const top of [0, 1e6]) {
+                await list.evaluate((l, top) => { l.scrollTop = top; }, top);
+                const n = await list.evaluate((l) => {
+                    const end = Math.min(l.getBoundingClientRect().bottom, document.getElementById('night-sky').getBoundingClientRect().bottom);
+                    return [...l.querySelectorAll('.patch-row')].findLastIndex((r) => r.getBoundingClientRect().bottom <= end + 1);
+                });
+                await list.locator('.patch-row').nth(n).locator('.patch-assign').click();
+                await expect(pop).toBeVisible();
+                const hidden = await pop.locator('.patch-assign-slot').evaluateAll((slots) => slots.filter((s) => {
+                    const r = s.getBoundingClientRect();
+                    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== s;
+                }).length);
+                expect(hidden).toBe(0);
+                // The list is scrolled: it does not stay behind.
+                await list.locator('.patch-row').nth(n).hover({ position: { x: 5, y: 5 } });
+                await page.mouse.wheel(0, top ? -40 : 40);
+                await expect(pop).toHaveCount(0);
+            }
+        });
+    }
+
     test('the ♫ picker puts a patch in the slot the user chose', async ({ page }) => {
         await openApp(page);
         await importDemoBank(page);

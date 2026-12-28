@@ -24,11 +24,14 @@ function bankWith(slots) {
     return slots.map((s, i) => s ? { name: s, voiceKey: voiceKey(s + '-data'), color: '#123456', volume: 100 } : null);
 }
 
+/** Over the page, not in the row, where a scrolling list would cut it off. */
+const shown = () => document.body.querySelector('.patch-assign-pop');
+
 function openPopover(patch, opts) {
     const row = createPatchRow(patch, { isMinified: true, ...opts });
     const btn = row.querySelector('.patch-assign');
     btn.dispatch('click', evt());
-    return { row, btn, pop: row.querySelector('.patch-assign-pop') };
+    return { row, btn, pop: shown() };
 }
 
 describe('assign popover', () => {
@@ -68,22 +71,22 @@ describe('assign popover', () => {
     test('clicking a slot commits it and closes the popover', () => {
         const calls = [];
         const patch = { id: 'x', name: 'New', voice_data: 'new-data' };
-        const { row, pop } = openPopover(patch, {
+        const { pop } = openPopover(patch, {
             onAssignSlot: (p, idx) => calls.push([p, idx]),
             getBankEntries: () => bankWith(['A']),
         });
         pop.querySelectorAll('.patch-assign-slot')[4].dispatch('click', evt());
         assert.deepEqual(calls, [[patch, 4]]);
-        assert.equal(row.querySelector('.patch-assign-pop'), null, 'closed after commit');
+        assert.equal(shown(), null, 'closed after commit');
     });
 
     test('a second ♫ click just closes it', () => {
-        const { row, btn } = openPopover({ id: 'x', name: 'N', voice_data: 'n-data' }, {
+        const { btn } = openPopover({ id: 'x', name: 'N', voice_data: 'n-data' }, {
             onAssignSlot: () => {},
             getBankEntries: () => bankWith([]),
         });
         btn.dispatch('click', evt());
-        assert.equal(row.querySelector('.patch-assign-pop'), null);
+        assert.equal(shown(), null);
     });
 
     test('without the wiring the button falls back to onSelect', () => {
@@ -92,6 +95,6 @@ describe('assign popover', () => {
         const row = createPatchRow(patch, { isMinified: true, onSelect: (p) => picked.push(p) });
         row.querySelector('.patch-assign').dispatch('click', evt());
         assert.deepEqual(picked, [patch]);
-        assert.equal(row.querySelector('.patch-assign-pop'), null);
+        assert.equal(shown(), null);
     });
 });

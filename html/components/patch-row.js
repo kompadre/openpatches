@@ -5,6 +5,7 @@ import { createTagEditor } from './tag-editor.js';
 import { patchStore, canvasStore, voiceKey } from './patch-model.js';
 import { batchRenderWaveforms } from '../synth/dx7-synth.js';
 import { dropAt } from './slot-drop.js';
+import { placeMenu } from './patch-menu.js';
 
 // Global drag state (shared with canvas.js for drop detection)
 let _draggedPatch = null;
@@ -152,6 +153,9 @@ let _openPopover = null;
  *  - patch already in another slot → the two slots swap.
  * (Both are assignToSlot's contract — the popover only picks the index.)
  *
+ * It floats over the page: inside the row, a container's scrolling list cut it
+ * off. `anchorEl` stands in for a button that is not shown (a phone's ⋮ menu).
+ *
  * Without onAssignSlot/getBankEntries wiring the button falls back to
  * onSelect, the legacy first-empty-slot assign.
  */
@@ -174,6 +178,16 @@ export function attachAssignPopover(assignBtn, anchorEl, patch, opts) {
         if (_openPopover === close) _openPopover = null;
         document.removeEventListener('click', onDocClick);
         document.removeEventListener('keydown', onKeyDown);
+        document.removeEventListener('pointerdown', onReach, true);
+        document.removeEventListener('wheel', onReach, true);
+        window.removeEventListener('resize', close);
+    }
+
+    // A finger or the wheel on anything else, before it scrolls the button
+    // away from under it. Not the scroll event: a list still coming to rest
+    // sends one right after the tap that opened this.
+    function onReach(e) {
+        if (pop && !pop.contains(e.target) && !assignBtn.contains(e.target)) close();
     }
 
     function onDocClick(e) {
@@ -217,10 +231,14 @@ export function attachAssignPopover(assignBtn, anchorEl, patch, opts) {
             });
             pop.appendChild(btn);
         }
-        anchorEl.appendChild(pop);
-        if (focusBtn) focusBtn.focus();
+        document.body.appendChild(pop);
+        placeMenu(pop, assignBtn.getBoundingClientRect().width ? assignBtn : anchorEl, { rightEdge: true });
+        if (focusBtn) focusBtn.focus({ preventScroll: true });
         document.addEventListener('click', onDocClick);
         document.addEventListener('keydown', onKeyDown);
+        document.addEventListener('pointerdown', onReach, true);
+        document.addEventListener('wheel', onReach, { capture: true, passive: true });
+        window.addEventListener('resize', close);
     });
 }
 

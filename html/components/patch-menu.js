@@ -75,19 +75,22 @@ export function openPatchMenu({ anchor, patches, current, onPick, title = 'Recen
     });
 
     document.body.appendChild(menu);
-    place(menu, anchor);
+    placeMenu(menu, anchor);
     document.addEventListener('mousedown', onOutside);
     document.addEventListener('touchstart', onOutside);
     const first = items[Math.max(0, current)];
     if (first) first.focus();
 }
 
-/** Under the name, or over it where there is no room; inside the window. */
-function place(menu, anchor) {
+/**
+ * Under the name, or over it where there is no room; inside the window.
+ * `rightEdge` lines up the right edges instead of the left ones.
+ */
+export function placeMenu(menu, anchor, { rightEdge = false } = {}) {
     const a = anchor.getBoundingClientRect();
     const m = menu.getBoundingClientRect();
     const below = a.bottom + 4;
     const top = below + m.height <= window.innerHeight - 8 ? below : Math.max(8, a.top - m.height - 4);
     menu.style.top = top + 'px';
-    menu.style.left = Math.max(8, Math.min(a.left, window.innerWidth - m.width - 8)) + 'px';
+    menu.style.left = Math.max(8, Math.min(rightEdge ? a.right - m.width : a.left, window.innerWidth - m.width - 8)) + 'px';
 }

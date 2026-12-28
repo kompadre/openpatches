@@ -268,7 +268,7 @@ test.describe('the Mixer’s effect controls', () => {
         const rows = page.locator('.patch-row');
         for (const n of [1, 2, 3]) {
             await rows.nth(n - 1).locator('.patch-assign').click();
-            await rows.nth(n - 1).locator('.patch-assign-pop .patch-assign-slot').nth(n - 1).click();
+            await page.locator('.patch-assign-pop .patch-assign-slot').nth(n - 1).click();
         }
         await openMixerTab(page);
     }

@@ -207,6 +207,30 @@ test('with the browser’s bars on, the end of the menu can be scrolled to', asy
     }
 });
 
+test('the ♫ picker of the lowest row in sight is on screen, and picks', async ({ page }) => {
+    await openPhone(page);
+    await page.evaluate(async () => {
+        const { patchStore, createPatch } = await import('/html/components/patch-model.js');
+        const canvas = await import('/html/components/canvas.js');
+        const patchIds = [];
+        for (let i = 0; i < 12; i++) {
+            const p = createPatch({ name: 'P' + i, voice_data: btoa(String.fromCharCode(i + 1).repeat(128)) });
+            patchStore.put(p);
+            patchIds.push(p.id);
+        }
+        canvas.addContainer('DOWNLOADED', { patchIds });
+        canvas.refreshCanvas();
+    });
+    await page.locator('.dock-tab-canvas').tap();
+    const rows = page.locator('.sky-container-body .patch-row');
+    const lowest = await rows.evaluateAll((all) => all.findLastIndex((r) => r.getBoundingClientRect().bottom <= innerHeight));
+    await rows.nth(lowest).locator('.patch-assign').tap();
+    expectInside(await box(page, '.patch-assign-pop'), { x: 0, y: 0, ...SIDEWAYS }, 'picker');
+    await page.locator('.patch-assign-slot').nth(2).tap();
+    await expect(page.locator('.patch-assign-pop')).toHaveCount(0);
+    expect(await page.evaluate(() => !!window.__opDock._voiceBank._getEntries()[2])).toBe(true);
+});
+
 test('the menu opens as columns over the view and closes again', async ({ page }) => {
     await openPhone(page);
     await page.locator('#hamburger').tap();

@@ -183,6 +183,16 @@ before anything is uploaded. One sound per import; several at once may come late
 - **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
   new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
 
+### The ♫ picker floats over the page — asked for 2026-12-28, ready for review
+
+It hung inside the patch's row, where a container's scrolling list cut it off.
+Now it is on the body, placed by `placeMenu` (patch-menu.js): under the button,
+or over it where there is no room. A press or the wheel elsewhere closes it, not
+the scroll event: a list coming to rest sends one after the tap that opened it.
+e2e `voicebank`, `phone-landscape`.
+- Seen once, not again in 24 rounds with and without this: e2e `fx` › "Escape
+  and a click elsewhere close it".
+
 ### The server's codebook in the Shared tab — asked for 2026-12-28, ready for review
 
 As in trkr: whoever the server lets in (the account named by its
