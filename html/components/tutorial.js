@@ -1,8 +1,9 @@
 // Tutorial — guided tour of app features.
 // Each step highlights an element, opens a menu, and shows a modal.
 // Steps are extensible: add objects to STEPS array for new tutorial pages.
+// `phone` is the description where a phone does it differently.
 
-import { isPhone } from './phone.js';
+import { isPhone, onTurn } from './phone.js';
 
 const STORAGE_KEY = 'openpatches_tutorial';
 
@@ -31,6 +32,13 @@ const STEPS = [
             '4. <em>Matching</em> begins — linear approximation searches for the best DX7 patch<br>' +
             '5. Results appear as patches in a container on the canvas<br><br>' +
             'Each patch is a 128-byte DX7 voice that reproduces the original sound using FM synthesis.',
+        phone:
+            'Import any audio recording to find its closest DX7 match: <strong>☰</strong> › <strong>File</strong>.<br><br>' +
+            '1. Select a <strong>.WAV</strong> file on your phone<br>' +
+            '2. The server <em>probes</em> it — attack, decay, brightness, harmonicity<br>' +
+            '3. You review and adjust what it found<br>' +
+            '4. <em>Matching</em> searches for the best DX7 patch<br>' +
+            '5. Results appear as patches in a container on the Patches view',
     },
     {
         id: 'load-syx',
@@ -45,6 +53,12 @@ const STEPS = [
             '3. Click any patch to preview its sound<br>' +
             '4. Use the <strong>♫</strong> button to assign patches to the voice bank for use in the piano roll<br><br>' +
             'Try loading the built-in <strong>DEMO.SYX</strong> if you haven\'t already!',
+        phone:
+            'A DX7 SysEx file (.SYX) holds up to <strong>32 voices</strong>. Load one with <strong>☰</strong> › <strong>File</strong>.<br><br>' +
+            '1. All its voices appear in a new <strong>container</strong> on the Patches view<br>' +
+            '2. Tap <strong>▶</strong> on a patch to hear it<br>' +
+            '3. <strong>♫</strong> gives the patch to a track<br><br>' +
+            'Try the built-in <strong>DEMO.SYX</strong> if you haven\'t already!',
     },
     {
         id: 'containers',
@@ -64,6 +78,13 @@ const STEPS = [
             '• <strong>💾</strong> exports the container as a .SYX file<br>' +
             '• Drag the <strong>header</strong> to move a container, drag the <strong>bottom-right corner</strong> to resize<br><br>' +
             'Your DEMO container is a good starting point — try clicking some patches!',
+        phone:
+            'Patches live inside <strong>containers</strong> on the dark starfield. Every view has its own tab, and this is the first.<br><br>' +
+            '• <strong>▶</strong> plays a patch<br>' +
+            '• <strong>♫</strong> gives it to one of the 8 tracks<br>' +
+            '• <strong>🔧</strong> opens it in Edit<br>' +
+            '• Drag it by its <strong>⠿</strong> handle into another container<br>' +
+            '• Drag a container by its header; <strong>⋮</strong> has the rest: assign, sort, export',
     },
     {
         id: 'pianoroll',
@@ -83,6 +104,14 @@ const STEPS = [
             '6. Press <strong>▶ Play</strong> on the transport bar (top left) to hear it — its <strong>▾</strong> picks what it plays: this <strong>Pattern</strong>, the <strong>Section</strong>, or the whole <strong>Piece</strong><br><br>' +
             'The other voices\' patterns show dimmed behind, so you can see how the parts fit; only the selected one can be edited. ' +
             'The <strong>♫ With section / ▭ Pattern only</strong> button decides whether the rest of the section is heard while you loop this pattern.',
+        phone:
+            'A piano roll that edits one <strong>pattern</strong>: a bar or more of notes, played by one track.<br><br>' +
+            '1. Pick the track at the end of the keyboard\'s line; the pattern on the line above the grid<br>' +
+            '2. <strong>Hold</strong> an empty place for a second to put a note there<br>' +
+            '3. <strong>Drag</strong> a note to move it, its end to stretch it; <strong>double-tap</strong> removes it<br>' +
+            '4. <strong>▶ Play</strong> is on the top line; its <strong>▾</strong> picks what it plays: this <strong>Pattern</strong>, the <strong>Section</strong> or the whole <strong>Piece</strong><br><br>' +
+            'The line above the grid scrolls sideways. Fold the <strong>keyboard</strong> to give the grid its room. ' +
+            'The next tab, the <strong>Tracker</strong>, edits the same patterns with buttons like a handheld\'s.',
     },
     {
         id: 'section',
@@ -104,6 +133,15 @@ const STEPS = [
             'The same pattern can be placed as many times as you like — that is the point of patterns.<br><br>' +
             'Everything saves as you go. A whole <strong>project</strong> — its sections, patterns, tracks and patches — '
             + 'is made, opened and exported from the <strong>File</strong> menu.',
+        phone:
+            'The <strong>Section</strong> arranges patterns: tracks are columns, bars are rows, time runs down.<br><br>' +
+            '1. <strong>Tap a track\'s head</strong>, then <strong>+ Pattern</strong>: a new pattern lands at the end of that track as a <strong>clip</strong><br>' +
+            '2. <strong>Tap a clip</strong>, then an empty place on a track, to put the same pattern there too<br>' +
+            '3. <strong>Drag</strong> a clip to move it, its <strong>bottom edge</strong> to repeat it<br>' +
+            '4. <strong>Hold</strong> a clip to edit its pattern<br>' +
+            '5. Swipe the <strong>bar numbers</strong> to scroll<br><br>' +
+            'The next tab, the <strong>Piece</strong>, puts sections in order. Everything saves as you go; ' +
+            'projects are under <strong>☰</strong> › <strong>File</strong>.',
     },
     {
         id: 'edit',
@@ -119,6 +157,11 @@ const STEPS = [
             '<strong>Params</strong> — View and modify individual DX7 parameters of a single patch.<br><br>' +
             '<strong>Random</strong> — Generate mutations of a patch with adjustable mutation strength. Great for exploring new sounds near a known good patch.<br><br>' +
             'Use the <strong>🔧</strong> button on any canvas patch to load it into the Edit tab.',
+        phone:
+            '<strong>Edit</strong> is under <strong>⋯</strong>, with Shared, Scope, Device and Log. <strong>🔧</strong> on a patch opens it there.<br><br>' +
+            '<strong>Morph</strong> — blend two patches: open one with 🔧, then the other, and slide the distance.<br><br>' +
+            '<strong>Params</strong> — change the DX7 parameters of one patch.<br><br>' +
+            '<strong>Random</strong> — make mutations of a patch, slight or wild.',
     },
     // Future steps:
     // { id: 'export', title: 'Export .SYX', openMenu: 'file', ... },
@@ -132,6 +175,7 @@ export function isTutorialActive() {
 }
 
 export function startTutorial() {
+    if (active) return;     // restarted from the menu while the page was loading
     if (localStorage.getItem(STORAGE_KEY)) return;
     if (document.querySelectorAll('.menu-item.open').length > 0) return;
     currentStep = 0;
@@ -156,13 +200,21 @@ function completeTutorial() {
     hide();
 }
 
+/** What the step is about: ☰, or the tab of its view, or ⋯ when that is folded in there. */
+function tabOf(step) {
+    if (step.openMenu) return document.querySelector('.hamburger');
+    const tab = step.selectTab && document.querySelector(step.selectTab);
+    if (!tab) return null;
+    return tab.offsetParent ? tab : document.querySelector('.dock-tab-misc');
+}
+
 function showStep(index) {
     const step = STEPS[index];
     if (!step) { completeTutorial(); return; }
 
     const modal = document.getElementById('tutorial-modal');
     document.getElementById('tutorial-title').textContent = step.title;
-    document.getElementById('tutorial-description').innerHTML = step.description;
+    document.getElementById('tutorial-description').innerHTML = (isPhone() && step.phone) || step.description;
     document.getElementById('tutorial-step-indicator').textContent =
         'Step ' + (index + 1) + ' of ' + STEPS.length;
 
@@ -221,9 +273,11 @@ function showStep(index) {
         }
     }
 
-    // Cut a hole in the overlay around the highlighted element (skip on mobile)
+    // Cut a hole in the overlay around the highlighted element; on a phone
+    // the view is under the dialog, so it is the view's tab.
     var isMobile = isPhone();
-    if (highlightTarget && !isMobile) {
+    if (isMobile) highlightTarget = tabOf(step);
+    if (highlightTarget) {
         var rect = highlightTarget.getBoundingClientRect();
         var pad = 6;
         var lx = ((rect.left - pad) / window.innerWidth * 100).toFixed(2);
@@ -245,7 +299,6 @@ function showStep(index) {
         highlightTarget.classList.add('tutorial-highlight');
     } else {
         modal.style.clipPath = '';
-        if (highlightTarget && !isMobile) highlightTarget.classList.add('tutorial-highlight');
     }
 
     // Position modal relative to highlight target (skip container-based positioning on mobile)
@@ -311,6 +364,7 @@ function clearHighlights() {
 }
 
 export function initTutorial() {
+    onTurn(() => { if (active) showStep(currentStep); });
     document.getElementById('tutorial-close').addEventListener('click', skipTutorial);
     document.getElementById('tutorial-skip').addEventListener('click', skipTutorial);
     document.getElementById('tutorial-next').addEventListener('click', function() {

@@ -262,7 +262,7 @@ test('Delete All Data logs out, says so, and leaves what is online', async ({ pa
 });
 
 test('on a phone it is under Misc, and fits', async ({ browser }) => {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL: test.info().project.use.baseURL });
+    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, baseURL: test.info().project.use.baseURL });
     const page = await ctx.newPage();
     await page.addInitScript(() => { localStorage.setItem('openpatches_tutorial', 'completed'); localStorage.setItem('openpatches_demo_offered', '1'); localStorage.setItem('openpatches_portrait_ok', '1'); });
     if (!REAL) await page.route(/\/api\/shared/, standIn());
@@ -270,6 +270,6 @@ test('on a phone it is under Misc, and fits', async ({ browser }) => {
     await page.locator('.dock-tab-misc').tap();
     await page.locator('.dock-misc-menu .dock-tab-shared').tap();
     await expect(page.locator('.shared-share')).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(844);
     await ctx.close();
 });

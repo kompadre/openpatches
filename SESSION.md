@@ -67,6 +67,18 @@ unwieldy too: one octave of keys, no way to edit the tracker's grid.
   positions, and the phone's own keyboard would still come up sideways.
 - **The rest** (agreed): Shared, Edit, Scope, Device, Log, dialogs, typing with
   the phone's keyboard open, the tutorial; the phone tests move to landscape.
+  **Ready for review 2026-12-28.**
+  - Edit is two halves, each scrolling by itself: what is edited, and its
+    parameters. Scope, Device and Log fill their view. Shared was right already.
+  - Dialogs take nearly the whole low height. `modal.js` `keepAboveKeyboard`
+    (phones only) holds an open dialog to `visualViewport` while the phone's
+    keyboard covers part of the page. Tested with a stand-in: no browser here
+    has such a keyboard, so **not yet seen on a real phone**, full screen least
+    of all. Outside dialogs the browser itself is left to show the field.
+  - The tour: a step's `phone` text where a phone does it differently; the
+    step's tab (or ☰, ⋯) stays lit; without the placeholder picture sideways.
+  - `mobile.spec.js` runs sideways, with an `upright` block at the end for what
+    only exists there; note-timing, groove and shared run sideways as well.
 
 MIDI import (below) waits until this is done.
 

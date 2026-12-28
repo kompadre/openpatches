@@ -232,7 +232,7 @@ test('playing: the engine is sent every hit ahead, evenly; Stop silences the res
 });
 
 test.describe('on a phone', () => {
-    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
 
     test('both editors: tap a note, then the controls', async ({ page }) => {
         await page.goto('/index.html');
@@ -241,7 +241,6 @@ test.describe('on a phone', () => {
         await page.locator('.dock-tab-pianoroll').click();
         const box = await page.locator('.pianoroll-canvas').boundingBox();
         await page.touchscreen.tap(box.x + LABEL_W + 3 * COL_W, box.y + HEADER_H + (TOP_MIDI - 76) * ROW_H + ROW_H / 2);
-        await page.locator('.pianoroll-more').click();
         const roll = page.locator('.pianoroll-more-menu .note-timing');
         await roll.locator('.note-timing-hits').selectOption('3');
         await roll.locator('.note-timing-later').tap();

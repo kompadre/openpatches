@@ -67,7 +67,7 @@ test('swing and accents from the bar, live; a track opts out; undo makes it stra
 });
 
 test.describe('on a phone', () => {
-    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
 
     test('the panel fits the screen', async ({ page }) => {
         await page.goto('/index.html');
@@ -77,7 +77,8 @@ test.describe('on a phone', () => {
         await page.locator('.transport-feel', { hasText: 'Laid back' }).tap();
         const box = await page.locator('.transport-groove-panel').boundingBox();
         expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width).toBeLessThanOrEqual(390);
+        expect(box.x + box.width).toBeLessThanOrEqual(844);
+        expect(box.y + box.height).toBeLessThanOrEqual(390);
         expect(await page.evaluate(() => window.__opProject.get().groove)).toEqual({ feel: 'laidback', amount: 0.5 });
         if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/groove-phone.png' });
     });

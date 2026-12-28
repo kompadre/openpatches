@@ -6,6 +6,8 @@
 // fills, and dismissal on the close button or a click on the backdrop.
 // Matches the static modals in index.html.
 
+import { isPhone } from './phone.js';
+
 export function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -13,7 +15,34 @@ export function el(tag, className, text) {
     return node;
 }
 
+/**
+ * A phone's own keyboard lies over the page without resizing it, and in a low
+ * dialog over the field being typed in. Keep the overlay to what is left.
+ * Returns the unsubscribe.
+ */
+function keepAboveKeyboard(overlay) {
+    const seen = window.visualViewport;
+    if (!seen || !isPhone()) return () => {};
+    const fit = () => {
+        // Zoomed in by hand it is smaller as well: that is not a keyboard.
+        const covered = seen.scale < 1.05 && window.innerHeight - seen.height > 80;
+        overlay.style.top = covered ? seen.offsetTop + 'px' : '';
+        overlay.style.bottom = covered ? 'auto' : '';
+        overlay.style.height = covered ? seen.height + 'px' : '';
+        const typing = document.activeElement;
+        if (covered && overlay.contains(typing)) typing.scrollIntoView({ block: 'center' });
+    };
+    seen.addEventListener('resize', fit);
+    seen.addEventListener('scroll', fit);
+    fit();
+    return () => {
+        seen.removeEventListener('resize', fit);
+        seen.removeEventListener('scroll', fit);
+    };
+}
+
 export function openModal(title, buildBody, { onClose } = {}) {
+    let letGo = () => {};
     const overlay = el('div', 'modal-overlay');
     overlay.style.zIndex = '620';
 
@@ -29,6 +58,7 @@ export function openModal(title, buildBody, { onClose } = {}) {
     overlay.appendChild(dialog);
 
     function close() {
+        letGo();
         overlay.remove();
         if (onClose) onClose();
     }
@@ -40,6 +70,7 @@ export function openModal(title, buildBody, { onClose } = {}) {
 
     buildBody(body, close, dialog);
     document.body.appendChild(overlay);
+    letGo = keepAboveKeyboard(overlay);
     return { overlay, close };
 }
 

@@ -6,6 +6,8 @@
 import { test, expect } from './fixtures.js';
 
 const SIDEWAYS = { width: 844, height: 390 };
+/** With the browser's own bars in the way. */
+const BARS = { width: 740, height: 230 };
 const UPRIGHT = { width: 390, height: 844 };
 
 test.use({ viewport: SIDEWAYS, isMobile: true, hasTouch: true });
@@ -31,6 +33,12 @@ async function seed(page) {
     });
 }
 
+/** A view that is folded in under ⋯. */
+async function misc(page, tab) {
+    await page.locator('.dock-tab-misc').tap();
+    await page.locator('.dock-misc-menu .dock-tab-' + tab).tap();
+}
+
 const box = (page, sel) => page.locator(sel).first().boundingBox();
 
 /** `inner` lies within `outer`, give or take a border. */
@@ -54,6 +62,18 @@ for (const size of [SIDEWAYS, { width: 667, height: 331 }]) {
             expect(p.x + p.width, tab).toBeGreaterThan(size.width - 2);
             expect(p.y, tab).toBeLessThan(45);
             expect(p.y + p.height, tab).toBeGreaterThan(size.height - 2);
+        }
+        // Those under ⋯ as well, and what is in them takes the width
+        // (Shared, which needs a server: shared.spec.js).
+        for (const [tab, inside] of [['edit', '.edit-panel-inner'], ['scope', '.scope'],
+            ['device', '.device-panel'], ['log', '.dock-log']]) {
+            await misc(page, tab);
+            const p = await box(page, '.dock-panel-' + tab);
+            expect(p.x, tab).toBeLessThan(60);
+            expect(p.y + p.height, tab).toBeGreaterThan(size.height - 2);
+            const c = await box(page, inside);
+            expect(c.x + c.width, tab).toBeGreaterThan(size.width - 20);
+            expectInside(c, { x: 0, y: 0, ...size }, tab);
         }
         // Nothing to scroll the page itself for, and all eight tabs on it.
         expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]))
@@ -239,6 +259,105 @@ test('the menu opens as columns over the view and closes again', async ({ page }
     await expect(page.locator('#menu-about')).toBeInViewport();
     await page.locator('#hamburger').tap();
     await expect(page.locator('#menu-about')).toBeHidden();
+});
+
+test('Edit: what is edited stays while its parameters scroll beside it', async ({ page }) => {
+    await page.setViewportSize(BARS);
+    await openPhone(page);
+    await page.evaluate(async () => {
+        const { createPatch } = await import('/html/components/patch-model.js');
+        const { openEdit } = await import('/html/components/edit-panel.js');
+        openEdit(createPatch({ name: 'ONE', voice_data: btoa('\u0001'.repeat(128)) }));
+    });
+    await misc(page, 'edit');
+    await page.locator('.edit-mode-btn[data-mode="params"]').tap();
+    const play = page.locator('.edit-left button', { hasText: 'Play' });
+    const before = await play.boundingBox();
+    const right = page.locator('.edit-right');
+    await right.evaluate((el) => { el.scrollTop = 1e6; });
+    expect(await right.evaluate((el) => el.scrollTop)).toBeGreaterThan(200);
+    expect(await play.boundingBox()).toEqual(before);
+    expectInside(before, { x: 0, y: 0, ...BARS }, 'play');
+    expect(await right.evaluate((el) => el.scrollWidth - el.clientWidth), 'nothing cut off sideways').toBeLessThanOrEqual(0);
+    const op = page.locator('.dx7-op-section[open] .dx7-op-body').first();
+    expect(await op.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('eight tracks on the Scope are all on screen', async ({ page }) => {
+    await page.setViewportSize(BARS);
+    await openPhone(page);
+    await page.evaluate(() => {
+        for (let s = 0; s < 8; s++) window.__opDock._voiceBank._assignToSlot(s, { name: 'V' + s, voiceData: btoa('\u0001'.repeat(155)) });
+    });
+    await misc(page, 'scope');
+    await expect(page.locator('.scope-card')).toHaveCount(8);
+    for (const b of await page.locator('.scope-card').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) {
+        expectInside(b, { x: 48, y: 36, width: BARS.width - 48, height: BARS.height - 36 }, 'card');
+    }
+});
+
+test('dialogs fit a low screen: closed at the top, the last button within reach', async ({ page }) => {
+    await page.setViewportSize(BARS);
+    await openPhone(page);
+    await seed(page);
+    for (const [item, last] of [['projects', '.project-actions button'], ['share', '.share-go'], ['collab', '.collab-join-btn'],
+        ['contact', '.modal-body button'], ['storage', '.modal-body > :last-child'], ['help', null]]) {
+        await page.evaluate((id) => document.getElementById('menu-' + id).click(), item);
+        const dialog = page.locator('.modal-dialog:visible');
+        await expect(dialog, item).toHaveCount(1);
+        expectInside(await dialog.boundingBox(), { x: 0, y: 0, ...BARS }, item);
+        if (last) {
+            const end = dialog.locator(last).last();
+            await end.scrollIntoViewIfNeeded();
+            expectInside(await end.boundingBox(), await dialog.boundingBox(), item + ': last');
+        }
+        await dialog.locator('.modal-close').tap();
+        await expect(dialog, item).toHaveCount(0);
+    }
+});
+
+test('with the phone’s keyboard open a dialog keeps to what is left, the field in sight', async ({ page }) => {
+    await openPhone(page);
+    await page.evaluate(() => document.getElementById('menu-collab').click());
+    const dialog = page.locator('.modal-dialog:visible'), field = page.locator('.collab-code-input');
+    const whole = await dialog.boundingBox();
+    await field.focus();
+    // No browser here has such a keyboard: what the page hears of one is this.
+    const keyboard = (height) => page.evaluate((h) => {
+        if (h) Object.defineProperty(window.visualViewport, 'height', { get: () => window.innerHeight - h, configurable: true });
+        else delete window.visualViewport.height;
+        window.visualViewport.dispatchEvent(new Event('resize'));
+    }, height);
+    await keyboard(210);
+    const low = await dialog.boundingBox();
+    expectInside(low, { x: 0, y: 0, width: SIDEWAYS.width, height: SIDEWAYS.height - 210 }, 'dialog');
+    expectInside(await field.boundingBox(), low, 'field');
+    await field.fill('abc');
+    await keyboard(0);
+    expect(await dialog.boundingBox()).toEqual(whole);
+    await expect(field).toHaveValue('abc');
+});
+
+test('the tour fits, lights the tab it is about, and speaks of tapping', async ({ page }) => {
+    await page.setViewportSize(BARS);
+    await openPhone(page);
+    await seed(page);
+    await page.evaluate(() => document.getElementById('menu-restart-tutorial').click());
+    const lit = [null, '.hamburger', '.hamburger', '.dock-tab-canvas', '.dock-tab-pianoroll', '.dock-tab-section', '.dock-tab-misc'];
+    for (const [i, sel] of lit.entries()) {
+        await expect(page.locator('#tutorial-step-indicator')).toHaveText(`Step ${i + 1} of ${lit.length}`);
+        expectInside(await box(page, '.tutorial-dialog'), { x: 48, y: 0, width: BARS.width - 48, height: BARS.height }, 'step ' + (i + 1));
+        await expect(page.locator('#tutorial-description')).not.toContainText(/click/i);
+        // Nothing lies over it: neither the tour's shade nor the top line over ×.
+        const onTop = (s) => page.evaluate((q) => {
+            const el = document.querySelector(q), r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }, s);
+        if (sel) expect(await onTop(sel), sel).toBe(true);
+        expect(await onTop('#tutorial-close')).toBe(true);
+        await page.locator('#tutorial-next').tap();
+    }
+    await expect(page.locator('#tutorial-modal')).toBeHidden();
 });
 
 test.describe('not a phone', () => {

@@ -1,4 +1,4 @@
-// Mobile (≤600px) layout and touch. The app has a separate mobile layout —
+// The phone layout and touch, held sideways; upright at the end. The app has a separate mobile layout —
 // fixed full-screen dock, icon tabs, one-octave keyboard — and none of it is
 // exercised anywhere else: the rest of the suite runs a desktop viewport, and
 // the unit harness has neither layout nor TouchEvent. Both bugs this file
@@ -8,7 +8,7 @@
 import { test, expect } from './fixtures.js';
 
 test.use({
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 844, height: 390 },
     deviceScaleFactor: 3,
     isMobile: true,
     hasTouch: true,
@@ -80,7 +80,7 @@ test.describe('mobile', () => {
         await expect(page.locator('.section-editor')).toBeVisible();
 
         // The mobile face of the stranding bug: before the width:100% fix,
-        // one small clip was enough to put Play at x=-258 on a 390px screen.
+        // one small clip was enough to put Play at x=-258 on an upright screen.
         // Time runs down now, so a long section is tall, not wide — the
         // grid must take that height and scroll it.
         const l = await page.evaluate(() => {
@@ -95,7 +95,7 @@ test.describe('mobile', () => {
         });
         expect(l.toolbar).toBeGreaterThanOrEqual(0);
         expect(l.ruler).toBeGreaterThanOrEqual(0);
-        expect(l.editorW).toBeLessThanOrEqual(390);
+        expect(l.editorW).toBeLessThanOrEqual(844);
         expect(l.gridScrolls).toBe(true);
     });
 
@@ -150,25 +150,6 @@ test.describe('mobile', () => {
         await expect.poll(() => clips(page)).toEqual([{ start: 32, repeats: 1 }]);
     });
 
-    test('the one-octave keyboard is a piano, not an inversion of one', async ({ page }) => {
-        await openMobile(page);
-        await page.locator('.dock-tab-pianoroll').click();
-
-        // White keys were height:100% against a min-height-only (indefinite)
-        // parent, so they collapsed to 20px while the black keys stood 50px —
-        // black keys taller than white, floating below the keyboard.
-        const kb = await page.evaluate(() => {
-            const white = document.querySelector('.key.white').getBoundingClientRect();
-            const black = document.querySelector('.key.black').getBoundingClientRect();
-            return {
-                whiteH: white.height, blackH: black.height,
-                blackInsideWhite: black.y >= white.y - 1 && black.y + black.height <= white.y + white.height + 1,
-            };
-        });
-        expect(kb.whiteH).toBeGreaterThan(kb.blackH);
-        expect(kb.blackInsideWhite).toBe(true);
-    });
-
     // A phone cannot usefully drag the playhead's header marker, so the
     // mobile row has two buttons that move the step-record cursor instead.
     test('the step nudge buttons fit the row and move the record cursor', async ({ page }) => {
@@ -182,7 +163,7 @@ test.describe('mobile', () => {
         for (const b of [back, fwd]) {
             const box = await b.boundingBox();
             expect(box.x).toBeGreaterThanOrEqual(0);
-            expect(box.x + box.width).toBeLessThanOrEqual(390);
+            expect(box.x + box.width).toBeLessThanOrEqual(844);
         }
         await expect(fwd).toBeDisabled();
 
@@ -220,6 +201,7 @@ test('the tracker fills the dock and every track can be scrolled to', async ({ p
         }, 'e2e');
     });
     await page.locator('.dock-tab-tracker').tap();
+    await page.locator('.tracker-pane-keys').tap();      // the controls stand beside the grid
     await expect(page.locator('.tracker-container')).toBeVisible();
 
     const m = await page.evaluate(() => {
@@ -247,67 +229,122 @@ test('the tracker fills the dock and every track can be scrolled to', async ({ p
     expect(m.reachable).toBeGreaterThanOrEqual(m.innerW - 1, 'track 8 is reachable');
 });
 
-// The keyboard used to live in the Pattern panel alone, so the Tracker had
-// no way to enter a note on a phone. It now moves with the tab.
-test('the keyboard shows under the Tracker and a key enters a note', async ({ page }) => {
-    await openMobile(page);
-    await seedSection(page);
-    await page.locator('.dock-tab-tracker').tap();
-    await expect(page.locator('.tracker-container')).toBeVisible();
+const AM = '/html/synth/audio-manager.js';
 
-    // The handheld controls have the place until the switch is tapped.
-    const kb = page.locator('.dock-panel-tracker .keyboard-wrapper');
-    await expect(kb).toBeHidden();
-    await page.locator('.tracker-pane-keys').tap();
-    await expect(kb).toBeVisible();
-    const m = await page.evaluate(() => {
-        const panel = document.querySelector('.dock-panel-tracker').getBoundingClientRect();
-        const grid = document.querySelector('.tracker-container').getBoundingClientRect();
-        const keys = document.querySelector('.dock-panel-tracker .keyboard').getBoundingClientRect();
-        const white = document.querySelector('.dock-panel-tracker .key.white').getBoundingClientRect();
-        return {
-            gridBottom: grid.bottom, keysTop: keys.top, keysBottom: keys.bottom,
-            panelBottom: panel.bottom, keysH: keys.height, whiteH: white.height,
-        };
-    });
-    expect(m.gridBottom).toBeLessThanOrEqual(m.keysTop + 1, 'the grid gives way to the keys');
-    expect(m.keysBottom).toBeLessThanOrEqual(m.panelBottom + 1, 'the keys are on screen');
-    expect(m.keysH).toBeGreaterThan(40);
-    expect(m.whiteH).toBeGreaterThan(40, 'the white keys have their height here too');
-
-    // The cursor starts at the clip's first row: a tapped key is an entry.
-    await page.locator('.dock-panel-tracker .key.white').first().tap();
-    const notes = await page.evaluate(() =>
-        Object.values(window.__opDock._session.get().patterns)[0].notes.map((n) => n.midi));
-    expect(notes).toEqual([36]);                                  // C2: the octave row opens on 2
-
-    // Back on the Pattern tab the keyboard is there instead — one set of keys.
-    await page.locator('.dock-tab-pianoroll').tap();
-    await expect(page.locator('.dock-panel-pianoroll .keyboard-wrapper')).toBeVisible();
-    expect(await page.locator('.keyboard').count()).toBe(1);
-});
+async function seed(page, n = 2) {
+    await page.evaluate(async ([url, n]) => {
+        const syx = new Uint8Array(await (await fetch('/html/DEMO.syx')).arrayBuffer());
+        for (let s = 0; s < n; s++) {
+            const v = Array.from(syx.slice(6 + s * 128, 6 + s * 128 + 128));
+            window.__opDock._voiceBank._assignToSlot(s, {
+                name: 'V' + s, voiceData: btoa(String.fromCharCode(...v)),
+            });
+        }
+        await (await import(url)).acquire();
+    }, [AM, n]);
+}
+const play = (page, ch, note, vel = 127) => page.evaluate(async ([url, ch, note, vel]) =>
+    (await import(url)).playNoteOnChannel(ch, note, vel), [AM, ch, note, vel]);
+const level = (loc) => loc.evaluate((el) => parseFloat(el.style.getPropertyValue('--lvl')) || 0);
 
 // The metering work, on a phone (P5). The desktop side is e2e/meters.spec.js
-// and e2e/scope.spec.js; what is different here is where things go when a
-// strip is a row, the transport bar is one line, and the Scope is a page.
+// and e2e/scope.spec.js; what is different here is where things go on a
+// low screen, and that the Scope is a page.
 test.describe('metering on a phone', () => {
-    const AM = '/html/synth/audio-manager.js';
+    test('a clipped strip clears by tapping its meter, not only the light', async ({ page }) => {
+        await openMobile(page);
+        await seed(page, 1);
+        await page.locator('.dock-tab-mixer').tap();
 
-    async function seed(page, n = 2) {
-        await page.evaluate(async ([url, n]) => {
-            const syx = new Uint8Array(await (await fetch('/html/DEMO.syx')).arrayBuffer());
-            for (let s = 0; s < n; s++) {
-                const v = Array.from(syx.slice(6 + s * 128, 6 + s * 128 + 128));
-                window.__opDock._voiceBank._assignToSlot(s, {
-                    name: 'V' + s, voiceData: btoa(String.fromCharCode(...v)),
-                });
-            }
-            await (await import(url)).acquire();
-        }, [AM, n]);
-    }
-    const play = (page, ch, note, vel = 127) => page.evaluate(async ([url, ch, note, vel]) =>
-        (await import(url)).playNoteOnChannel(ch, note, vel), [AM, ch, note, vel]);
-    const level = (loc) => loc.evaluate((el) => parseFloat(el.style.getPropertyValue('--lvl')) || 0);
+        const meter = page.locator('.voicebank-item').first().locator('.meter-wrap');
+        for (const n of [48, 52, 55, 60, 64, 67, 72, 76, 79, 84]) await play(page, 0, n);
+        await expect(meter).toHaveClass(/clipped/, { timeout: 5000 });
+
+        // The light is 7px across; the bar beside it is the finger's target.
+        await meter.locator('.meter').tap();
+        await expect(meter).not.toHaveClass(/clipped/);
+    });
+
+    test('the Scope is a page of cards that fill it', async ({ page }) => {
+        await openMobile(page);
+        await seed(page, 3);
+        await page.locator('.dock-tab-misc').tap();
+        await page.locator('.dock-tab-scope').tap();
+
+        const cards = page.locator('.scope-card');
+        await expect(cards).toHaveCount(3);
+        const box = await cards.first().boundingBox();
+        expect(box.height).toBeGreaterThan(150, 'the cards share the page, not a strip at the top');
+        const boxes = await cards.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().y));
+        expect(new Set(boxes).size).toBe(1);             // three side by side
+
+        await play(page, 1, 60);
+        await expect(page.locator('.scope-card[data-slot="1"]')).toHaveClass(/live/, { timeout: 5000 });
+    });
+});
+
+// Upright, for whoever wants portrait: rows instead of strips, one octave.
+test.describe('upright', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test('the one-octave keyboard is a piano, not an inversion of one', async ({ page }) => {
+        await openMobile(page);
+        await page.locator('.dock-tab-pianoroll').click();
+
+        // White keys were height:100% against a min-height-only (indefinite)
+        // parent, so they collapsed to 20px while the black keys stood 50px —
+        // black keys taller than white, floating below the keyboard.
+        const kb = await page.evaluate(() => {
+            const white = document.querySelector('.key.white').getBoundingClientRect();
+            const black = document.querySelector('.key.black').getBoundingClientRect();
+            return {
+                whiteH: white.height, blackH: black.height,
+                blackInsideWhite: black.y >= white.y - 1 && black.y + black.height <= white.y + white.height + 1,
+            };
+        });
+        expect(kb.whiteH).toBeGreaterThan(kb.blackH);
+        expect(kb.blackInsideWhite).toBe(true);
+    });
+
+    // The keyboard used to live in the Pattern panel alone, so the Tracker had
+    // no way to enter a note on a phone. It now moves with the tab.
+    test('the keyboard shows under the Tracker and a key enters a note', async ({ page }) => {
+        await openMobile(page);
+        await seedSection(page);
+        await page.locator('.dock-tab-tracker').tap();
+        await expect(page.locator('.tracker-container')).toBeVisible();
+
+        // The handheld controls have the place until the switch is tapped.
+        const kb = page.locator('.dock-panel-tracker .keyboard-wrapper');
+        await expect(kb).toBeHidden();
+        await page.locator('.tracker-pane-keys').tap();
+        await expect(kb).toBeVisible();
+        const m = await page.evaluate(() => {
+            const panel = document.querySelector('.dock-panel-tracker').getBoundingClientRect();
+            const grid = document.querySelector('.tracker-container').getBoundingClientRect();
+            const keys = document.querySelector('.dock-panel-tracker .keyboard').getBoundingClientRect();
+            const white = document.querySelector('.dock-panel-tracker .key.white').getBoundingClientRect();
+            return {
+                gridBottom: grid.bottom, keysTop: keys.top, keysBottom: keys.bottom,
+                panelBottom: panel.bottom, keysH: keys.height, whiteH: white.height,
+            };
+        });
+        expect(m.gridBottom).toBeLessThanOrEqual(m.keysTop + 1, 'the grid gives way to the keys');
+        expect(m.keysBottom).toBeLessThanOrEqual(m.panelBottom + 1, 'the keys are on screen');
+        expect(m.keysH).toBeGreaterThan(40);
+        expect(m.whiteH).toBeGreaterThan(40, 'the white keys have their height here too');
+
+        // The cursor starts at the clip's first row: a tapped key is an entry.
+        await page.locator('.dock-panel-tracker .key.white').first().tap();
+        const notes = await page.evaluate(() =>
+            Object.values(window.__opDock._session.get().patterns)[0].notes.map((n) => n.midi));
+        expect(notes).toEqual([36]);                                  // C2: the octave row opens on 2
+
+        // Back on the Pattern tab the keyboard is there instead — one set of keys.
+        await page.locator('.dock-tab-pianoroll').tap();
+        await expect(page.locator('.dock-panel-pianoroll .keyboard-wrapper')).toBeVisible();
+        expect(await page.locator('.keyboard').count()).toBe(1);
+    });
 
     test('the master meter is a line across the foot of the transport bar', async ({ page }) => {
         await openMobile(page);
@@ -346,65 +383,33 @@ test.describe('metering on a phone', () => {
         await expect.poll(() => level(meter), { timeout: 5000 }).toBeGreaterThan(0.2);
     });
 
-    test('a clipped row clears by tapping its meter, not only the light', async ({ page }) => {
+    test('the Mixer is rows filling the panel, and the fader drags sideways', async ({ page }) => {
         await openMobile(page);
-        await seed(page, 1);
-        await page.locator('.dock-tab-mixer').tap();
+        await page.evaluate(() => window.__opDock._voiceBank._assignToSlot(0,
+            { name: 'ROW', voiceData: new Uint8Array(155).fill(1), patchId: null }));
+        await page.locator('.dock-tab-mixer').click();
 
-        const meter = page.locator('.voicebank-item').first().locator('.meter-wrap');
-        for (const n of [48, 52, 55, 60, 64, 67, 72, 76, 79, 84]) await play(page, 0, n);
-        await expect(meter).toHaveClass(/clipped/, { timeout: 5000 });
+        const boxes = await page.locator('.voicebank-item').evaluateAll((els) =>
+            els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })));
+        expect(boxes).toHaveLength(8);
+        // Stacked: one column, each strip the panel's width, top to bottom.
+        for (let i = 1; i < 8; i++) expect(boxes[i].y).toBeGreaterThan(boxes[i - 1].y);
+        expect(new Set(boxes.map((b) => Math.round(b.x))).size).toBe(1);
+        expect(boxes[0].w).toBeGreaterThan(300);
+        // ...and they use the height: the last row ends near the panel's bottom.
+        const panel = await page.locator('.dock-panel-mixer').boundingBox();
+        expect(boxes[7].y + boxes[7].h).toBeGreaterThan(panel.y + panel.height * 0.8);
 
-        // The light is 7px across; the bar beside it is the finger's target.
-        await meter.locator('.meter').tap();
-        await expect(meter).not.toHaveClass(/clipped/);
+        // The fader lies down; a quarter of the way along is a quarter volume.
+        const f = await page.locator('.voicebank-fader').first().boundingBox();
+        expect(f.width).toBeGreaterThan(f.height * 4);
+        await page.mouse.move(f.x + f.width / 2, f.y + f.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(f.x + f.width / 4, f.y + f.height / 2, { steps: 4 });
+        await page.mouse.up();
+        await expect(page.locator('.voicebank-vol').first()).toHaveText('32');
     });
 
-    test('the Scope is a page of cards that fill it', async ({ page }) => {
-        await openMobile(page);
-        await seed(page, 3);
-        await page.locator('.dock-tab-misc').tap();
-        await page.locator('.dock-tab-scope').tap();
-
-        const cards = page.locator('.scope-card');
-        await expect(cards).toHaveCount(3);
-        const box = await cards.first().boundingBox();
-        expect(box.height).toBeGreaterThan(150, 'the cards share the page, not a strip at the top');
-        expect(box.width).toBeLessThan(220, 'two across');
-
-        await play(page, 1, 60);
-        await expect(page.locator('.scope-card[data-slot="1"]')).toHaveClass(/live/, { timeout: 5000 });
-    });
-});
-
-test('the Mixer is rows filling the panel, and the fader drags sideways', async ({ page }) => {
-    await openMobile(page);
-    await page.evaluate(() => window.__opDock._voiceBank._assignToSlot(0,
-        { name: 'ROW', voiceData: new Uint8Array(155).fill(1), patchId: null }));
-    await page.locator('.dock-tab-mixer').click();
-
-    const boxes = await page.locator('.voicebank-item').evaluateAll((els) =>
-        els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })));
-    expect(boxes).toHaveLength(8);
-    // Stacked: one column, each strip the panel's width, top to bottom.
-    for (let i = 1; i < 8; i++) expect(boxes[i].y).toBeGreaterThan(boxes[i - 1].y);
-    expect(new Set(boxes.map((b) => Math.round(b.x))).size).toBe(1);
-    expect(boxes[0].w).toBeGreaterThan(300);
-    // ...and they use the height: the last row ends near the panel's bottom.
-    const panel = await page.locator('.dock-panel-mixer').boundingBox();
-    expect(boxes[7].y + boxes[7].h).toBeGreaterThan(panel.y + panel.height * 0.8);
-
-    // The fader lies down; a quarter of the way along is a quarter volume.
-    const f = await page.locator('.voicebank-fader').first().boundingBox();
-    expect(f.width).toBeGreaterThan(f.height * 4);
-    await page.mouse.move(f.x + f.width / 2, f.y + f.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(f.x + f.width / 4, f.y + f.height / 2, { steps: 4 });
-    await page.mouse.up();
-    await expect(page.locator('.voicebank-vol').first()).toHaveText('32');
-});
-
-test.describe('mobile tab bar', () => {
     test('fits one row, with Edit / Scope / Device / Log under Misc', async ({ page }) => {
         await openMobile(page);
 

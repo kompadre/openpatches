@@ -190,7 +190,7 @@ export function createToolbar(opts) {
     mixerPanel.className = 'dock-panel dock-panel-mixer' + (effectiveInitialTab === 'mixer' ? ' active' : '');
 
     const editPanel = document.createElement('div');
-    editPanel.className = 'dock-panel' + (effectiveInitialTab === 'edit' ? ' active' : '');
+    editPanel.className = 'dock-panel dock-panel-edit' + (effectiveInitialTab === 'edit' ? ' active' : '');
 
     const scopePanel = document.createElement('div');
     scopePanel.className = 'dock-panel dock-panel-scope' + (effectiveInitialTab === 'scope' ? ' active' : '');

@@ -7517,6 +7517,68 @@ footer {
     .dock-panel-mixer .voicebank-edit { left: 0; }
     .dock-panel-mixer .voicebank-remove { right: 0; }
     .dock-panel-mixer .voicebank-add { min-height: 32px; min-width: 32px; }
+
+    /* Edit: what is edited on the left, its parameters and tags on the right,
+       each half scrolling by itself. */
+    .dock-panel-edit.active { overflow: hidden; }
+    .edit-panel-inner {
+        box-sizing: border-box;
+        flex: 1 1 0;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(16rem, 2fr) minmax(0, 3fr);
+        padding: 0;
+    }
+    .edit-left, .edit-right { min-width: 0; min-height: 0; overflow: hidden auto; padding: 0.4rem 0.6rem; }
+    .edit-right { border-left: 1px solid #2a2a3e; }
+    .edit-modes, .edit-slots { margin-bottom: 0.4rem; }
+    .edit-slot { min-width: 0; min-height: 2.4rem; padding: 0.3rem; }
+    .edit-tags-area { margin-top: 0; padding-top: 0.4rem; border-top: none; }
+    .dx7-global-panel { overflow: visible; }
+    .dx7-op-body { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: none; overflow: visible; }
+    .dx7-slider { min-width: 0; }
+    .dx7-slider-val { white-space: nowrap; }
+    .edit-panel-inner.editing-kit { display: block; overflow: hidden auto; padding: 0.4rem 0.6rem; }
+    .kit-editor { max-width: none; }
+    .kit-editor .kit-knobs { grid-template-columns: 1fr 1fr; }
+
+    /* Scope: as many across as fit, so eight tracks are two rows. */
+    .dock-panel-scope .scope-cards { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+    .dock-panel-scope .scope-card { min-height: 70px; }
+    .dock-panel-scope .scope-canvas { min-height: 36px; }
+
+    .device-panel { width: 100%; font-size: 0.85rem; }
+    .device-label { flex-basis: 5rem; }
+    .device-actions { max-width: 24rem; }
+    .device-toggle, .device-settings { min-height: 36px; }
+    .dock-panel-log.active { overflow: hidden; }
+    .dock-log { flex: 1 1 0; width: 100%; max-width: none; min-width: 0; min-height: 0; box-sizing: border-box; border: none; border-radius: 0; resize: none; }
+
+    /* Dialogs: nearly all of the height, little of it spent on the frame. */
+    .modal-dialog { max-width: 38rem; max-height: calc(100% - 8px); }
+    .modal-header { padding: 0 0 0 0.8rem; }
+    .modal-close { padding: 0.25rem 0.9rem; }
+    .modal-body { padding: 0.4rem 0.8rem 0.6rem; line-height: 1.45; }
+    .share-field { grid-template-columns: 9rem 1fr; gap: 0.5rem; }
+    .collab-dialog { max-width: none; }
+    .report-text { max-width: none; min-height: 0; height: 5.5rem; }
+    .wav-cutter { max-width: 52rem; }
+    .wav-cutter .modal-body { display: flex; flex-direction: column; }
+    .wav-cutter .modal-body > * { flex-shrink: 0; }
+    .wav-cutter-overview { height: 40px; margin-bottom: 0.3rem; }
+    .wav-cutter-closeup { height: clamp(56px, calc(100dvh - 215px), 170px); }
+    .wav-cutter-info { margin: 0.2rem 0; }
+    .wav-cutter-actions { flex-wrap: nowrap; }
+    .wav-cutter .wav-cutter-hint { order: 1; margin: 0.4rem 0 0; }
+
+    /* The tour: words only, beside the tabs it talks about. The top line
+       stays under it, or it would lie over the dialog's ×. */
+    .menu-bar.tutorial-highlight { z-index: 499; }
+    .tutorial-overlay { padding-left: var(--rail-w); }
+    .tutorial-dialog .modal-body { max-height: none; }
+    .tutorial-dialog .modal-body p { margin: 0; }
+    .tutorial-illustration { display: none; }
+    .tutorial-footer { padding: 0.3rem 0.8rem; }
 }
 
 /* The piece as a view of its own (phones): blocks a finger can hold. */
