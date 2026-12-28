@@ -64,6 +64,7 @@ import { selectionMade, onSelectionElsewhere } from './selection-bus.js';
 import {
     COLS_PER_MEASURE, createTrack, addClip, clipCols,
     MIN_BPM, MAX_BPM, defaultPatternName, DEFAULT_VELOCITY, COLS_PER_BEAT, TICKS_PER_ROW,
+    soundedMidi, getTrackBySlot,
 } from './project-model.js';
 import { hitSpans, hitVelocity, nudgeNotes, setEndVelocity, setHits, beatControl, timingControls } from './note-timing.js';
 import {
@@ -1379,11 +1380,12 @@ export function createPianoroll(opts) {
         const ms = 60000 / getBpm() / 4;
         const spans = hitSpans(note);
         const now = performance.now();
+        const midi = soundedMidi(session.get(), getTrackBySlot(session.get(), currentSlot()), note.midi);
         spans.forEach(({ from, to }, i) => {
             const how = {};
             if (i) how.at = now + (from - spans[0].from) * ms;
             if (hitVelocity(note, i) != null) how.velocity = hitVelocity(note, i);
-            playNoteFn(note.midi, (to - from) * ms, entry ? entry.voiceData : null, currentSlot(), how);
+            playNoteFn(midi, (to - from) * ms, entry ? entry.voiceData : null, currentSlot(), how);
         });
     }
 

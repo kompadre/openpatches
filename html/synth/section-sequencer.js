@@ -25,6 +25,7 @@
 import {
     COLS_PER_MEASURE, COLS_PER_BEAT, clipCols, patternCols as patternColsOf,
     audibleTracks, getPattern as getProjectPattern, pieceLayout, dividerOf, fxAt, humanizeOf,
+    soundedMidi, getTrackBySlot,
 } from '../components/project-model.js';
 import { inTime, stepsOf } from '../components/beat-grid.js';
 import { grooveOf } from '../components/groove.js';
@@ -223,7 +224,7 @@ export function createSectionSequence(project, section, opts = {}) {
                 const humanize = humanizeOf(p.track.humanize);   // live, like mute
                 for (const n of notes) {
                     events.push({
-                        midi: n.midi,
+                        midi: soundedMidi(project, p.track, n.midi),     // live too
                         vel: n.vel,
                         ...offGrid(n, p.endCol - col),
                         ...tripletBeat(p.pattern, n),
@@ -390,7 +391,7 @@ export function createPieceSequence(project) {
  * section over one placement — see the transport). Same interface, so the
  * transport has one code path. The pattern object is read live (the editor
  * is mutating it); only the note scan is per column, which is cheap for one
- * pattern. `project`: for its groove.
+ * pattern. `project`: for its groove and how it is transposed.
  */
 export function createPatternSequence(pattern, slot, project = null) {
     if (!pattern) return emptySequence('pattern');
@@ -407,9 +408,10 @@ export function createPatternSequence(pattern, slot, project = null) {
         },
         eventsAt(col) {
             const events = [];
+            const track = project && getTrackBySlot(project, slot);
             for (const n of [...pattern.notes].sort(inTime)) {
                 if (n.start !== col) continue;
-                events.push({ midi: n.midi, vel: n.vel, ...offGrid(n), ...tripletBeat(pattern, n), dur: n.dur, slot, trackId, clipId: null, patternId: pattern.id, note: n });
+                events.push({ midi: soundedMidi(project, track, n.midi), vel: n.vel, ...offGrid(n), ...tripletBeat(pattern, n), dur: n.dur, slot, trackId, clipId: null, patternId: pattern.id, note: n });
             }
             return events;
         },

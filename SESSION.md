@@ -183,18 +183,22 @@ before anything is uploaded. One sound per import; several at once may come late
 - **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
   new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
 
-### Transpose the whole project by an octave — asked for 2026-12-28, ready for review
+### Transpose the project — asked for 2026-12-28, ready for review
 
-File › Transpose Up / Down an Octave. It changes the notes (`transposeProject`
-in project-model.js), not how they are played, so exports, sharing and live
-sessions need nothing new.
-- Every pattern, placed or not; those only drum tracks play stay.
-- All or nothing: if a note would leave 0–127, none moves (said in the Log).
-- One undo step, "notes in N patterns"; notes just typed in the Tracker are a
-  step of their own before it.
-- The Pattern editor shows C2–C6 only: notes moved past that still play and are
-  in the Tracker, as before.
-- Unit: `project-model`, `undo`. e2e: `undo`.
+A setting of the project, −24…+24 semitones (user), in the Piece panel's first
+line; on a phone in the Piece view. First built as File-menu commands that
+rewrote the notes by an octave (4538887); replaced.
+- `project.transpose`, absent at 0. Heard, not written: `soundedMidi(project,
+  track, midi)` in project-model.js gives the pitch. The sequencer uses it, so
+  playing, MIDI out, the WAV export and project previews have it.
+- Notes played by hand (keys, MIDI input, Tracker entry, a note clicked in the
+  Pattern editor) sound transposed too, and are written as the key pressed, so a
+  take plays back as it was heard. Sounding patches in Patches/Edit is not
+  transposed.
+- Drums stay. Past 0–127 a note comes back by octaves.
+- The MIDI export is of one pattern and writes it as written, as with the groove.
+- Format version 7, live-session protocol 7: both sides need the new page.
+- Unit `transpose`, e2e `transpose`.
 
 ### Recent patches: any dealing with a patch — asked for 2026-12-28, ready for review
 

@@ -77,11 +77,7 @@ export function describeOps(ops, body, before) {
     const x = parsed[0];
     if (!x) return 'change';
     switch (x.a.kind) {
-    case 'note': case 'patternField': {
-        const patterns = new Set(of('note').map(n => n.a.id)).size;
-        if (patterns > 1) return `notes in ${patterns} patterns`;
-        return `${of('note').length ? 'notes in' : 'pattern'} ${nameOf('pattern/' + x.a.id)}`;
-    }
+    case 'note': case 'patternField': return `${of('note').length ? 'notes in' : 'pattern'} ${nameOf('pattern/' + x.a.id)}`;
     case 'trackFx': return `effects on ${nameOf('track/' + x.a.id)}`;
     case 'trackField': case 'trackDrum':
         return `${x.a.field === 'volume' ? 'volume of' : x.a.kind === 'trackDrum' || x.a.field === 'voiceData' ? 'sound of' : 'track'} ${nameOf('track/' + x.a.id)}`;
@@ -89,7 +85,7 @@ export function describeOps(ops, body, before) {
     case 'sectionField': return `section ${nameOf('section/' + x.a.id)}`;
     case 'fx': return 'shared effects';
     case 'order': return 'section order';
-    case 'top': return { bpm: 'tempo', name: 'project name', arrangement: 'piece' }[x.a.field] || 'project';
+    case 'top': return { bpm: 'tempo', transpose: 'transposition', name: 'project name', arrangement: 'piece' }[x.a.field] || 'project';
     default: return 'change';
     }
 }

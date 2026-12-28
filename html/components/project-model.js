@@ -74,6 +74,7 @@ export const MAX_VOLUME = 127;
 export const DEFAULT_VOLUME = 100;
 export const DEFAULT_VELOCITY = 100;  // a note without `vel` plays at this
 export const MAX_FX_ARG = 999;
+export const MAX_TRANSPOSE = 24;       // semitones, either way
 export const PATTERN_KINDS = ['mono'];
 
 // A clip cannot start past, or run past, bar 4097. Generous: the point is to
@@ -90,7 +91,8 @@ const MAX_CLIP_COL = 4096 * COLS_PER_MEASURE;
 // 4: `note.tick` and `note.hits`; an older reader would straighten them.
 // 5: `note.cut` and `pattern.beats`, for triplets; the same.
 // 6: `groove` and `track.straight`; an older reader would lose the feel.
-export const SCHEMA_VERSION = 6;
+// 7: `transpose`; an older reader would play in the written key.
+export const SCHEMA_VERSION = 7;
 
 // --- Small helpers ---
 
@@ -645,6 +647,8 @@ export function createProject(partial = {}) {
         bpm: clampInt(p.bpm, MIN_BPM, MAX_BPM, DEFAULT_BPM),
         // How the piece leans when played (groove.js); omitted when straight.
         ...(grooveOf(p.groove) ? { groove: grooveOf(p.groove) } : {}),
+        // Semitones everything but drums sounds higher (soundedMidi); omitted at 0.
+        ...(transposeOf(p) ? { transpose: transposeOf(p) } : {}),
         fx: createProjectFx(p.fx),
         tracks: (Array.isArray(p.tracks) ? p.tracks : []).map(createTrack),
         sections: (Array.isArray(p.sections) ? p.sections : []).map(createSection),
@@ -764,6 +768,26 @@ export function normalizeProject(project) {
         });
     }
     return project;
+}
+
+// --- Transposing ---
+//
+// Heard, not written: patterns keep the notes as entered, and whatever sounds
+// one (the sequencer, a key, a note clicked) asks here for its pitch.
+
+/** How far the project is transposed, in semitones: −24…24, 0 for not at all. */
+export const transposeOf = (project) => clampInt(project && project.transpose, -MAX_TRANSPOSE, MAX_TRANSPOSE, 0);
+
+/**
+ * The pitch `midi` has on `track` (or none). A kit's keys are drums, not
+ * pitches, so they stay. What would leave MIDI's 0–127 comes back by octaves.
+ */
+export function soundedMidi(project, track, midi) {
+    if (track && track.engine === ENGINE_PERCUSSION) return midi;
+    let m = midi + transposeOf(project);
+    while (m > 127) m -= 12;
+    while (m < 0) m += 12;
+    return m;
 }
 
 // --- Tempo ---
@@ -1142,26 +1166,6 @@ export function patternUsage(project, patternId) {
     return project.sections
         .filter(s => s.clips.some(c => c.patternId === patternId))
         .map(s => s.id);
-}
-
-/**
- * Move every note of the project by `semitones`, placed or not. Patterns that
- * only drum tracks play stay: a kit's keys are drums, not pitches. All or
- * nothing: if a note would leave MIDI's 0–127, none moves.
- *
- * @returns {{moved: number, outside: number}} notes moved, and notes in the way
- */
-export function transposeProject(project, semitones) {
-    const drums = new Set(project.tracks.filter(t => t.engine === ENGINE_PERCUSSION).map(t => t.id));
-    const clips = project.sections.flatMap(s => s.clips);
-    const notes = Object.values(project.patterns).filter((p) => {
-        const uses = clips.filter(c => c.patternId === p.id);
-        return !uses.length || uses.some(c => !drums.has(c.trackId));
-    }).flatMap(p => p.notes);
-    const outside = notes.filter(n => n.midi + semitones < 0 || n.midi + semitones > 127).length;
-    if (outside) return { moved: 0, outside };
-    for (const n of notes) n.midi += semitones;
-    return { moved: notes.length, outside: 0 };
 }
 
 // --- Sections and the piece ---

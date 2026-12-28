@@ -3,7 +3,7 @@
 // Replaces piano-dock.js. Pianoroll/Log logic moved here; Edit tab delegates to edit-panel.js.
 
 import { createPianoroll } from './pianoroll.js';
-import { COLS_PER_BEAT } from './project-model.js';
+import { COLS_PER_BEAT, getTrackBySlot, soundedMidi } from './project-model.js';
 import { grooveOf, unshift } from './groove.js';
 import { onTick, startOf, lengthOf, cellAt, cellTo, nearestCell, stepEnd, stepBack, stepsOf } from './beat-grid.js';
 import { createSectionEditor } from './section-editor.js';
@@ -595,6 +595,11 @@ export function createToolbar(opts) {
     pianorollRow.className = 'pianoroll-row';
 
     const pianorollPlayFn = playNoteFn || (() => {});
+    /** The pitch a note played by hand has on a slot: transposed like the project's own. */
+    const sounded = (midi, slot) => {
+        const project = session.get();
+        return soundedMidi(project, project && getTrackBySlot(project, slot), midi);
+    };
     let pianorollRef = null;
     let recording = false;        // a live take: the transport's clock is running
     let recordStartTime = 0;
@@ -861,7 +866,7 @@ export function createToolbar(opts) {
             if (voiceBank._setActiveSlot) voiceBank._setActiveSlot(slot);
         },
         // A note typed into the tracker is heard on its track's voice.
-        playNote: (midi, slot) => pianorollPlayFn(midi, 300, null, slot),
+        playNote: (midi, slot) => pianorollPlayFn(sounded(midi, slot), 300, null, slot),
         // ✎ → Edit opens the clip in the Pattern editor.
         onOpenPattern: openClipInRoll,
         // The Section pane outlines the rows the tracker has on screen.
@@ -1074,6 +1079,7 @@ export function createToolbar(opts) {
     const stepPresses = new Map();   // midi → { note|null, startTime } — step record only
     const activeSounds = new Map();  // midi → stopFn
     const heldNotes = new Set();     // midi currently down, from any source
+    const heldPitch = new Map();     // midi → the pitch it was sounded at
 
     // performance.now() throughout, because MIDIMessageEvent.timeStamp is on
     // the same clock: an incoming note can be placed at the moment the
@@ -1133,8 +1139,9 @@ export function createToolbar(opts) {
         const activeEntry = entries[slot];
         // sustained: the 30 s here is a safety net, not a real duration, so
         // the MIDI path must not schedule a note-off that far ahead.
+        heldPitch.set(midi, sounded(midi, slot));
         const result = (playNoteFn || (() => {}))(
-            midi, 30000, activeEntry ? activeEntry.voiceData : null, slot,
+            heldPitch.get(midi), 30000, activeEntry ? activeEntry.voiceData : null, slot,
             { sustained: true, velocity });
 
         if (result && typeof result.then === 'function') {
@@ -1179,7 +1186,7 @@ export function createToolbar(opts) {
         } else if (opts.stopNoteFn) {
             // The synth never handed us a stop function; fall back to a direct
             // note-off. Only reachable for a genuinely held note now.
-            opts.stopNoteFn(midi, recordSlot());
+            opts.stopNoteFn(heldPitch.get(midi), recordSlot());
         }
 
         if (stepping && stepPresses.has(midi)) {

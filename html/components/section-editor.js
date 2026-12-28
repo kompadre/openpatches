@@ -36,7 +36,7 @@
 
 import {
     addClip, updateClip, removeClip, planPush, applyPush, removeTrack, setTrackSlot, createClip, findClipOverlap, defaultPatternName, forkPattern,
-    clipCols, clipRepeats, sectionLength, createTrack, pieceLayout, sectionUsage, entryRepeats, MAX_ENTRY_REPEATS,
+    clipCols, clipRepeats, sectionLength, createTrack, pieceLayout, sectionUsage, entryRepeats, MAX_ENTRY_REPEATS, MAX_TRANSPOSE, transposeOf,
     COLS_PER_MEASURE, MAX_SLOTS, MIN_BPM, MAX_BPM,
 } from './project-model.js';
 import { selectionMade, onSelectionElsewhere } from './selection-bus.js';
@@ -565,6 +565,33 @@ export function createSectionEditor(opts = {}) {
         }
     }
 
+    /** Transpose [+3 ▾]: how much higher or lower the whole project sounds. */
+    function transposeField(project) {
+        const label = document.createElement('label');
+        label.className = 'section-field section-transpose-field';
+        label.title = 'How many semitones higher or lower the whole project plays. The notes stay as written, and drums as they are';
+        label.appendChild(document.createTextNode('Transpose '));
+        const by = document.createElement('select');
+        by.className = 'section-transpose';
+        for (let n = MAX_TRANSPOSE; n >= -MAX_TRANSPOSE; n--) {
+            const opt = document.createElement('option');
+            opt.value = String(n);
+            opt.textContent = (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
+            by.appendChild(opt);
+        }
+        by.value = String(transposeOf(project));
+        by.addEventListener('change', () => {
+            const n = parseInt(by.value, 10);
+            session.update((p) => { if (n) p.transpose = n; else delete p.transpose; }, 'section-editor');
+            if (transport && transport.refresh) transport.refresh();
+            // Drawn anew: the arrow keys go on from there.
+            const again = piece.querySelector('.section-transpose');
+            if (again && again.focus) again.focus();
+        });
+        label.appendChild(by);
+        return label;
+    }
+
     function renderPiece(project) {
         if (closeBlockMenu) closeBlockMenu();
         piece.innerHTML = '';
@@ -591,10 +618,14 @@ export function createSectionEditor(opts = {}) {
                 }, 'section-piece-toggle'));
         }
 
+        head.appendChild(transposeField(project));
+
         const swatch = document.createElement('span');
         swatch.className = 'section-piece-swatch';
         swatch.style.background = sec().color;
-        head.appendChild(swatch);
+        const which = document.createElement('span');       // one piece, however the line breaks
+        which.className = 'section-piece-which';
+        which.appendChild(swatch);
 
         const name = document.createElement('input');
         name.className = 'section-name';
@@ -606,7 +637,8 @@ export function createSectionEditor(opts = {}) {
             if (!v) { name.value = sec().name; return; }
             session.renameSection(v, 'section-editor');
         });
-        head.appendChild(name);
+        which.appendChild(name);
+        head.appendChild(which);
 
         const len = document.createElement('span');
         len.className = 'section-piece-len';

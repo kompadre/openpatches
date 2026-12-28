@@ -201,7 +201,7 @@ describe('export and import', () => {
         placeSection(p, verse.id);
         const doc = exportProject(p);
         assert.equal(doc.schemaVersion, SCHEMA_VERSION);
-        assert.equal(SCHEMA_VERSION, 6);
+        assert.equal(SCHEMA_VERSION, 7);
         assert.deepEqual(doc.project.arrangement, p.arrangement);
         const back = importProject(JSON.parse(JSON.stringify(doc)));
         assert.deepEqual((back.project || back).arrangement.map(e => e.sectionId), p.arrangement.map(e => e.sectionId));

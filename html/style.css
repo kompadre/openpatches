@@ -6934,16 +6934,20 @@ footer {
     font-size: 0.7rem; padding: 0.1rem 0.1rem; white-space: nowrap;
 }
 .section-piece-toggle:hover { color: #fff; background: transparent; }
+.section-piece-which { display: inline-flex; align-items: center; gap: 0.35rem; min-width: 0; }
 .section-piece-swatch { width: 10px; height: 10px; border-radius: 2px; flex: 0 0 auto; }
 .section-piece-len, .section-piece-usage { color: #888; font-size: 0.68rem; white-space: nowrap; }
 .section-piece-usage.unused { color: #c9a227; }
 .section-piece-head input[type="text"],
 .section-piece-head input[type="number"],
+.section-piece-head select,
 .section-pick-row input[type="number"],
 .section-pick-row select {
     background: #0f0f23; color: #ddd; border: 1px solid #333; border-radius: 4px;
     padding: 0.15rem 0.3rem; font-size: 0.75rem;
 }
+/* The whole project's, so set apart from the section's name and tempo. */
+.section-piece-head .section-transpose-field { display: inline-flex; align-items: center; gap: 0.2rem; color: #999; font-size: 0.7rem; margin-right: 0.6rem; }
 .section-piece-head .section-tempo { display: inline-flex; align-items: center; gap: 0.2rem; color: #999; font-size: 0.7rem; }
 
 /* The strip: the piece in play order, wrapping rather than scrolling so
@@ -7541,4 +7545,5 @@ footer {
 .dock-panel-piece .section-piece-block-name { font-size: 0.8rem; }
 .dock-panel-piece .section-piece-block-bars { font-size: 0.7rem; }
 .dock-panel-piece .section-btn { min-height: 32px; }
+.dock-panel-piece .section-transpose { min-height: 32px; }
 .dock-panel-piece .section-pick { min-height: 32px; min-width: 8rem; }
