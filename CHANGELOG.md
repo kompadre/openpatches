@@ -2,6 +2,25 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-29: Import parts… on the projects' cards
+
+The Import into This Project dialog, from a project's card in Patches: pick patches and patterns of it without opening it. The dialog now lists patches by the names their user gave them, from a file too. Commit 848428b.
+
+## 2026-12-29: MIDI import, one instrument as a pattern
+
+File › Import MIDI… makes a new, unplaced pattern of one instrument of a .mid file, and offers the file's tempo. Second phase of MIDI import/export; whole files are next (SESSION.md). Commit 6948e0a.
+
+- **Written** notes keep their places, triplets, nudges and rolls (as hits) included, so an exported pattern comes back the same. **Played** ones go to the nearest sixteenth or triplet.
+- General MIDI drums land on the nearest of the kit's seven; those with nothing like them are left out and counted.
+- `midi-parser.js` reads the file; `notes-to-pattern.js`, which knows nothing of MIDI, is there for transcription too.
+- Not read: the sustain pedal, tempo changes, film-frame time. Bars stay 4/4.
+
+Tests for both: 1947 unit; full e2e 285, all green.
+
+## 2026-12-28: The page behind Caddy stayed old
+
+The containers mounted `index.html` as a single file, which stays the old one when the file is replaced; new scripts then failed on the old page. Caddy takes it from the mounted project folder now, by one fixed route, and serves nothing else from there. Commit cf9b49a.
+
 ## 2026-12-28: Phones sideways, the rest
 
 Completes the phone layout of the entry below. Commit 9da358a; played on a real phone by the user.

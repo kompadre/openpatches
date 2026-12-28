@@ -356,7 +356,7 @@ browser at `localhost:8000`. `baseUrl` is now always the page's origin, and
 fmguessr at `localhost:8080`, or `FMGUESSR=host:port`. A plain static server no
 longer reaches the match server. Unit: `dev-server`.
 
-### MIDI import/export — phases agreed 2026-11-23, re-ordered 2026-12-25; P1 DONE, **P2 ready for review**
+### MIDI import/export — phases agreed 2026-11-23, re-ordered 2026-12-25; P1 and P2 DONE, **P3 is next**
 
 **Order agreed 2026-12-25:** P2, then P3 (whole-file import, formerly P4), then
 the transcription trial (TODO.md). Whole-piece export (formerly P3) moved to
@@ -389,7 +389,7 @@ Moved from TODO.md › Ideas. The scope decisions are the user's (2026-11-23):
   suite 1642/1642, new e2e `midi-file` (2: the download's MThd magic + both
   notes + tempo + name; refusal with nothing open), `boot`/`project`/`layout`
   (30) green.* Committed 2026-12-25.
-- **P2 — SMF reader + single-pattern import. Ready for review 2026-12-28.**
+- **P2 — SMF reader + single-pattern import. DONE 2026-12-29.**
   File → **Import MIDI…** makes one new, unplaced pattern, as Import into This
   Project does. Unit `midi-parser` (round trip with P1, and 300 random patterns
   compared by what is heard), e2e `midi-file`.
@@ -596,7 +596,7 @@ discover:
 - **P3 — re-voice.** Drop a patch on a card's track to change what it sounds
   while auditioning. Proposed: it changes the **audition copy**, not the
   stored project — what is imported carries it.
-- **Import parts… on the cards** (user, 2026-12-28). **Ready for review.** The
+- **Import parts… on the cards** (user, 2026-12-28). **DONE 2026-12-29.** The
   Import into This Project dialog (app.js `chooseParts`) fed from the card, as
   the user answered above: patches and patterns, the stored body read at the
   press, never opened. The dialog lists patches by the name their user gave
