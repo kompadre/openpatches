@@ -2,6 +2,36 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-28: Phones sideways, Tracker controls, "Turn your phone"
+
+A phone is used sideways now; upright still works for those who want it. Shared, Edit, Scope, Device, Log, the dialogs and the tutorial follow (SESSION.md). Commits 88e7c0e, 2397371, 7aa3e6b.
+
+- **Sideways:** tabs down the left, menu and transport in one line, and Piece, Section, Tracker, Pattern, Patches and Mixer each a full screen. What a phone is gets decided in `phone.js`, by touch and the short side.
+- **Tracker controls** (`tracker-pad.js`), after LSDJ: A enters or changes a note, B and the D-pad go by bars and tracks, B + A deletes, and rarer actions have buttons of their own instead of three-button holds. [Pad | Keys] switches to the keyboard, a tap on the lit one folds it. With this the Tracker's phases (TODO.md, 2026-11-07) are complete.
+- **Turn your phone** (`phone-screen.js`): an overlay over an upright phone, with "I know, I want portrait". Turning the phone, or ⛶, goes full screen without the browser's bars (tried by the user). `manifest.json` and icons for the home screen.
+
+## 2026-12-28: Key and transposition
+
+Both are settings of the project, in the Piece panel's first line. Commits 4538887, ae53423, 1177db2, b9acaa6.
+
+- **Transpose:** up to two octaves either way by semitones. Heard, not written (`soundedMidi`): playing, MIDI out, the WAV export, previews, and notes played by hand. Drums stay. Not in the MIDI export of a pattern.
+- **Key:** root and scale, C major by default (`key.js`). It moves no notes; the Transpose list names the key each step makes, in the same scale.
+- Folded, the Piece panel hides both. First built as File-menu commands that rewrote the notes by an octave; replaced the same day.
+- Project format 7, live-session protocol 7: older pages refuse, and need a reload.
+
+## 2026-12-28: Tracker: the active pattern
+
+The clip under the cursor is the active one: drawn in more of its colour, shown in the Pattern editor, and what Play Pattern plays. A running pattern loop moves along; a take does not. On its fill OFF and default velocities are near black. Commits 9e3e90d, 48535ce, 0a3f96c.
+
+## 2026-12-28: The server's codebook, and rows in the Shared tab
+
+- **Codebook:** the account the server lets in can search its 2,000 voices by name and tag, hear and download them. Nothing is listed before a search. Needs fmguessr 71cb72e or later with `-db`. Commit 2ed755d.
+- **Rows** that unfold instead of cards; **Download** puts single patches into one container, DOWNLOADED. Commit 7f691d3.
+- **The ♫ track picker** floats over the page, so a container's scrolling list no longer cuts it off. Commit a339d94.
+- **Recent patches** also takes patches heard, edited, made or downloaded, not whole containers. Commit b7d43a0.
+
+Tests for the day: 1928 unit; e2e 276, all green after one test was re-aimed (a taller Piece panel had moved the lane it drops on) and two reference pictures were renewed for the new line.
+
 ## 2026-12-27: Hits, triplets and groove
 
 A row is now six ticks. Quintuplets and a syncopation tool were dropped by the user: too rare, and moving notes does the latter.

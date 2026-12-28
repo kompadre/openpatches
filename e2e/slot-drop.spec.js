@@ -50,7 +50,9 @@ test('onto a Section lane it becomes that track\'s voice; onto empty grid, a new
     await openSectionPane(page);
     await openPatchesTab(page);
     await page.locator('.section-add-track').click();              // track on slot 0, no patch
-    await starDrag(page, 'LANEPATCH', centre(await page.locator('.section-lane').first().boundingBox()));
+    // Near its top: the lane is taller than the part of it on screen.
+    const lane = await page.locator('.section-lane').first().boundingBox();
+    await starDrag(page, 'LANEPATCH', { x: lane.x + lane.width / 2, y: lane.y + 40 });
     await expect.poll(() => tracks(page)).toEqual([[0, 'LANEPATCH']]);
 
     // A floating patch onto the grid's empty space, right of the lanes.

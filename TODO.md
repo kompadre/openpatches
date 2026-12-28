@@ -24,15 +24,6 @@ is allowed as a helper, MuScriptor (non-commercial) is not.
 - [ ] **P3 — whole pieces**: repeats, clips and sections, shared with MIDI
   import P3.
 
-### Tracker (agreed 2026-11-07)
-
-Phases 1–3 (model, view, editing) are done (CHANGELOG 2026-11-07; SESSION.md
-has what must not break).
-- [ ] **Phase 4 — Mobile** (later): tap-to-cursor. Phones open on Patches
-  until then; desktop opens on the Tracker.
-  - [x] The on-screen keyboard follows the tab, so a played key enters at the
-    cursor on a phone too (CHANGELOG 2026-11-19) — the entry pad, for now.
-
 ### Collaborative editing (agreed 2026-11-10)
 
 M1–M4 and M3-1/M3-2 are done (CHANGELOG 2026-11-12; SESSION.md has the
@@ -50,7 +41,7 @@ The Piece panel shipped 2026-11-15 (CHANGELOG). Not started; nothing is decided 
 - [x] **Repeat count per block** (`Chorus ×2`): done 2026-11-16 (CHANGELOG).
 - [ ] **Loop a run of blocks**: Shift-select consecutive blocks and loop that stretch of the piece. Today a loop only works inside one section.
 - [ ] **Ruler above the strip**: bar numbers or mm:ss, so the piece reads as time.
-- [ ] **Phones**: a layout for the Piece panel. The strip is hidden under 600 px for now; the header and the select row still work.
+- [x] **Phones**: a layout for the Piece panel: done 2026-12-28 (CHANGELOG).
 
 ### Ideas
 

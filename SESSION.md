@@ -6,7 +6,7 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Phones: landscape, every view its own full screen — asked for 2026-12-28, P1 and tracker controls built, **"turn your phone" ready for review**
+### Phones: landscape, every view its own full screen — asked for 2026-12-28; P1, Tracker controls, "turn your phone" DONE; **"the rest" in progress**
 
 Landscape instead of portrait on phones (user). Sideways, a phone used to get
 the *desktop* page at 390 px of height: no tracker, no roll. Upright is
@@ -26,7 +26,7 @@ unwieldy too: one octave of keys, no way to edit the tracker's grid.
   transport in one row, Piece a view of its own, two octaves of keys. Patches,
   Piece, Section, Tracker, Pattern, Mixer. What is a phone is decided in one
   place, by touch and the short side, so that turning it mixes no layouts;
-  tablets and desktops stay as they are. **Built 2026-12-28, ready for review**;
+  tablets and desktops stay as they are. **Done 2026-12-28**;
   e2e `phone-landscape`, unit `phone`.
   - `components/phone.js` has the three media queries (PHONE, UPRIGHT,
     SIDEWAYS) and `onTurn`; style.css repeats them word for word and
@@ -40,7 +40,7 @@ unwieldy too: one octave of keys, no way to edit the tracker's grid.
 - **Tracker controls** (agreed 2026-12-28). LSDJ's habits: A the last note, A +
   D-pad its value, B + D-pad bars and tracks, B + A delete, Select, Start. Never
   three at once: anything rarer has a button of its own (user). They take turns
-  with the keyboard (user). **Built 2026-12-28, ready for review**; unit and e2e
+  with the keyboard (user). **Done 2026-12-28**; unit and e2e
   `tracker-pad`.
   - `tracker-pad.js` is buttons and fingers; what they do is `tracker.pad` in
     tracker.js, through the same functions as the keys. The cursor stays after an
@@ -51,8 +51,8 @@ unwieldy too: one octave of keys, no way to edit the tracker's grid.
     (`openpatches_tracker_pane`). The Pattern editor's keyboard folds separately.
   - A CDP touch sequence cannot lift one finger of several: e2e lifts all.
 - **Turn your phone** (agreed), and the browser's bars, which left a sideways
-  phone hardly any height (user). **Built 2026-12-28, ready for review**; e2e
-  `phone-screen`, unit `manifest`; not yet tried on a real phone.
+  phone hardly any height (user). **Done 2026-12-28**; e2e
+  `phone-screen`, unit `manifest`; full screen tried by the user on their phone.
   - `phone-screen.js`: the overlay; its button goes full screen and locks
     landscape. "I know, I want portrait" is remembered
     (`openpatches_portrait_ok`), Help › Ask Me to Turn the Phone takes it back.
@@ -183,7 +183,7 @@ before anything is uploaded. One sound per import; several at once may come late
 - **P3 — in fmguessr, not here:** 32-bit float decoding on the server, the
   new pipeline, and a rebuild of the server image (it dates from 2026-11-11).
 
-### Transpose the project, and its key — asked for 2026-12-28, ready for review
+### Transpose the project, and its key — DONE 2026-12-28
 
 A setting of the project, −24…+24 semitones (user), in the Piece panel's first
 line; on a phone in the Piece view. First built as File-menu commands that
@@ -205,7 +205,7 @@ rewrote the notes by an octave (4538887); replaced.
   playing stay (user).
 - Unit `transpose`, e2e `transpose`.
 
-### Tracker: the clip under the cursor is the active one — asked for 2026-12-28, ready for review
+### Tracker: the clip under the cursor is the active one — DONE 2026-12-28
 
 First an edit made a pattern the one Play Pattern plays; then placing the cursor
 was enough (user), and the active one is drawn in more of its colour (user).
@@ -219,13 +219,7 @@ was enough (user), and the active one is drawn in more of its colour (user).
   `onTargetChange` redraws the Tracker when it is chosen elsewhere.
 - e2e `tracker`.
 
-### Recent patches: any dealing with a patch — asked for 2026-12-28, ready for review
-
-Not only those put on a track: also heard (rows, the Shared tab, the codebook),
-opened in the editor, made there, downloaded (`notePatch`, recent-patches.js).
-Whole containers, played or added, do not count: they would fill the list.
-
-### The ♫ picker floats over the page — asked for 2026-12-28, ready for review
+### The ♫ picker floats over the page — DONE 2026-12-28
 
 It hung inside the patch's row, where a container's scrolling list cut it off.
 Now it is on the body, placed by `placeMenu` (patch-menu.js): under the button,
@@ -235,7 +229,7 @@ e2e `voicebank`, `phone-landscape`.
 - Seen once, not again in 24 rounds with and without this: e2e `fx` › "Escape
   and a click elsewhere close it".
 
-### The server's codebook in the Shared tab — asked for 2026-12-28, ready for review
+### The server's codebook in the Shared tab — DONE 2026-12-28
 
 As in trkr: whoever the server lets in (the account named by its
 `-codebook-for`, Kompadre) can search its 2,000 voices, hear and add them.
@@ -790,9 +784,9 @@ built. What the next agent must not break (the standing shape):
 - Travels inside the `arrangement` atom (whole), so collab and export
   needed nothing.
 
-### Tracker — phases 1–3 DONE 2026-11-07; phase 4 (mobile) pending
+### Tracker — DONE, phase 4 (phones) 2026-12-28
 
-The Section as rows (TODO.md › Tracker has the plan and the decisions).
+The Section as rows.
 What the next agent must not break:
 
 - **Lanes are derived, then stored** (`note.lane`, omitted for 0; ≥ 4 never
@@ -822,8 +816,6 @@ What the next agent must not break:
   heads (e2e pins this).
 - `.tracker-container` is `width:100%` — the dock-centring stranding trap
   below; the grid scrolls inside `.tracker-scroll` only.
-
-Phase 4 (later): tap-to-cursor and a mobile entry pad.
 
 ### Device panel + MIDI-out pause — DONE 2026-11-07
 
