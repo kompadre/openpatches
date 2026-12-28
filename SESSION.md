@@ -1309,4 +1309,4 @@ OpenPatches is a browser-based DX7 patch editor and sequencer. It communicates w
 - Realtime preview (`playNoteRealtime`) uses the dedicated preview slot/channel 15 — never slots 0-7, which belong to the VoiceBank.
 - Pianoroll playback: `playNoteOnChannel(channel, midi)` via worklet `send_midi(0x90 | ch, ...)`. Channel = VoiceBank array index.
 
-**Deploy:** Docker via `deploy/Dockerfile` + `deploy/docker-compose.yml`. Caddy reverse proxy for static files + API proxy to fmguessr server. COOP + COEP headers enabled for SharedArrayBuffer support.
+**Deploy:** Docker via `deploy/Dockerfile` + `deploy/docker-compose.yml`. Caddy reverse proxy for static files + API proxy to fmguessr server. COOP + COEP headers enabled for SharedArrayBuffer support. `index.html` comes from the project folder, mounted whole as `/project`, by one fixed route: mounted by itself it stayed the old file whenever it was replaced (2026-12-28). `docker-compose.yml` and `Caddyfile` go out together; the Caddyfile is still a single file, so after changing it restart the container. Its `*:80` answers one-word hosts only: test with `localhost`, not `127.0.0.1`.

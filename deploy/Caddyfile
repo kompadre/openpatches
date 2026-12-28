@@ -20,6 +20,14 @@
 		?Cache-Control "no-cache"
 	}
 
+	# The one file of the project folder that is served.
+	@page path / /index.html
+	handle @page {
+		root * /project
+		rewrite * /index.html
+		file_server
+	}
+
 	handle /exports/* {
 		uri strip_prefix /exports
 		root * /exports

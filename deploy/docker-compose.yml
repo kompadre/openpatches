@@ -25,7 +25,10 @@ services:
         max-file: "3"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ../index.html:/srv/index.html:ro
+      # The folder, not index.html itself: a single file is mounted by inode, so
+      # an editor or a deploy that replaces it would leave the old page served.
+      # The Caddyfile takes nothing but index.html from here.
+      - ..:/project:ro
       - ../html/:/srv/html:ro
       - exports:/exports:ro
       - caddy_data:/data
