@@ -167,6 +167,7 @@ export function createTracker(opts) {
     const { session, transport } = opts;
     const log = opts.log || (() => {});
 
+    let activeClip = null;    // the active clip's id, as of the last draw
     let activeSlot = 0;
     let shown = false;
     let layout = [];          // per track: { track, x, w, lanes, viewLanes, blocks, events, cells }
@@ -539,6 +540,7 @@ export function createTracker(opts) {
             }
         }
 
+        activeClip = opts.getActiveClipId ? opts.getActiveClipId() : null;
         for (const t of layout) drawTrack(ctx, t);
 
         const active = bySlot(activeSlot);
@@ -605,7 +607,6 @@ export function createTracker(opts) {
         ctx.beginPath(); ctx.moveTo(fxX + FX_W + 0.5, 0); ctx.lineTo(fxX + FX_W + 0.5, rows * ROW_H); ctx.stroke();
 
         // The active clip, whose pattern Play Pattern plays, stands out.
-        const activeClip = opts.getActiveClipId ? opts.getActiveClipId() : null;
         for (const b of t.blocks) {
             const y = b.startCol * ROW_H;
             const bh = (b.endCol - b.startCol) * ROW_H;
@@ -1020,19 +1021,25 @@ export function createTracker(opts) {
             drawMark(ctx, t, e, x);
             // The lane's velocity sub-cell: the note's, dim at the default.
             const v = e.note.vel;
-            ctx.fillStyle = v != null ? '#9fb4d8' : '#454a5e';
+            ctx.fillStyle = v != null ? '#9fb4d8' : quiet(t, e.col, '#454a5e');
             textIn(ctx, t, e.col, String(v != null ? v : DEFAULT_VELOCITY), x + LANE_W, VEL_W - 6);
             if (e.off) {
-                ctx.fillStyle = '#667';
+                ctx.fillStyle = quiet(t, e.end, '#667');
                 textIn(ctx, t, e.end, 'OFF', x);
                 // Beside it, the velocity its hits end at: dim where they are all alike.
                 const to = e.note.velEnd;
                 if (to != null || e.note.hits > 1) {
-                    ctx.fillStyle = to != null ? '#9fb4d8' : '#454a5e';
+                    ctx.fillStyle = to != null ? '#9fb4d8' : quiet(t, e.end, '#454a5e');
                     textIn(ctx, t, e.end, String(to ?? v ?? DEFAULT_VELOCITY), x + LANE_W, VEL_W - 6);
                 }
             }
         }
+    }
+
+    /** The colour of what is said quietly on `row`: grey, or near black on the active clip's fill, where grey drowns. */
+    function quiet(t, row, grey) {
+        const lit = t.blocks.some(b => b.clip.id === activeClip && row >= b.startCol && row < b.endCol);
+        return lit ? '#0a0a14' : grey;
     }
 
     function drawCompact(ctx, t) {
@@ -1042,7 +1049,7 @@ export function createTracker(opts) {
             const first = cell.starts[0];
             const label = (first ? nameOn(t, first.midi) : 'OFF') + (n > 1 ? ' +' + (n - 1) : '');
             const dbl = cell.starts.some(e => doubles.has(e.note));
-            ctx.fillStyle = dbl ? MERGE : first ? '#e8e8f0' : '#667';
+            ctx.fillStyle = dbl ? MERGE : first ? '#e8e8f0' : quiet(t, col, '#667');
             textIn(ctx, t, col, label, t.x + 4, t.laneW - 8);
             if (first && n === 1) drawMark(ctx, t, first, t.x + 4);
         }

@@ -214,6 +214,7 @@ was enough (user), and the active one is drawn in more of its colour (user).
   (`getActiveClipId`), and parks the section position on it.
 - Off any clip the last one stays. Not during a take. A pattern loop already
   running moves along.
+- On its fill OFF and default velocities are near black (user): grey drowned.
 - Lit is the one clip, not every place of its pattern. The roll's
   `onTargetChange` redraws the Tracker when it is chosen elsewhere.
 - e2e `tracker`.
