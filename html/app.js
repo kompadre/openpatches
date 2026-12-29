@@ -660,7 +660,10 @@ fileInput.addEventListener('change', async () => {
 
     if (route === 'midi') {
         fileInput.value = '';
-        await importMidiFile(file, { session: projectSession, showError, appendLog, channelOf: midiManager.getSlotChannel });
+        await importMidiFile(file, {
+            session: projectSession, showError, appendLog, channelOf: midiManager.getSlotChannel,
+            api: shareApi, playPatch, downloadPatch,
+        });
         return;
     }
 
@@ -1062,6 +1065,16 @@ function initToolbar() {
 
 const DOWNLOADED = 'DOWNLOADED';     // as in trkr
 
+/** Single patches gather in one container instead of one each. */
+function downloadPatch(patch, item) {
+    notePatch(patch);
+    if (patchStore.get(patch.id)) { appendLog(`${item.name} is already in this project`); return; }
+    patchStore.put(patch);
+    const into = Object.values(canvasStore.getContainers()).find(c => c.name === DOWNLOADED) || addContainer(DOWNLOADED);
+    addPatchToContainer(patch.id, into.id);
+    appendLog(`Downloaded ${item.name}${item.author ? ' by ' + item.author : ''}`);
+}
+
 function mountSharedTab(dock) {
     const panel = dock.querySelector('.dock-panel-shared');
     const transport = dock._pianoroll && dock._pianoroll.getTransport ? dock._pianoroll.getTransport() : null;
@@ -1091,15 +1104,7 @@ function mountSharedTab(dock) {
                 refreshCanvas();
                 appendLog(`Added ${item.kind} ${item.name}`);
             },
-            // Single patches gather in one container instead of one each.
-            downloadPatch(patch, item) {
-                notePatch(patch);
-                if (patchStore.get(patch.id)) { appendLog(`${item.name} is already in this project`); return; }
-                patchStore.put(patch);
-                const into = Object.values(canvasStore.getContainers()).find(c => c.name === DOWNLOADED) || addContainer(DOWNLOADED);
-                addPatchToContainer(patch.id, into.id);
-                appendLog(`Downloaded ${item.name}${item.author ? ' by ' + item.author : ''}`);
-            },
+            downloadPatch,
             playPatch,
             share: shareSomething,
             account: openCollab,

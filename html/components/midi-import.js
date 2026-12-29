@@ -4,7 +4,8 @@
 //
 // Which track an instrument goes to is the one thing to choose: none leaves it
 // out, and two on the same track are merged. What cannot go there is not on
-// offer: drums need a kit, and the others a patch (song-plan.js `takes`).
+// offer: drums need a kit, and the others a patch (song-plan.js `takes`). For
+// a new track one can be looked for in Shared, by the instrument's name.
 
 import { openModal, el } from './modal.js';
 import { ImportError } from './project-io.js';
@@ -12,7 +13,8 @@ import { parseMidiFile } from './midi-parser.js';
 import { onGrid, notesToPattern, MAX_MEASURES } from './notes-to-pattern.js';
 import { addSong, takes } from './song-plan.js';
 import { freeName } from './project-merge.js';
-import { MIN_BPM, MAX_BPM, MAX_SLOTS, COLS_PER_MEASURE } from './project-model.js';
+import { createPatchSearch, createPatchFinder } from './patch-finder.js';
+import { MIN_BPM, MAX_BPM, MAX_SLOTS, COLS_PER_MEASURE, hasSound } from './project-model.js';
 
 const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
@@ -69,8 +71,11 @@ export function assignSlots(list, tracks, channelOf = null) {
  * @param {function} opts.showError
  * @param {function} opts.appendLog
  * @param {function} opts.channelOf   (slot) → its channel in the MIDI settings
+ * @param {object} opts.api           share-api.js
+ * @param {function} opts.playPatch    (patch, midi): hear one note
+ * @param {function} opts.downloadPatch (patch, item): keep it in the project
  */
-export async function importMidiFile(file, { session, showError, appendLog, channelOf }) {
+export async function importMidiFile(file, { session, showError, appendLog, channelOf, api, playPatch, downloadPatch }) {
     let midi;
     try {
         midi = parseMidiFile(await file.arrayBuffer());
@@ -114,6 +119,7 @@ export async function importMidiFile(file, { session, showError, appendLog, chan
 
         const song = el('div', 'import-midi-song');
         const mapped = choice('checkbox', '', 'Tracks by the channels in the MIDI settings', false);
+        const search = createPatchSearch(api);
         const lines = list.map((p) => {
             const line = el('div', 'import-midi-line');
             const slot = el('select', 'import-midi-slot');
@@ -125,10 +131,52 @@ export async function importMidiFile(file, { session, showError, appendLog, chan
             slot.addEventListener('change', () => sync());
             line.appendChild(slot);
             line.appendChild(name);
+            const find = el('button', 'import-midi-find', '🔍');
+            find.type = 'button';
+            find.title = 'Find a patch like it in Shared';
+            find.setAttribute('aria-label', `Find a patch for ${p.name}`);
+            find.hidden = p.drums;
+            line.appendChild(find);
             line.appendChild(el('span', 'import-midi-what', (p.drums ? 'drums, ' : '') + p.about));
+            const drop = el('button', 'import-midi-patch');
+            drop.type = 'button';
+            drop.title = 'Not this patch';
+            line.appendChild(drop);
             song.appendChild(line);
-            return { p, slot, name };
+            const l = { p, line, slot, name, find, drop, finder: null, picked: null };
+            find.addEventListener('click', () => {
+                const open = !l.finder;
+                closeFinders();
+                if (open) openFinder(l);
+            });
+            drop.addEventListener('click', () => { l.picked = null; sync(); find.focus(); });
+            return l;
         });
+
+        function closeFinders() {
+            for (const l of lines) {
+                if (l.finder) l.finder.remove();
+                l.finder = null;
+                l.find.setAttribute('aria-expanded', 'false');
+            }
+        }
+
+        function openFinder(l) {
+            const keys = l.p.list.map(n => n.midi).sort((a, b) => a - b);
+            l.finder = createPatchFinder({
+                api, search, name: l.name.value,
+                play: (patch) => playPatch(patch, keys[keys.length >> 1]),      // where the part lies
+                onPick(patch, item) {
+                    l.picked = { patch, item };
+                    closeFinders();
+                    sync();
+                    l.find.focus();
+                },
+            });
+            l.line.after(l.finder);
+            l.find.setAttribute('aria-expanded', 'true');
+            l.finder.start();
+        }
         const slotOf = (l) => (l.slot.value === '' ? null : Number(l.slot.value));
         const setSlots = () => {
             const to = assignSlots(list, tracks, mapped.box.checked ? channelOf : null);
@@ -217,7 +265,13 @@ export async function importMidiFile(file, { session, showError, appendLog, chan
             for (const l of lines) {
                 const s = slotOf(l);
                 // A new track is named by the first that goes there.
-                l.name.disabled = s == null || !!tracks[s] || groups.get(s)?.[0] !== l;
+                const first = s != null && groups.get(s)?.[0] === l;
+                l.name.disabled = !first || !!tracks[s];
+                // And gets its patch, unless there is a sound already.
+                l.find.disabled = !first || hasSound(tracks[s]);
+                if (l.find.disabled && l.finder) closeFinders();
+                l.drop.hidden = !l.picked || l.find.disabled;
+                l.drop.textContent = l.picked ? `♪ ${l.picked.patch.name} ✕` : '';
                 for (const o of l.slot.children) {
                     if (o.value === '') continue;
                     const there = groups.get(Number(o.value));
@@ -228,7 +282,7 @@ export async function importMidiFile(file, { session, showError, appendLog, chan
             const out = lines.filter(l => slotOf(l) == null && l.p.list.length).length;
             full.textContent = out && !tracksLeft(groups) ? `No track is free for ${out === 1 ? 'one instrument' : out + ' instruments'}. Two on the same track are merged.`
                 : lines.length > 1 ? 'Two on the same track are merged.' : '';
-            what.textContent = 'New tracks start with a plain patch, drums with the default kit. Bars that come again are the same pattern.';
+            what.textContent = 'New tracks start with a plain patch, or the one you find with 🔍; drums with the default kit. Bars that come again are the same pattern.';
             go.textContent = groups.size ? `Import ${count(groups.size, 'track')}` : 'Nothing chosen';
             go.disabled = groups.size === 0;
         }
@@ -240,11 +294,15 @@ export async function importMidiFile(file, { session, showError, appendLog, chan
         });
 
         function importSection() {
+            const groups = bySlot();
+            const picks = [...groups.values()].map(([l]) => l).filter(l => l.picked && !l.find.disabled);
+            for (const { picked } of picks) downloadPatch(picked.patch, picked.item);
             const song = {
                 name: title, bpm: own && own.box.checked ? bpm : null,
-                tracks: [...bySlot()].sort(([a], [b]) => a - b).map(([slot, group]) => ({
+                tracks: [...groups].sort(([a], [b]) => a - b).map(([slot, group]) => ({
                     slot, name: group[0].name.value.trim() || group[0].p.name, drums: group[0].p.drums,
                     parts: group.map(l => ({ list: l.p.list, beats: l.p.beats })),
+                    ...(picks.includes(group[0]) ? { sound: { voiceData: group[0].picked.patch.voice_data, patchId: group[0].picked.patch.id } } : {}),
                 })),
             };
             let made;

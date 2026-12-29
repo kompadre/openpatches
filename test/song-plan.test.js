@@ -105,6 +105,14 @@ describe('addSong', () => {
         assert.deepEqual(Object.values(project.patterns).map(p => p.name), ['MYSONG1_1', 'MYSONG2_1', 'MYSONG8_1']);
     });
 
+    test('a patch found for it: on a new track, and on one without a sound', () => {
+        const project = createProject({ bpm: 120, tracks: [{ slot: 1, name: 'Silent' }] });
+        const parts = [part([note(0, 4)])], sound = { voiceData: btoa('p'.repeat(128)), patchId: 'p1' };
+        addSong(project, { name: 'S', tracks: [0, 1].map(slot => ({ slot, name: 'Bass', drums: false, parts, sound })) });
+        assert.deepEqual(project.tracks.map(t => [t.slot, t.name, t.voiceData, t.patchId]).sort(),
+            [[0, 'Bass', sound.voiceData, 'p1'], [1, 'Silent', sound.voiceData, 'p1']]);
+    });
+
     test('what goes on which track', () => {
         const kit = createTrack({ engine: 'percussion' }), fm = createTrack({ voiceData: btoa('v'.repeat(128)) });
         assert.deepEqual([undefined, createTrack({}), kit, fm, { ...fm, divider: 2 }].map(t => [takes(t, true), takes(t, false)]),

@@ -6,6 +6,21 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
+### MIDI import: a patch for each instrument, from Shared — asked for 2026-12-29, **ready for review**
+
+A 🔍 by every instrument of the import dialog looks in Shared for patches with
+a name like it: hear one, use it. The new track gets it, and on import it goes
+into the container DOWNLOADED, as from the Shared tab.
+
+- `patch-finder.js`: single shared patches and, for the account let in, the
+  codebook. DX7 names have ten letters, and the server wants every word of a
+  search, so each word is asked for by itself, by its first five letters, and
+  `rankPatches` sorts here. Tried on the real codebook's names.
+- Not there for drums, nor where the track has a sound already or belongs to the
+  instrument above it (merged). Patches inside shared containers are not found:
+  the server searches a container's own name and tags only.
+- ▶ plays the middle note of the part, not C4.
+
 ### Phones: landscape, every view its own full screen — DONE 2026-12-28
 
 Landscape instead of portrait on phones (user). Sideways, a phone used to get

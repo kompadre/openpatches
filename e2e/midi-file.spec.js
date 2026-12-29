@@ -4,6 +4,7 @@
 
 import { test, expect, openApp } from './fixtures.js';
 import { readFileSync } from 'node:fs';
+import { REAL, standIn, open } from './share-server.js';
 
 /** A track with one two-note pattern on slot 0, as the app would store it. */
 async function seed(page) {
@@ -185,6 +186,69 @@ test('Import MIDI: leave out, merge, and what a track cannot take', async ({ pag
     await expect(slot('Bass').locator('option[value="0"]')).toHaveText('1 · Bass');
     await expect(slot('Drums').locator('option[value="0"]')).toBeDisabled();
     await expect(slot('Bass')).toHaveValue('1');
+});
+
+test('Import MIDI: a patch for an instrument, found in Shared by its name', async ({ page }) => {
+    test.skip(REAL, 'the names of the voices are the stand-in’s');
+    await open(page, standIn());
+    await page.evaluate(async () => {
+        const { createShareApi } = await import('/html/components/share-api.js');
+        const { patchDocument } = await import('/html/components/share-model.js');
+        const { makeInitVoice } = await import('/html/components/syx-builder.js');
+        const api = createShareApi();
+        await api.createAccount();
+        await api.setName({ alias: 'Kompadre', color: '#e94560' });         // the codebook as well
+        const voice_data = btoa(String.fromCharCode(...makeInitVoice()));
+        await api.publish({ name: 'Bass Drone', author: 'Ann', tags: ['deep'], declare: true, doc: patchDocument({ voice_data }, 'Bass Drone') });
+    });
+    await pick(page, 'song.mid', SONG);
+    const dialog = dialogOf(page);
+    const find = (name) => dialog.getByLabel('Find a patch for ' + name);
+    await expect(find('Drums')).toBeHidden();
+    await find('Bass').click();
+    const finder = dialog.locator('.patch-finder');
+    const field = finder.locator('.patch-finder-search');
+    await expect(field).toHaveValue('Bass');
+    await expect(field).toBeFocused();
+    await expect(finder.locator('.patch-finder-row')).toHaveCount(36);       // the codebook's and Ann's
+    await expect(finder.locator('.patch-finder-row', { hasText: 'Bass Drone' })).toContainText('by Ann · deep');
+    await field.fill('bass 07');
+    await expect(finder.locator('.patch-finder-name').first()).toHaveText('BASS 07');
+    const play = finder.locator('.project-card-play').first();
+    await play.click();
+    await expect(play).toBeEnabled();
+    await finder.locator('.patch-finder-use').first().click();
+    await expect(finder).toHaveCount(0);
+    await expect(dialog.locator('.import-midi-patch:visible')).toHaveText('♪ BASS 07 ✕');
+
+    // Nothing like a Lead there; another name, and then not that one either.
+    await find('Lead').click();
+    await expect(finder.locator('.patch-finder-status')).toHaveText('Nothing like that in Shared.');
+    await field.fill('deep');
+    await finder.locator('.patch-finder-use').click();
+    await dialog.locator('.import-midi-patch', { hasText: 'Bass Drone' }).click();
+    await expect(dialog.locator('.import-midi-patch:visible')).toHaveCount(1);
+
+    // On the Bass's track the Lead has no patch of its own.
+    await dialog.getByLabel('Track for Lead').selectOption('0');
+    await expect(find('Lead')).toBeDisabled();
+    await dialog.getByLabel('Track for Lead').selectOption('1');
+    await dialog.locator('.import-into-go').click();
+
+    const got = () => page.evaluate(() => {
+        const p = window.__opProject.get();
+        return {
+            tracks: p.tracks.map((t) => [t.name, t.voiceData ? atob(t.voiceData).slice(118).trim() : null, t.patchId ? p.patches[t.patchId].name : null]),
+            containers: Object.values(p.canvas.containers || {}).map((c) => [c.name, c.patchIds.map((id) => p.patches[id].name)]),
+        };
+    });
+    const { tracks, containers } = await got();
+    expect(tracks[0]).toEqual(['Bass', 'BASS 07', 'BASS 07']);
+    expect(tracks[1][2]).toBe(null);
+    expect(containers).toEqual([['DOWNLOADED', ['BASS 07']]]);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await got()).tracks).toEqual([]);         // still one step
 });
 
 test('Import MIDI: a file that is none says so', async ({ page }) => {

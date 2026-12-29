@@ -124,9 +124,9 @@ export const takes = (track, drums) => !track
  * @param {object} song
  * @param {string} song.name           the section's
  * @param {number|null} song.bpm       null: the project's tempo
- * @param {Array<{slot: number, name: string, drums: boolean, parts: Array<{list, beats}>}>} song.tracks
+ * @param {Array<{slot: number, name: string, drums: boolean, parts: Array<{list, beats}>, sound?: {voiceData, patchId}}>} song.tracks
  *   a slot with a track keeps it, name and sound; a free one gets a new
- *   track, with the default kit or INIT VOICE
+ *   track, with the default kit, or with `sound` or else INIT VOICE
  * @returns {{ section: object, patterns: number }}
  */
 export function addSong(project, { name, bpm = null, tracks }) {
@@ -136,7 +136,7 @@ export function addSong(project, { name, bpm = null, tracks }) {
     for (const t of tracks) {
         const track = project.tracks.find(x => x.slot === t.slot) || addTrack(project, { slot: t.slot, name: t.name });
         if (!hasSound(track)) {
-            setTrackSound(track, t.drums ? { engine: ENGINE_PERCUSSION } : { voiceData: btoa(String.fromCharCode(...makeInitVoice())) });
+            setTrackSound(track, t.drums ? { engine: ENGINE_PERCUSSION } : t.sound || { voiceData: btoa(String.fromCharCode(...makeInitVoice())) });
         }
         const plan = toClips(mergeParts(t.parts));
         const made = plan.patterns.map(p => addPattern(project, { ...p, name: defaultPatternName(project, section, t.slot) }));
