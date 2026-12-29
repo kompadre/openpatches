@@ -2,6 +2,25 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-29: MIDI import, whole files
+
+File › Import MIDI… makes a new section of a .mid file, with a track per instrument, or one pattern as before. Third and last phase of MIDI import/export. Commit 4a73cd7.
+
+- The dialog lists the instruments: choose each one's track, leave it out, merge two on one track, rename. All drums share one kit track.
+- Bars that come again are one pattern, and bars that always follow one another a phrase of up to four; nothing is cut where a note rings. The section takes the file's tempo.
+- `midi-import.js` is the dialog; `song-plan.js` makes tracks, patterns and clips, and knows nothing of MIDI.
+- **Fixed:** in .WAV exports a key struck again between the rows could be silenced by its own earlier note.
+
+Tests: 1961 unit; full e2e 289, all green.
+
+## 2026-12-29: Track chooser by finger, recent patches, refused nicknames
+
+Commit cc19804.
+
+- A finger slides along the ♫ track chooser from number to number and takes the one it lifts from.
+- The list of recent patches holds 20.
+- A nickname the server refuses is answered with "You cannot use this nickname, please change", in the Profile and in Share….
+
 ## 2026-12-29: Import parts… on the projects' cards
 
 The Import into This Project dialog, from a project's card in Patches: pick patches and patterns of it without opening it. The dialog now lists patches by the names their user gave them, from a file too. Commit 848428b.

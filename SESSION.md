@@ -6,18 +6,6 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### Three small ones — asked for 2026-12-29, **ready for review**
-
-- **Recent patches** holds 20.
-- **The ♫ track chooser** keeps its size (user: bigger, it would lose sight of its
-  patch). A finger slides along it from number to number and takes the one it
-  lifts from; well off to the side, none (`slideOver` in patch-row.js). The mouse
-  clicks as before. e2e `phone-landscape`.
-- **A nickname the server refuses** (409) says "You cannot use this nickname,
-  please change" (user's words) under the name in the Profile, and in Share…; an
-  account that has a name keeps it. No other procedure (user). The server only
-  refuses the reserved name: otherwise two people may have the same.
-
 ### Phones: landscape, every view its own full screen — DONE 2026-12-28
 
 Landscape instead of portrait on phones (user). Sideways, a phone used to get
@@ -368,7 +356,7 @@ browser at `localhost:8000`. `baseUrl` is now always the page's origin, and
 fmguessr at `localhost:8080`, or `FMGUESSR=host:port`. A plain static server no
 longer reaches the match server. Unit: `dev-server`.
 
-### MIDI import/export — phases agreed 2026-11-23, re-ordered 2026-12-25; P1 and P2 DONE, **P3 ready for review**
+### MIDI import/export — phases agreed 2026-11-23, re-ordered 2026-12-25; all three phases DONE 2026-12-29
 
 Whole-piece export is in TODO.md, and so is transcription, parked for a session
 of its own (user, 2026-12-29). The step from notes to patterns is its own module
@@ -416,7 +404,7 @@ Moved from TODO.md › Ideas. The scope decisions are the user's (2026-11-23):
   - General MIDI drums only on channel 10. Our own export of a kit is on channel
     1 with our keys and must stay untranslated.
   - It offers the file's tempo, never by itself.
-- **P3 — whole-file import. Ready for review 2026-12-29.** The same menu item:
+- **P3 — whole-file import. DONE 2026-12-29.** The same menu item:
   a new section with a track per instrument (the default for several), or one
   instrument as a pattern, as in P2. *Gate passed:* what the Player plays is the
   notes that came in, for 60 random songs and every .mid on this machine.
