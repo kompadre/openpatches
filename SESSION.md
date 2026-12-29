@@ -9,7 +9,8 @@ drifts belongs here.
 ### MIDI import: a patch for each instrument, from Shared — asked for 2026-12-29, **ready for review**
 
 A 🔍 by every instrument of the import dialog looks in Shared for patches with
-a name like it: hear one, use it. The new track gets it, and on import it goes
+a name like it: hear one, use it. What it looks for is in a field beside it, the
+instrument's name until the user types there (user). The new track gets it, and on import it goes
 into the container DOWNLOADED, as from the Shared tab.
 
 - `patch-finder.js`: single shared patches and, for the account let in, the

@@ -14,7 +14,10 @@ import { onGrid, notesToPattern, MAX_MEASURES } from './notes-to-pattern.js';
 import { addSong, takes } from './song-plan.js';
 import { freeName } from './project-merge.js';
 import { createPatchSearch, createPatchFinder } from './patch-finder.js';
+import { isPhone } from './phone.js';
 import { MIN_BPM, MAX_BPM, MAX_SLOTS, COLS_PER_MEASURE, hasSound } from './project-model.js';
+
+const TYPING_MS = 250;
 
 const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
@@ -135,20 +138,45 @@ export async function importMidiFile(file, { session, showError, appendLog, chan
             find.type = 'button';
             find.title = 'Find a patch like it in Shared';
             find.setAttribute('aria-label', `Find a patch for ${p.name}`);
-            find.hidden = p.drums;
-            line.appendChild(find);
+            const term = el('input', 'import-midi-term');
+            term.type = 'search';
+            term.value = p.name;
+            term.placeholder = 'Search Shared';
+            term.title = 'What to look for in Shared';
+            term.setAttribute('aria-label', `What to look for in Shared for ${p.name}`);
+            const look = el('span', 'import-midi-look');
+            look.hidden = p.drums;
+            look.appendChild(term);
+            look.appendChild(find);
+            line.appendChild(look);
             line.appendChild(el('span', 'import-midi-what', (p.drums ? 'drums, ' : '') + p.about));
             const drop = el('button', 'import-midi-patch');
             drop.type = 'button';
             drop.title = 'Not this patch';
             line.appendChild(drop);
             song.appendChild(line);
-            const l = { p, line, slot, name, find, drop, finder: null, picked: null };
+            const l = { p, line, slot, name, term, find, drop, finder: null, picked: null };
             find.addEventListener('click', () => {
                 const open = !l.finder;
                 closeFinders();
-                if (open) openFinder(l);
+                if (!open) return;
+                if (!term.value.trim()) term.focus();
+                lookFor(l);
             });
+            let timer = null;
+            let own = false;        // the user's words, no longer the name's
+            term.addEventListener('input', () => {
+                own = true;
+                clearTimeout(timer);
+                timer = setTimeout(() => { if (!term.disabled && line.isConnected) lookFor(l); }, TYPING_MS);
+            });
+            term.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter') return;
+                clearTimeout(timer);
+                lookFor(l);
+                if (isPhone()) term.blur();         // its keyboard lies over what is found
+            });
+            name.addEventListener('input', () => { if (!own) term.value = name.value; });
             drop.addEventListener('click', () => { l.picked = null; sync(); find.focus(); });
             return l;
         });
@@ -161,10 +189,19 @@ export async function importMidiFile(file, { session, showError, appendLog, chan
             }
         }
 
+        /** What is like the line's words, listed under it. */
+        function lookFor(l) {
+            if (!l.finder) {
+                closeFinders();
+                openFinder(l);
+            }
+            l.finder.find(l.term.value);
+        }
+
         function openFinder(l) {
             const keys = l.p.list.map(n => n.midi).sort((a, b) => a - b);
             l.finder = createPatchFinder({
-                api, search, name: l.name.value,
+                api, search,
                 play: (patch) => playPatch(patch, keys[keys.length >> 1]),      // where the part lies
                 onPick(patch, item) {
                     l.picked = { patch, item };
@@ -175,7 +212,6 @@ export async function importMidiFile(file, { session, showError, appendLog, chan
             });
             l.line.after(l.finder);
             l.find.setAttribute('aria-expanded', 'true');
-            l.finder.start();
         }
         const slotOf = (l) => (l.slot.value === '' ? null : Number(l.slot.value));
         const setSlots = () => {
@@ -268,7 +304,7 @@ export async function importMidiFile(file, { session, showError, appendLog, chan
                 const first = s != null && groups.get(s)?.[0] === l;
                 l.name.disabled = !first || !!tracks[s];
                 // And gets its patch, unless there is a sound already.
-                l.find.disabled = !first || hasSound(tracks[s]);
+                l.find.disabled = l.term.disabled = !first || hasSound(tracks[s]);
                 if (l.find.disabled && l.finder) closeFinders();
                 l.drop.hidden = !l.picked || l.find.disabled;
                 l.drop.textContent = l.picked ? `♪ ${l.picked.patch.name} ✕` : '';

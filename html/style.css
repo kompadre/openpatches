@@ -7084,13 +7084,15 @@ footer {
 .import-midi-song, .import-midi-one { margin-bottom: 0.6rem; }
 .import-midi-one { display: flex; flex-direction: column; gap: 0.15rem; }
 .import-midi-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.4rem; margin-bottom: 0.3rem; }
-.import-midi-slot, .import-midi-name {
+.import-midi-slot, .import-midi-name, .import-midi-term {
     background: #0d0d1a; color: #ddd; border: 1px solid #2a2a3e; border-radius: 4px;
     font: inherit; font-size: 0.75rem; padding: 0.15rem 0.3rem; box-sizing: border-box;
 }
-.import-midi-slot { flex: 0 0 8rem; min-width: 0; }
+.import-midi-slot { flex: 0 0 7rem; min-width: 0; }
 .import-midi-name { flex: 1 1 7rem; min-width: 0; }
-.import-midi-name:disabled { opacity: 0.45; }
+.import-midi-name:disabled, .import-midi-term:disabled { opacity: 0.45; }
+.import-midi-look { flex: 1 1 8rem; min-width: 0; display: flex; gap: 0.3rem; }
+.import-midi-term { flex: 1 1 0; min-width: 0; }
 .import-midi-what { flex: 1 1 9rem; font-size: 0.7rem; color: #999; }
 .import-midi-find, .import-midi-patch, .patch-finder-use {
     background: #16213e; color: #ddd; border: 1px solid #2a2a3e; border-radius: 4px;
@@ -7099,13 +7101,8 @@ footer {
 .import-midi-find:hover:not(:disabled), .import-midi-patch:hover, .patch-finder-use:hover, .import-midi-find[aria-expanded="true"] { border-color: #e94560; color: #fff; }
 .import-midi-find:disabled { opacity: 0.35; cursor: default; }
 .patch-finder { border: 1px solid #2a2a3e; border-radius: 4px; padding: 0.4rem; margin: 0 0 0.5rem; }
-.patch-finder-search {
-    width: 100%; box-sizing: border-box; background: #0d0d1a; color: #ddd; border: 1px solid #2a2a3e;
-    border-radius: 4px; font: inherit; font-size: 0.75rem; padding: 0.2rem 0.4rem;
-}
-.patch-finder-status { margin: 0.4rem 0 0; font-size: 0.75rem; color: #999; }
+.patch-finder-status { margin: 0; font-size: 0.75rem; color: #999; }
 .patch-finder-list { max-height: 11rem; overflow-y: auto; }
-.patch-finder-list:not(:empty) { margin-top: 0.3rem; }
 .patch-finder-row { display: flex; align-items: center; gap: 0.4rem; padding: 0.15rem 0; font-size: 0.75rem; border-bottom: 1px solid #22294a; }
 .patch-finder-row .project-card-play { flex: 0 0 2.2rem; margin: 0; padding: 0.15rem 0; }
 .patch-finder-name { flex: 0 1 auto; min-width: 4rem; color: #ddd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

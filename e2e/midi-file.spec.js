@@ -207,12 +207,11 @@ test('Import MIDI: a patch for an instrument, found in Shared by its name', asyn
     await expect(find('Drums')).toBeHidden();
     await find('Bass').click();
     const finder = dialog.locator('.patch-finder');
-    const field = finder.locator('.patch-finder-search');
-    await expect(field).toHaveValue('Bass');
-    await expect(field).toBeFocused();
+    const term = (name) => dialog.getByLabel('What to look for in Shared for ' + name);
+    await expect(term('Bass')).toHaveValue('Bass');
     await expect(finder.locator('.patch-finder-row')).toHaveCount(36);       // the codebook's and Ann's
     await expect(finder.locator('.patch-finder-row', { hasText: 'Bass Drone' })).toContainText('by Ann · deep');
-    await field.fill('bass 07');
+    await term('Bass').fill('bass 07');
     await expect(finder.locator('.patch-finder-name').first()).toHaveText('BASS 07');
     const play = finder.locator('.project-card-play').first();
     await play.click();
@@ -221,10 +220,13 @@ test('Import MIDI: a patch for an instrument, found in Shared by its name', asyn
     await expect(finder).toHaveCount(0);
     await expect(dialog.locator('.import-midi-patch:visible')).toHaveText('♪ BASS 07 ✕');
 
-    // Nothing like a Lead there; another name, and then not that one either.
-    await find('Lead').click();
+    // Nothing like a Lead there; another word, and then not that one either.
+    await dialog.getByLabel('Name of Lead').fill('Track 9: Flute');
+    await expect(term('Lead')).toHaveValue('Track 9: Flute');                      // it follows the name
+    await expect(finder).toHaveCount(0);
+    await term('Lead').press('Enter');
     await expect(finder.locator('.patch-finder-status')).toHaveText('Nothing like that in Shared.');
-    await field.fill('deep');
+    await term('Lead').fill('deep');
     await finder.locator('.patch-finder-use').click();
     await dialog.locator('.import-midi-patch', { hasText: 'Bass Drone' }).click();
     await expect(dialog.locator('.import-midi-patch:visible')).toHaveCount(1);
@@ -232,6 +234,10 @@ test('Import MIDI: a patch for an instrument, found in Shared by its name', asyn
     // On the Bass's track the Lead has no patch of its own.
     await dialog.getByLabel('Track for Lead').selectOption('0');
     await expect(find('Lead')).toBeDisabled();
+    await expect(term('Lead')).toBeDisabled();
+    await dialog.getByLabel('Name of Bass').fill('Low');
+    await expect(term('Bass')).toHaveValue('bass 07');                      // the user's words stay
+    await dialog.getByLabel('Name of Bass').fill('Bass');
     await dialog.getByLabel('Track for Lead').selectOption('1');
     await dialog.locator('.import-into-go').click();
 

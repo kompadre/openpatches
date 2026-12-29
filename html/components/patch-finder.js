@@ -9,9 +9,7 @@
 
 import { el } from './modal.js';
 import { readShared, codebookPatch } from './share-model.js';
-import { isPhone } from './phone.js';
 
-const TYPING_MS = 250;
 const BEGINS = 5;           // letters of a word that are asked for
 const MAX_WORDS = 4;
 const SHOWN = 40;
@@ -21,17 +19,19 @@ const PAGES = 3;
 /** What says nothing of the sound in an instrument's name. */
 const EMPTY = /(?<![\p{L}\p{N}])(tracks?|instruments?|inst|midi|channel|chan|part|staff|untitled|left|right|hand|lh|rh|acoustic)(?![\p{L}\p{N}])/giu;
 
-/** What to look for, for an instrument called `name`: "Track 3: Slap Bass" → "3 Slap Bass"; nothing for "Track 3". */
-export function searchFor(name) {
-    const text = String(name).replace(EMPTY, ' ').replace(/[^\p{L}\p{N}.#&'-]+/gu, ' ').trim();
-    return soundWords(text).length ? text : '';
-}
-
-/** The words of a search, without numbers and single letters. */
-export function soundWords(text) {
+const wordsIn = (text) => {
     const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/u);
     return [...new Set(words.filter(w => w.length > 1 && !/^\d+$/.test(w)))].slice(0, MAX_WORDS);
-}
+};
+
+/** What is looked for: `text` without what says nothing, unless that is all there is. */
+const meant = (text) => {
+    const rest = String(text).replace(EMPTY, ' ');
+    return wordsIn(rest).length ? rest : String(text);
+};
+
+/** The words of a search, without numbers and single letters: "Track 3: Slap Bass 1" → slap, bass. */
+export const soundWords = (text) => wordsIn(meant(text));
 
 const begin = (word) => word.slice(0, BEGINS);
 const letters = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -48,7 +48,7 @@ function alike(a, b) {
  * in the name more than in a tag, a rare one more than a common one.
  */
 export function rankPatches(items, text) {
-    const wanted = letters(text);
+    const wanted = letters(meant(text));
     const scores = new Map(items.map(item => [item, alike(letters(item.name), wanted) / 2]));
     const found = new Set();
     for (const w of soundWords(text)) {
@@ -115,34 +115,23 @@ export function createPatchSearch(api) {
  * @param {object} opts
  * @param {object} opts.api           share-api.js
  * @param {function} opts.search      createPatchSearch(api)
- * @param {string} opts.name          the instrument's
  * @param {function} opts.play        (patch): hear one note
  * @param {function} opts.onPick      (patch, item)
- * @returns {HTMLElement} the search field and what it finds, with `start()` on it
+ * @returns {HTMLElement} the list of what is found, with `find(text)` on it
  */
-export function createPatchFinder({ api, search, name, play, onPick }) {
+export function createPatchFinder({ api, search, play, onPick }) {
     const root = el('div', 'patch-finder');
-    const field = el('input', 'patch-finder-search');
-    field.type = 'search';
-    field.value = searchFor(name);
-    field.placeholder = 'Name or tag';
-    field.setAttribute('aria-label', `Search Shared for a patch for ${name}`);
     const status = el('p', 'patch-finder-status');
     status.setAttribute('role', 'status');
     const list = el('div', 'patch-finder-list');
-    for (const n of [field, status, list]) root.appendChild(n);
+    for (const n of [status, list]) root.appendChild(n);
 
-    let timer = null;
     let generation = 0;         // an answer to an older question is dropped
-    field.addEventListener('input', () => {
-        clearTimeout(timer);
-        timer = setTimeout(find, TYPING_MS);
-    });
 
-    async function find() {
+    async function find(text) {
         const mine = ++generation;
-        const say = (text) => { status.textContent = text; status.hidden = !text; };
-        if (!soundWords(field.value).length) {
+        const say = (words) => { status.textContent = words; status.hidden = !words; };
+        if (!soundWords(text).length) {
             list.innerHTML = '';
             say('Type what it should sound like: a name or a tag.');
             return;
@@ -150,7 +139,7 @@ export function createPatchFinder({ api, search, name, play, onPick }) {
         say('Searching…');
         let items = [];
         let failed = '';
-        try { items = await search(field.value); } catch (e) { failed = e.message; }
+        try { items = await search(text); } catch (e) { failed = e.message; }
         if (mine !== generation) return;
         list.innerHTML = '';
         for (const item of items) list.appendChild(makeRow(item, say));
@@ -185,9 +174,6 @@ export function createPatchFinder({ api, search, name, play, onPick }) {
         return row;
     }
 
-    root.start = () => {
-        if (!field.value || !isPhone()) field.focus();      // its keyboard would lie over what is found
-        return find();
-    };
+    root.find = find;
     return root;
 }

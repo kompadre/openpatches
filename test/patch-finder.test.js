@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 import { installBrowserEnv } from './harness.js';
 
 installBrowserEnv();
-const { searchFor, rankPatches, createPatchSearch } = await import('../html/components/patch-finder.js');
+const { soundWords, rankPatches, createPatchSearch } = await import('../html/components/patch-finder.js');
 
 const items = (...names) => names.map((n, i) => (Array.isArray(n) ? { id: 'i' + i, name: n[0], tags: n.slice(1) } : { id: 'i' + i, name: n, tags: [] }));
 const names = (list) => list.map(i => i.name);
 
-test('what to look for: without what says nothing of the sound', () => {
-    assert.deepEqual(['Track 3', 'Track 3: Slap Bass 1', 'Violins (left)', 'E.Piano 1', 'Acoustic Bass', 'Partita Flute', '', 'Гитара'].map(searchFor),
-        ['', '3 Slap Bass 1', 'Violins', 'E.Piano 1', 'Bass', 'Partita Flute', '', 'Гитара']);
+test('the words looked for: without what says nothing of the sound, unless that is all', () => {
+    assert.deepEqual(['Track 3', 'Track 3: Slap Bass 1', 'Violins (left)', 'E.Piano 1', 'Acoustic Bass', 'acoustic', 'Partita Flute', '4', '', 'Гитара'].map(s => soundWords(s).join(' ')),
+        ['track', 'slap bass', 'violins', 'piano', 'bass', 'acoustic', 'partita flute', '', '', 'гитара']);
 });
 
 describe('rankPatches', () => {
