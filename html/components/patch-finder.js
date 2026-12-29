@@ -24,10 +24,12 @@ const wordsIn = (text) => {
     return [...new Set(words.filter(w => w.length > 1 && !/^\d+$/.test(w)))].slice(0, MAX_WORDS);
 };
 
+/** Whether a name says anything of the sound: "Track 3" and "Left hand" do not. */
+export const saysSound = (name) => wordsIn(String(name).replace(EMPTY, ' ')).length > 0;
+
 /** What is looked for: `text` without what says nothing, unless that is all there is. */
 const meant = (text) => {
-    const rest = String(text).replace(EMPTY, ' ');
-    return wordsIn(rest).length ? rest : String(text);
+    return saysSound(text) ? String(text).replace(EMPTY, ' ') : String(text);
 };
 
 /** The words of a search, without numbers and single letters: "Track 3: Slap Bass 1" → slap, bass. */

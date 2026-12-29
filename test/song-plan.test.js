@@ -8,6 +8,7 @@ import { installBrowserEnv } from './harness.js';
 installBrowserEnv();
 const { addSong, toClips, takes } = await import('../html/components/song-plan.js');
 const dialog = await import('../html/components/midi-import.js');
+const { GM_INSTRUMENTS } = await import('../html/components/gm-instruments.js');
 const { onGrid } = await import('../html/components/notes-to-pattern.js');
 const { createProject, createTrack, hasSound } = await import('../html/components/project-model.js');
 const { pieceNotes } = await import('../html/synth/piece-render.js');
@@ -118,6 +119,28 @@ describe('addSong', () => {
         assert.deepEqual([undefined, createTrack({}), kit, fm, { ...fm, divider: 2 }].map(t => [takes(t, true), takes(t, false)]),
             [[true, true], [true, true], [true, false], [false, true], [false, false]]);
     });
+});
+
+test('what an instrument is called: its own name, or else the General MIDI one', () => {
+    const of = (part) => {
+        const [i] = dialog.instruments({ step: 0, parts: [{ name: '', shared: false, channel: 0, program: null, drums: false, end: 0, notes: [note(0, 1)], ...part }] });
+        return [i.name, i.sound, i.named];
+    };
+    const bass = 'Electric Bass (finger)';
+    assert.deepEqual(of({ name: 'Low one', program: 33 }), ['Low one', 'Low one', 'Low one']);
+    assert.deepEqual(of({ program: 33 }), [bass, bass, bass]);
+    assert.deepEqual(of({ name: 'Track 3', program: 33 }), [bass, bass, bass]);
+    assert.deepEqual(of({ name: 'Left hand', program: 0 }), ['Left hand', 'Acoustic Grand Piano', 'Left hand']);
+    assert.deepEqual(of({ name: 'My Song', shared: true, program: 33 }), [bass, bass, bass], 'a song’s name is no instrument’s');
+    // The file does not say: what there is.
+    assert.deepEqual(of({ name: 'Track 3' }), ['Track 3', 'Track 3', 'Track 3']);
+    assert.deepEqual(of({ name: 'My Song', shared: true }), ['My Song', 'My Song', 'My Song']);
+    assert.deepEqual(of({}), ['Instrument 1', 'Instrument 1', '']);
+    // On the drum channel a program is a kit.
+    assert.deepEqual(of({ drums: true, channel: 9, program: 33 }), ['Drums', 'Drums', '']);
+    assert.equal(GM_INSTRUMENTS.length, 128);
+    assert.deepEqual([9, 24, 40, 56, 73, 80, 104, 127].map(n => GM_INSTRUMENTS[n]),
+        ['Glockenspiel', 'Acoustic Guitar (nylon)', 'Violin', 'Trumpet', 'Flute', 'Lead 1 (square)', 'Sitar', 'Gunshot']);
 });
 
 describe('assignSlots', () => {

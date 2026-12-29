@@ -106,6 +106,16 @@ describe('parseMidiFile', () => {
         ]));
         assert.equal(bpm, 120);
         assert.deepEqual(parts.map(p => [p.name, p.channel, p.drums]), [['Bass', 1, false], ['', 0, false], ['', 9, true]]);
+        assert.deepEqual(parts.map(p => [p.shared, p.program]), [[false, null], [true, null], [true, null]]);
+    });
+    test('the program of a part: what its channel is set to when it begins, from any track', () => {
+        const { parts } = parseMidiFile(file([
+            track(0, 0xc1, 33, 0, 0xc0, 9, 48, 0xc2, 7, ...EOT),
+            track(0, 0xc0, 4, 0, 0x90, 60, 80, 24, 0x80, 60, 0, 0, 0xc0, 11, ...EOT),
+            track(24, 0x91, 40, 80, 24, 0x81, 40, 0, ...EOT),
+            track(0, 0x92, 40, 80, 24, 0x82, 40, 0, ...EOT),
+        ]));
+        assert.deepEqual(parts.map(p => [p.channel, p.program]), [[0, 4], [1, 33], [2, null]]);
     });
     test('a note never let go lasts to the end of its track; unknown chunks are stepped over', () => {
         const { parts } = parseMidiFile(file([[0x58, 0x46, 0x49, 0x48, 0, 0, 0, 2, 1, 2], track(0, 0x90, 60, 80, 96, 0xff, 0x2f, 0)]));

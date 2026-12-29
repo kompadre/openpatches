@@ -1,4 +1,4 @@
-// File › Import MIDI…: what is in the file, and what becomes of it. Either a
+// File › Import › MIDI…: what is in the file, and what becomes of it. Either a
 // section of its own, each instrument on a track, or one instrument as a
 // pattern in the library.
 //
@@ -13,13 +13,30 @@ import { parseMidiFile } from './midi-parser.js';
 import { onGrid, notesToPattern, MAX_MEASURES } from './notes-to-pattern.js';
 import { addSong, takes } from './song-plan.js';
 import { freeName } from './project-merge.js';
-import { createPatchSearch, createPatchFinder } from './patch-finder.js';
+import { createPatchSearch, createPatchFinder, saysSound } from './patch-finder.js';
+import { GM_INSTRUMENTS } from './gm-instruments.js';
 import { isPhone } from './phone.js';
 import { MIN_BPM, MAX_BPM, MAX_SLOTS, COLS_PER_MEASURE, hasSound } from './project-model.js';
 
 const TYPING_MS = 250;
 
 const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+/** A track's name that is only its number. */
+const NUMBERED = /^(track|instrument|inst|midi|channel|chan|part|staff|untitled|[^\p{L}])*$/iu;
+
+/**
+ * What a part is called: by its own name, or, where that is none, by the
+ * General MIDI instrument the file gives it. `sound` is that instrument too
+ * where the name says nothing of the sound ("Left hand").
+ */
+function nameOf(part) {
+    const gm = part.drums || part.program == null ? '' : GM_INSTRUMENTS[part.program];
+    // One track with all the instruments in it is named after the song.
+    const own = NUMBERED.test(part.name) || (part.shared && (gm || part.drums)) ? '' : part.name;
+    const named = own || gm || (part.drums ? '' : part.name);
+    return { named, sound: gm && !saysSound(named) ? gm : named };
+}
 
 /** The instruments of a parsed file, on the grid, with what a user is told of each. */
 export function instruments(midi) {
@@ -29,8 +46,10 @@ export function instruments(midi) {
         const bars = Math.ceil(list.reduce((a, n) => Math.max(a, n.to), 0) / COLS_PER_MEASURE);
         const about = [count(bars, 'bar'), count(list.length, 'note')];
         if (unknown) about.push(`${count(unknown, 'hit')} left out (no such drum here)`);
+        const { named, sound } = nameOf(part);
+        const name = named || (part.drums ? 'Drums' : `Instrument ${i + 1}`);
         return {
-            named: part.name, name: part.name || (part.drums ? 'Drums' : `Instrument ${i + 1}`),
+            named, name, sound: sound || name,
             drums: part.drums, channel: part.channel, list, beats, about: about.join(', '),
             asPattern: () => notesToPattern(part.notes, { ...opts, end: part.end }),
         };
@@ -140,7 +159,7 @@ export async function importMidiFile(file, { session, showError, appendLog, chan
             find.setAttribute('aria-label', `Find a patch for ${p.name}`);
             const term = el('input', 'import-midi-term');
             term.type = 'search';
-            term.value = p.name;
+            term.value = p.sound;
             term.placeholder = 'Search Shared';
             term.title = 'What to look for in Shared';
             term.setAttribute('aria-label', `What to look for in Shared for ${p.name}`);

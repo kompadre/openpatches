@@ -2,8 +2,9 @@
 // describes the file's shape.
 //
 // Reads what a pattern can use: notes with their velocities, the tempo and
-// the metre the file begins with, and the tracks' names. Everything else
-// (controllers, bends, programs, SysEx) is stepped over. What the notes
+// the metre the file begins with, the tracks' names and which instrument
+// (program) plays them. Everything else (controllers, bends, SysEx) is
+// stepped over. What the notes
 // become is notes-to-pattern.js's business; places here are only counted in
 // rows (sixteenths) instead of the file's ticks.
 
@@ -24,9 +25,9 @@ function text(bytes) {
     return s.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
 }
 
-/** The events of one track chunk: `{ name, tempos, metres, notes, end }`, in the file's ticks. */
+/** The events of one track chunk: `{ name, tempos, metres, programs, notes, end }`, in the file's ticks. */
 function readTrack(bytes) {
-    const out = { name: '', tempos: [], metres: [], notes: [], end: 0 };
+    const out = { name: '', tempos: [], metres: [], programs: [], notes: [], end: 0 };
     const held = new Map();      // channel and key → its notes still down, oldest first
     let i = 0, at = 0, status = 0;
     const byte = () => {
@@ -70,8 +71,9 @@ function readTrack(bytes) {
         if (kind < 0x80 || kind === 0xf0) throw damaged();
         const a = byte() & 0x7f;
         const b = kind === 0xc0 || kind === 0xd0 ? 0 : byte() & 0x7f;
-        if (kind !== 0x80 && kind !== 0x90) continue;
         const channel = status & 0x0f;
+        if (kind === 0xc0) out.programs.push({ at, channel, program: a });
+        if (kind !== 0x80 && kind !== 0x90) continue;
         const key = channel * 128 + a;
         if (!held.has(key)) held.set(key, []);
         if (kind === 0x90 && b > 0) {
@@ -98,9 +100,11 @@ const earliest = (list) => list.reduce((a, b) => (a && a.at <= b.at ? a : b), nu
  *   bpm: number|null,                        what it starts at, not rounded
  *   metre: {beats: number, unit: number}|null,
  *   step: number,                            the finest step it can write, in rows
- *   parts: Array<{ name: string, channel: number, drums: boolean, end: number,
- *                  notes: Array<{midi, vel, from, to}> }>
- * }} places in rows; `end` is where the part's track ends
+ *   parts: Array<{ name: string, shared: boolean, channel: number, program: number|null,
+ *                  drums: boolean, end: number, notes: Array<{midi, vel, from, to}> }>
+ * }} places in rows; `end` is where the part's track ends. `shared`: the name is
+ *   the track's, with several parts in it. `program`: what the channel is set to
+ *   at the part's first note, by whichever track; null if by none
  * @throws {ImportError} with a message for the user
  */
 export function parseMidiFile(buffer) {
@@ -121,12 +125,18 @@ export function parseMidiFile(buffer) {
         at += 8 + length;
     }
 
+    const programs = tracks.flatMap(t => t.programs).sort((a, b) => a.at - b.at);
     const parts = [];
     for (const t of tracks) {
-        for (const channel of [...new Set(t.notes.map(n => n.channel))].sort((a, b) => a - b)) {
+        const channels = [...new Set(t.notes.map(n => n.channel))].sort((a, b) => a - b);
+        for (const channel of channels) {
+            const first = t.notes.reduce((at, n) => (n.channel === channel ? Math.min(at, n.from) : at), Infinity);
+            const set = programs.filter(p => p.channel === channel && p.at <= first).pop();
             parts.push({
                 name: t.name,
+                shared: channels.length > 1,
                 channel,
+                program: set ? set.program : null,
                 drums: channel === DRUM_CHANNEL,
                 end: t.end / perRow,
                 notes: t.notes.filter(n => n.channel === channel)
