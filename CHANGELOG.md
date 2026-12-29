@@ -2,6 +2,24 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-29: File menu, Import and Export as submenus
+
+Everything that is imported, loaded or exported is behind two entries. Commits 24f1c08, b04a497.
+
+- A mouse opens them by pointing; on phones the list unfolds under the entry.
+- "Import into This Project…" is "Parts of Another Project…" now.
+- The tour opens the Import list and its dialog stands beside it.
+
+Tests for this and the entry below: 1971 unit; full e2e 293, all green.
+
+## 2026-12-29: MIDI import, a patch for each instrument
+
+Commits cb0daab, 1e8b63c, 531181a.
+
+- Each instrument in the import dialog has a search field, filled in with its name, and a 🔍: patches like it from Shared, and from the codebook for the account let in, to hear and to use on the new track. What is used also goes into DOWNLOADED.
+- `patch-finder.js` asks for each word by its first five letters, since DX7 names have only ten, and sorts what comes by how alike it is.
+- Instruments without a name of their own get the General MIDI name of their program (`gm-instruments.js`).
+
 ## 2026-12-29: MIDI import, whole files
 
 File › Import MIDI… makes a new section of a .mid file, with a track per instrument, or one pattern as before. Third and last phase of MIDI import/export. Commit 4a73cd7.

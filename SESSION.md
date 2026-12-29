@@ -6,7 +6,7 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
-### MIDI import: a patch for each instrument, from Shared — asked for 2026-12-29, **ready for review**
+### MIDI import: a patch for each instrument, from Shared — DONE 2026-12-29
 
 A 🔍 by every instrument of the import dialog looks in Shared for patches with
 a name like it: hear one, use it. What it looks for is in a field beside it, the
@@ -27,7 +27,7 @@ into the container DOWNLOADED, as from the Shared tab.
   first note, set by any track). "Left hand" stays, and the program is what is
   looked for. Without a program change in the file it is not guessed.
 
-### File menu: Import and Export are submenus — asked for 2026-12-29, **ready for review**
+### File menu: Import and Export are submenus — DONE 2026-12-29
 
 `.menu-sub` in index.html; `openSubmenu` in app.js. A mouse opens one by pointing
 (150 ms, so that the way to its list may cross other entries), fingers and keys by
