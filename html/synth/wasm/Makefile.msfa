@@ -38,10 +38,12 @@ all: $(TARGET)
 # -ffp-contract=off is not cosmetic: the engine's own tests hold this build
 # byte-identical to the native build, and an FMA fused here but
 # not there would break that silently. See msfa-engine/README.md.
+# --strip-debug: 96 % of the file was debug info, which every visitor downloaded.
 $(TARGET): $(SRC)
 	zig c++ -target wasm32-wasi -O2 -fno-exceptions -ffp-contract=off \
 		-I$(MSFA) \
 		-Wl,--no-entry \
+		-Wl,--strip-debug \
 		-Wl,--export-table \
 		-Wl,--export=init_engine \
 		-Wl,--export=reset_engine \

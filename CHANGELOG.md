@@ -2,6 +2,12 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-29: msfa.wasm without debug info
+
+1.38 MB down to 50 KB; the rest was debug info, with folder paths of the machine it was built on. The program is byte for byte the same.
+
+Tests: 1971 unit; full e2e 291 of 293. The two others are live-session specs in `collab` ("each kind of conflict", known; "a dropped socket", new to the list) that fail at times when the whole suite runs in parallel; alone they pass 6 of 6, with the old file too.
+
 ## 2026-12-29: The engine is a submodule
 
 `msfa-engine` is public now (Apache-2.0) and pinned here as `external/msfa-engine`, as in fmguessr, instead of being read from the folder next door. A fresh clone can build the WASM and run all unit tests after `git submodule update --init`. The shipped `msfa.wasm` is unchanged: building from the pin gives the same program.
