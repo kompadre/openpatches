@@ -11,7 +11,7 @@ import {
 } from '../html/synth/perc-params.js';
 
 const HEADER = readFileSync(
-    new URL('../../msfa-engine/src/perc_params.h', import.meta.url), 'utf8');
+    new URL('../external/msfa-engine/src/perc_params.h', import.meta.url), 'utf8');
 
 /** One enum of the header as `[[name, value]]`, `prefix` and any count dropped. */
 function parseEnum(name, prefix) {

@@ -2,6 +2,12 @@
 
 Append-only record of completed work and structural changes, newest first.
 
+## 2026-12-29: The engine is a submodule
+
+`msfa-engine` is public now (Apache-2.0) and pinned here as `external/msfa-engine`, as in fmguessr, instead of being read from the folder next door. A fresh clone can build the WASM and run all unit tests after `git submodule update --init`. The shipped `msfa.wasm` is unchanged: building from the pin gives the same program.
+
+Tests: 1971 unit.
+
 ## 2026-12-29: File menu, Import and Export as submenus
 
 Everything that is imported, loaded or exported is behind two entries. Commits 24f1c08, b04a497.

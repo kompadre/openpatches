@@ -53,8 +53,11 @@ OpenPatches is designed with a multi-engine architecture in mind. Future updates
 ## Development
 
 ```bash
-# Build the WASM synth
-make -f Makefile.msfa
+# Fetch the DX7 engine (https://github.com/kompadre/msfa-engine)
+git submodule update --init
+
+# Build the WASM synth (needs zig; the built msfa.wasm is in the repository)
+make -C html/synth/wasm -f Makefile.msfa
 
 # Serve locally; passes /api/ on to the match server
 python3 server.py 8081

@@ -1,0 +1,3 @@
+[submodule "external/msfa-engine"]
+	path = external/msfa-engine
+	url = https://github.com/kompadre/msfa-engine.git

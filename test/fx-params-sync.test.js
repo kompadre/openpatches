@@ -17,7 +17,7 @@ import {
 } from '../html/synth/fx-params.js';
 
 const HEADER = readFileSync(
-    new URL('../../msfa-engine/src/fx_params.h', import.meta.url), 'utf8');
+    new URL('../external/msfa-engine/src/fx_params.h', import.meta.url), 'utf8');
 
 /**
  * Pull one `enum Name { ... }` out of the header as an ordered
