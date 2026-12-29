@@ -251,6 +251,48 @@ test('the ♫ picker of the lowest row in sight is on screen, and picks', async 
     expect(await page.evaluate(() => !!window.__opDock._voiceBank._getEntries()[2])).toBe(true);
 });
 
+test('a finger slides along the ♫ picker, and takes the slot it lifts from', async ({ page }) => {
+    await openPhone(page);
+    await page.evaluate(async () => {
+        const { patchStore, createPatch } = await import('/html/components/patch-model.js');
+        const canvas = await import('/html/components/canvas.js');
+        const p = createPatch({ name: 'P', voice_data: btoa('p'.repeat(128)) });
+        patchStore.put(p);
+        canvas.addContainer('DOWNLOADED', { patchIds: [p.id] });
+        canvas.refreshCanvas();
+    });
+    await page.locator('.dock-tab-canvas').tap();
+    const picker = page.locator('.patch-assign-pop');
+    const slots = page.locator('.patch-assign-slot');
+    const lit = page.locator('.patch-assign-slot.sliding');
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const filled = () => page.evaluate(() => window.__opDock._voiceBank._getEntries().flatMap((e, i) => (e ? [i + 1] : [])));
+    const at = async (n) => { const b = await slots.nth(n - 1).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+
+    await page.locator('.sky-container-body .patch-assign').tap();
+    const [x3, y] = await at(3), [x6] = await at(6);
+    await touch('touchStart', x3, y);
+    await expect(lit).toHaveText('3');
+    await expect(page.locator('.patch-assign-says')).toHaveText('3 · empty');
+    await touch('touchMove', x6 + 4, y + 20);           // not on it, but nearest
+    await expect(lit).toHaveText('6');
+    expectInside(await box(page, '.patch-assign-says'), { x: 0, y: 0, ...SIDEWAYS }, 'what it says');
+
+    // Well off them all: none, and the picker stays.
+    await touch('touchMove', x6, y + 90);
+    await expect(lit).toHaveCount(0);
+    await touch('touchEnd');
+    await expect(picker).toBeVisible();
+    expect(await filled()).toEqual([]);
+
+    await touch('touchStart', x3, y);
+    await touch('touchMove', x6, y);
+    await touch('touchEnd');
+    await expect(picker).toHaveCount(0);
+    await expect.poll(filled).toEqual([6]);
+});
+
 test('the menu opens as columns over the view and closes again', async ({ page }) => {
     await openPhone(page);
     await page.locator('#hamburger').tap();

@@ -1,6 +1,6 @@
 // Sync, from the switch in the Profile to a second browser and back.
 import { test, expect } from './fixtures.js';
-import { unique, standIn, open, seed, otherBrowser } from './share-server.js';
+import { REAL, unique, standIn, open, seed, otherBrowser } from './share-server.js';
 
 const profile = async (page) => {
     await page.locator('[data-menu="file"] .menu-label').click();
@@ -129,4 +129,25 @@ test('the name and colour go with the account', async ({ page, browser }) => {
     await profile(page);
     await expect(name(page)).toHaveValue('Bea');
     await other.context().close();
+});
+
+test('a nickname the server refuses: said under it, until there is another', async ({ page }) => {
+    test.skip(REAL, 'which names are refused there is not known');
+    await open(page, standIn({ taken: 'Zed' }));
+    await seed(page, 'Night Drive');
+    await profile(page);
+    const name = page.locator('.collab-alias-input');
+    const refused = page.getByText('You cannot use this nickname, please change');
+    await name.fill('Zed');
+    await page.locator('.profile-sync-switch input').check();           // makes the account
+    await expect(refused).toBeVisible();
+    await expect(page.locator('.profile-item-name')).toHaveText(['Night Drive']);
+    await name.fill('Ann');
+    await name.press('Tab');
+    await expect(refused).toBeHidden();
+    await name.fill('Zed');
+    await name.press('Tab');
+    await expect(refused).toBeVisible();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('openpatches_profile')).identity.alias)).toBe('Ann');
+    page.opErrors.splice(0, page.opErrors.length, ...page.opErrors.filter((e) => !/409/.test(e)));      // the refusals
 });

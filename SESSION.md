@@ -6,6 +6,18 @@ drifts belongs here.
 
 ## Current Tasks & Goals
 
+### Three small ones — asked for 2026-12-29, **ready for review**
+
+- **Recent patches** holds 20.
+- **The ♫ track chooser** keeps its size (user: bigger, it would lose sight of its
+  patch). A finger slides along it from number to number and takes the one it
+  lifts from; well off to the side, none (`slideOver` in patch-row.js). The mouse
+  clicks as before. e2e `phone-landscape`.
+- **A nickname the server refuses** (409) says "You cannot use this nickname,
+  please change" (user's words) under the name in the Profile, and in Share…; an
+  account that has a name keeps it. No other procedure (user). The server only
+  refuses the reserved name: otherwise two people may have the same.
+
 ### Phones: landscape, every view its own full screen — DONE 2026-12-28
 
 Landscape instead of portrait on phones (user). Sideways, a phone used to get
@@ -356,13 +368,11 @@ browser at `localhost:8000`. `baseUrl` is now always the page's origin, and
 fmguessr at `localhost:8080`, or `FMGUESSR=host:port`. A plain static server no
 longer reaches the match server. Unit: `dev-server`.
 
-### MIDI import/export — phases agreed 2026-11-23, re-ordered 2026-12-25; P1 and P2 DONE, **P3 is next**
+### MIDI import/export — phases agreed 2026-11-23, re-ordered 2026-12-25; P1 and P2 DONE, **P3 ready for review**
 
-**Order agreed 2026-12-25:** P2, then P3 (whole-file import, formerly P4), then
-the transcription trial (TODO.md). Whole-piece export (formerly P3) moved to
-TODO.md. The step from notes to patterns is built here once, as its own module
-that knows nothing of MIDI files, because transcription feeds it too: snap to
-16ths, pattern length, velocity, overlapping and off-grid notes, drums.
+Whole-piece export is in TODO.md, and so is transcription, parked for a session
+of its own (user, 2026-12-29). The step from notes to patterns is its own module
+that knows nothing of MIDI files, because transcription feeds it too.
 
 Moved from TODO.md › Ideas. The scope decisions are the user's (2026-11-23):
 
@@ -405,13 +415,26 @@ Moved from TODO.md › Ideas. The scope decisions are the user's (2026-11-23):
     a cell come back as notes of their own: they sound the same.
   - General MIDI drums only on channel 10. Our own export of a kit is on channel
     1 with our keys and must stay untranslated.
-  - The dialog (app.js `importMidiFile`) asks which part when there are several,
-    until P3's preview, and offers the file's tempo, never by itself.
-- **P3 — whole-file import.** One track and pattern set per instrument, up to 8,
-  the drums as one kit track, clips placed in a new section; repeated bars become
-  one reused pattern; a preview to drop, merge and rename instruments; the
-  "honour channel mapping" checkbox. *Gate: known multi-track files, note for
-  note.*
+  - It offers the file's tempo, never by itself.
+- **P3 — whole-file import. Ready for review 2026-12-29.** The same menu item:
+  a new section with a track per instrument (the default for several), or one
+  instrument as a pattern, as in P2. *Gate passed:* what the Player plays is the
+  notes that came in, for 60 random songs and every .mid on this machine.
+  - `midi-import.js` is the dialog. Each instrument has a track to go to: none
+    leaves it out, the same for two merges them (user's drop, merge, rename).
+    Drums only go on a kit, others only on a patch, neither on a track with a
+    speed of its own (`takes`). All drums share a track, and keep one when it
+    gets tight (`assignSlots`). "Tracks by the channels in the MIDI settings" is
+    the user's "honour channel mapping", off by default.
+  - `song-plan.js` is pure and, like `notes-to-pattern.js`, knows no MIDI:
+    `toClips` cuts only at bar lines no note rings across, equal bars are one
+    pattern, and bars that always follow one another a phrase of up to four.
+    `addSong` puts it into the project. New tracks: INIT VOICE or the default kit.
+  - **A track that ends before the others begins again**, so each gets a rest up
+    to the end of the song.
+  - The file's tempo becomes the section's own, if it differs (can be unticked).
+  - Fixed on the way: `pieceNotes` sorted by unrounded ms, and a key struck again
+    between the rows could be silenced by its own earlier note, in .WAV exports.
 
 ### Rack-level delay + live bit crusher — DONE 2026-11-22 (committed f3c54c9)
 

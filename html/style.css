@@ -260,7 +260,7 @@ body {
 .collab-code-input { width: 8rem; text-transform: uppercase; font-family: monospace; letter-spacing: 0.1em; }
 .collab-code { font: bold 1.6rem monospace; letter-spacing: 0.25em; color: #8d9; margin: 0.3rem 0; user-select: all; }
 .collab-peers { color: #999; margin: 0.2rem 0 0.5rem; }
-.collab-error { color: #e94560; margin: 0.4rem 0 0; }
+.collab-error, .collab-alias-refused { color: #e94560; margin: 0.4rem 0 0; }
 .collab-alias-input { width: 10rem; }
 .collab-swatches { display: flex; gap: 0.25rem; }
 .collab-swatch { width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
@@ -1819,6 +1819,37 @@ h1 {
     background: #0f3460;
     color: #fff;
 }
+
+/* Under a sliding finger (slideOver in patch-row.js). */
+.patch-assign-slot.sliding {
+    background: #e94560;
+    color: #fff;
+}
+
+.patch-assign-says {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 6px);
+    transform: translateX(-50%);
+    max-width: 100%;
+    padding: 5px 10px;
+    box-sizing: border-box;
+    background: #e94560;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 0.85rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+}
+
+.patch-assign-says.under {
+    bottom: auto;
+    top: calc(100% + 6px);
+}
+
+.patch-assign-says[hidden] { display: none; }
 
 .patch-assign-slot:hover,
 .patch-assign-slot:focus {
@@ -7049,6 +7080,20 @@ footer {
 .import-into-item.present { color: #666; cursor: default; }
 .import-into-go { background: #1b5e20; color: #fff; border: 1px solid #4caf50; border-radius: 4px; padding: 0.3rem 0.8rem; cursor: pointer; }
 .import-into-go:disabled { opacity: 0.5; cursor: not-allowed; }
+.import-midi-kinds { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin-bottom: 0.6rem; }
+.import-midi-song, .import-midi-one { margin-bottom: 0.6rem; }
+.import-midi-one { display: flex; flex-direction: column; gap: 0.15rem; }
+.import-midi-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.4rem; margin-bottom: 0.3rem; }
+.import-midi-slot, .import-midi-name {
+    background: #0d0d1a; color: #ddd; border: 1px solid #2a2a3e; border-radius: 4px;
+    font: inherit; font-size: 0.75rem; padding: 0.15rem 0.3rem; box-sizing: border-box;
+}
+.import-midi-slot { flex: 0 0 8rem; min-width: 0; }
+.import-midi-name { flex: 1 1 7rem; min-width: 0; }
+.import-midi-name:disabled { opacity: 0.45; }
+.import-midi-what { flex: 1 1 9rem; font-size: 0.7rem; color: #999; }
+.import-midi-dialog > .import-into-item { display: block; margin-bottom: 0.4rem; }
+.import-midi-dialog [hidden] { display: none; }
 /* A patch dragged over a Section lane or head, or the empty grid (a new track). */
 .section-lane.drop-target, .section-track-head.drop-target { outline: 2px dashed #4caf50; outline-offset: -2px; }
 .section-grid.drop-target { box-shadow: inset 0 0 0 2px #4caf50; }

@@ -19,6 +19,7 @@ import { openModal, el } from './modal.js';
 import { readCode } from './collab-model.js';
 import { parseAtom } from './collab-ops.js';
 import { profileStore, PEER_COLORS } from './profile-store.js';
+import { NAME_REFUSED } from './account-name.js';
 import { noteName } from './tracker-model.js';
 import { DRUM_NAMES } from '../synth/perc-params.js';
 import { COLS_PER_MEASURE } from './project-model.js';
@@ -188,6 +189,10 @@ export function openCollabDialog({ collab, session, appendLog = () => {}, openTa
             }
             paint();
             wrap.appendChild(row(input, swatches));
+            const refused = el('p', 'collab-alias-refused', NAME_REFUSED);
+            refused.setAttribute('role', 'alert');
+            refused.hidden = true;
+            wrap.appendChild(refused);
             const store = () => {
                 const before = JSON.stringify(profileStore.identity());
                 const id = profileStore.setIdentity({ alias: input.value, color });
@@ -207,8 +212,9 @@ export function openCollabDialog({ collab, session, appendLog = () => {}, openTa
             swatches.addEventListener('click', keep);
             // Another one has come from the account; not over what is being typed.
             let shown = input.value;
-            nameChanged = (id) => {
-                if (input.value !== shown) return;
+            nameChanged = (id, no) => {
+                refused.hidden = !no;
+                if (!id || input.value !== shown) return;
                 input.value = shown = id.alias;
                 color = id.color;
                 title.textContent = 'You';
@@ -355,7 +361,7 @@ export function openCollabDialog({ collab, session, appendLog = () => {}, openTa
         off = collab.subscribe(() => { error = ''; render(); });
         render();
         if (accountName) {
-            offName = accountName.subscribe((id) => { if (nameChanged) nameChanged(id); });
+            offName = accountName.subscribe((id, refused) => { if (nameChanged) nameChanged(id, refused); });
             accountName.refresh();
         }
     }, { onClose: () => { if (off) off(); if (offName) offName(); if (profile) profile.close(); } });

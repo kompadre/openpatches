@@ -61,3 +61,21 @@ test('logged out it stays here', async () => {
     await name.refresh();
     assert.deepEqual([api.puts, profileStore.identity()], [0, ann]);
 });
+
+test('refused: said, and the name before stays; one that will do ends it', async () => {
+    const said = [];
+    name.subscribe((id, refused) => said.push(refused));
+    const setName = api.setName;
+    api.setName = async (id) => { if (id.alias === 'Zed') throw Object.assign(new Error('That name is taken'), { status: 409 }); return setName(id); };
+    const zed = { alias: 'Zed', color: red };
+
+    profileStore.setIdentity(zed);
+    await name.loggedIn();
+    assert.deepEqual([said, profileStore.identity()], [[true], zed], 'the account has none to go back to');
+    profileStore.setIdentity(ann);
+    await name.changed();
+    assert.deepEqual([said, there.alias], [[true, false], 'Ann']);
+    profileStore.setIdentity(zed);
+    await name.changed();
+    assert.deepEqual([said, profileStore.identity()], [[true, false, true], ann]);
+});

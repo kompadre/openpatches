@@ -145,6 +145,52 @@ export function createSlotBadge(patch) {
 // Only one popover at a time; opening one closes the other.
 let _openPopover = null;
 
+const SLIDE_OFF = 45;       // px above or below the buttons where a finger has left them
+
+/**
+ * Let a finger slide along `slots` ({btn, says}) in `pop`: the nearest one is
+ * lit, and what it says stands over them, as the finger hides it. Lifting
+ * presses it. The mouse has its own clicks.
+ */
+function slideOver(pop, slots) {
+    const label = document.createElement('div');
+    label.className = 'patch-assign-says';
+    label.hidden = true;
+    pop.appendChild(label);
+    let at = null;
+
+    function light(slot) {
+        if (slot === at) return;
+        if (at) at.btn.classList.remove('sliding');
+        at = slot;
+        label.hidden = !at;
+        if (!at) return;
+        at.btn.classList.add('sliding');
+        label.textContent = at.says;
+        label.classList.toggle('under', pop.getBoundingClientRect().top < 40);
+        if (navigator.vibrate) navigator.vibrate(8);        // a click from notch to notch
+    }
+
+    const follow = (e) => {
+        e.preventDefault();         // no scrolling, and no click of its own after it
+        const { clientX, clientY } = e.touches[0];
+        const r = pop.getBoundingClientRect();
+        if (clientY < r.top - SLIDE_OFF || clientY > r.bottom + SLIDE_OFF) { light(null); return; }
+        const far = (s) => { const b = s.btn.getBoundingClientRect(); return Math.abs(b.left + b.width / 2 - clientX); };
+        light(slots.reduce((a, s) => (far(s) < far(a) ? s : a)));
+    };
+    pop.addEventListener('touchstart', follow, { passive: false });
+    pop.addEventListener('touchmove', follow, { passive: false });
+    pop.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        if (e.touches.length) return;
+        const slot = at;
+        light(null);
+        if (slot) slot.btn.click();
+    });
+    pop.addEventListener('touchcancel', () => light(null));
+}
+
 /**
  * The ♫ button's slot picker — the one way into the voice bank. Eight
  * buttons, one per slot, each wearing its occupant's name and color; the
@@ -152,6 +198,9 @@ let _openPopover = null;
  *  - occupied slot, patch not in the bank → silent overwrite;
  *  - patch already in another slot → the two slots swap.
  * (Both are assignToSlot's contract — the popover only picks the index.)
+ *
+ * A finger need not hit its button: it slides along them, from one to the
+ * next, and the one it lifts from is taken. Off to the side of them all, none.
  *
  * It floats over the page: inside the row, a container's scrolling list cut it
  * off. `anchorEl` stands in for a button that is not shown (a phone's ⋮ menu).
@@ -212,6 +261,7 @@ export function attachAssignPopover(assignBtn, anchorEl, patch, opts) {
 
         pop = document.createElement('div');
         pop.className = 'patch-assign-pop';
+        const slots = [];
         let focusBtn = null;
         for (let i = 0; i < 8; i++) {
             const occ = entries[i];
@@ -230,7 +280,9 @@ export function attachAssignPopover(assignBtn, anchorEl, patch, opts) {
                 onAssignSlot(patch, i);
             });
             pop.appendChild(btn);
+            slots.push({ btn, says: `${i + 1} · ${occ ? occ.name : 'empty'}` });
         }
+        slideOver(pop, slots);
         document.body.appendChild(pop);
         placeMenu(pop, assignBtn.getBoundingClientRect().width ? assignBtn : anchorEl, { rightEdge: true });
         if (focusBtn) focusBtn.focus({ preventScroll: true });

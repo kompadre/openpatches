@@ -5,12 +5,12 @@ Project backlog. Parent tasks with nested subtasks; `[ ]` pending, `[x]` done,
 
 ## Project
 
-### Transcribe a recording into tracks and patterns (after MIDI import, user 2026-12-25)
+### Transcribe a recording into tracks and patterns (user 2026-12-25; parked 2026-12-29 for a session of its own)
 
 Drop in a recording, get notes as patterns (which also export as MIDI), later
-one track per instrument with a matched patch, drums as one kit track. Comes
-after MIDI import P2 and P3 (SESSION.md), which build the step from notes to
-patterns and the preview it reuses. The trial can write MIDI files, so its
+one track per instrument with a matched patch, drums as one kit track. MIDI
+import has built what it reuses: from notes to patterns (`notes-to-pattern.js`,
+`song-plan.js`) and the preview (`midi-import.js`). The trial can write MIDI files, so its
 results are imported and heard with no interface of its own. Runs in fmguessr as its own endpoint, `/api/transcribe`,
 beside the matcher and the pitch detector. Licences: Basic Pitch (Apache 2.0)
 is allowed as a helper, MuScriptor (non-commercial) is not.

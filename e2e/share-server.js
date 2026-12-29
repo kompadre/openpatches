@@ -25,7 +25,7 @@ const CODEBOOK = Array.from({ length: 70 }, (_, i) => {
 });
 
 /** What the server does, as far as the page can tell. */
-export function standIn() {
+export function standIn({ taken = '' } = {}) {
     const items = [];
     const docs = {};
     const tokens = {};
@@ -39,7 +39,12 @@ export function standIn() {
         const id = url.pathname.split('/')[3];
         if (url.pathname === '/api/account') {
             if (req.method() === 'GET') return say(200, { declared: me.declared, alias: me.alias || '', color: me.color || '' });
-            if (req.method() === 'PUT') { Object.assign(me, req.postDataJSON()); return say(204); }
+            if (req.method() === 'PUT') {
+                const named = req.postDataJSON();
+                if (taken && named.alias === taken) return say(409, { error: 'That name is taken' });
+                Object.assign(me, named);
+                return say(204);
+            }
             if (req.method() === 'DELETE') {
                 for (let i = items.length; i--;) if (items[i].owner === me) items.splice(i, 1);
                 for (const t of Object.keys(tokens)) if (tokens[t] === me) delete tokens[t];

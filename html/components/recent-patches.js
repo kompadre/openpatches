@@ -9,7 +9,7 @@ import { voiceKey } from './patch-model.js';
 import { normalizeVoiceData } from './project-model.js';
 
 const KEY = 'openpatches_recent_patches';
-export const RECENT_MAX = 10;
+export const RECENT_MAX = 20;
 
 /** A clean record out of anything, or null if there is no voice in it. */
 function record(p) {

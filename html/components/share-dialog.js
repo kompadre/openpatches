@@ -7,6 +7,7 @@
 import { openModal, el } from './modal.js';
 import { createTagEditor } from './tag-editor.js';
 import { codeBlock } from './profile-panel.js';
+import { NAME_REFUSED } from './account-name.js';
 import { projectDocument, patchDocument, containerDocument, hasMusic } from './share-model.js';
 
 export const DECLARATION = 'I may share this, there is nothing unlawful or offensive in it, '
@@ -218,7 +219,7 @@ export async function openShareDialog({ api, project, patches = [], containers =
                 onShared(item);
                 finish(item);
             } catch (e) {
-                error.textContent = e.message;
+                error.textContent = e.status === 409 ? NAME_REFUSED : e.message;
                 ready();
             }
         });

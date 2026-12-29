@@ -23,9 +23,9 @@ describe('the list', () => {
     test('newest first, each voice once, no more than fit', () => {
         for (let i = 1; i <= R.RECENT_MAX + 2; i++) R.noteRecent(patch(i));
         assert.equal(names().length, R.RECENT_MAX);
-        assert.equal(names()[0], 'P12');
+        assert.equal(names()[0], 'P' + (R.RECENT_MAX + 2));
         R.noteRecent({ ...patch(5), name: 'Renamed' });
-        assert.deepEqual(names().slice(0, 2), ['Renamed', 'P12']);
+        assert.deepEqual(names().slice(0, 2), ['Renamed', 'P' + (R.RECENT_MAX + 2)]);
         assert.equal(names().length, R.RECENT_MAX);
     });
 
