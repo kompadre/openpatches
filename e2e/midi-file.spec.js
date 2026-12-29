@@ -87,6 +87,16 @@ const pick = async (page, name, buffer) => {
 const patterns = (page) => page.evaluate(() => window.__opProject.listPatterns()
     .map(p => ({ name: p.name, measures: p.measures, notes: p.notes.map(n => [n.midi, n.start, n.dur]) })));
 
+const dialogOf = (page) => page.locator('.import-midi-dialog');
+const chunk = (...b) => [0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, b.length + 4, ...b, 0, 0xff, 0x2f, 0];
+const named = (s) => [0, 0xff, 3, s.length, ...Buffer.from(s)];
+/** 100 BPM; a bass of one bar four times, a lead of four bars, a drum bar four times. */
+const SONG = Buffer.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 4, 0, 24,
+    ...chunk(0, 0xff, 0x51, 3, 0x09, 0x27, 0xc0),
+    ...chunk(...named('Bass'), ...[0, 1, 2, 3].flatMap((bar) => [bar ? 72 : 0, 0x91, 40, 100, 24, 0x81, 40, 0])),
+    ...chunk(...named('Lead'), ...[60, 62, 64, 65].flatMap((key, bar) => [bar ? 48 : 0, 0x92, key, 90, 48, 0x82, key, 0])),
+    ...chunk(...[0, 1, 2, 3].flatMap((bar) => [bar ? 72 : 0, 0x99, 36, 100, 24, 0x89, 36, 0]))]);
+
 test('Import MIDI: an exported pattern comes back the same, unplaced, under a free name', async ({ page }) => {
     await openApp(page);
     await seed(page);
@@ -97,9 +107,10 @@ test('Import MIDI: an exported pattern comes back the same, unplaced, under a fr
 
     await page.evaluate(() => window.__opProject.update((p) => { p.bpm = 90; }, 'e2e'));
     await pick(page, 'whatever.mid', buffer);
-    const dialog = page.locator('.import-midi-dialog');
-    await expect(dialog).toContainText('Riff: 1 bar, 2 notes.');
-    await expect(dialog.locator('.import-midi-tempo')).toHaveText("Set the tempo to the file's 120 BPM (now 90)");
+    const dialog = dialogOf(page);
+    await expect(dialog.getByLabel('One pattern')).toBeChecked();       // there is but one instrument
+    await expect(dialog).toContainText('Riff — 1 bar, 2 notes');
+    await expect(dialog.locator('.import-midi-tempo:visible')).toHaveText("Set the tempo to the file's 120 BPM (now 90)");
     await dialog.locator('.import-into-go').click();
     await expect(dialog).toHaveCount(0);
 
@@ -110,22 +121,70 @@ test('Import MIDI: an exported pattern comes back the same, unplaced, under a fr
     expect(project).toEqual({ bpm: 90, clips: 1 });      // the tempo only when asked for
 });
 
-test('Import MIDI: a file with several instruments asks which; drums land on the kit', async ({ page }) => {
+test('Import MIDI: one instrument of several as a pattern; drums land on the kit\'s keys', async ({ page }) => {
     await openApp(page);
-    const chunk = (...b) => [0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, b.length + 4, ...b, 0, 0xff, 0x2f, 0];
-    const bytes = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 3, 0, 96,
-        ...chunk(0, 0xff, 0x51, 3, 0x09, 0x27, 0xc0, 0, 0xff, 0x58, 4, 3, 2, 24, 8),      // 100 BPM, 3/4
-        ...chunk(0, 0xff, 3, 4, 0x42, 0x61, 0x73, 0x73, 0, 0x90, 40, 100, 96, 0x80, 40, 0),
-        ...chunk(0, 0x99, 36, 100, 24, 0x89, 36, 0, 0, 0x99, 46, 100, 24, 0x89, 46, 0)];
-    await pick(page, 'song.MID', Buffer.from(bytes));
-    const dialog = page.locator('.import-midi-dialog');
-    await expect(dialog.locator('.import-into-item:has([type=radio])')).toHaveText([' Bass — 1 bar, 1 note', ' Drums — 1 bar, 2 notes']);
-    await expect(dialog).toContainText('The file is in 3/4');
-    await dialog.getByText('Drums — 1 bar').click();
-    await dialog.locator('.import-midi-tempo').click();
+    await pick(page, 'song.MID', SONG);
+    const dialog = dialogOf(page);
+    await dialog.getByLabel('One pattern').check();
+    await dialog.locator('.import-midi-one').getByLabel('Drums').check();
+    await dialog.locator('.import-midi-tempo:visible').click();
     await dialog.locator('.import-into-go').click();
-    expect(await patterns(page)).toEqual([{ name: 'song', measures: 1, notes: [[36, 0, 1], [45, 1, 1]] }]);
+    expect(await patterns(page)).toEqual([{ name: 'song', measures: 4, notes: [0, 16, 32, 48].map((s) => [36, s, 4]) }]);
     expect(await page.evaluate(() => window.__opProject.getBpm())).toBe(100);
+});
+
+test('Import MIDI: the whole file as a section, and one Undo takes it back', async ({ page }) => {
+    await openApp(page);
+    const before = await page.evaluate(() => window.__opProject.get().sections.length);
+    await pick(page, 'my song.mid', SONG);
+    const dialog = dialogOf(page);
+    await expect(dialog.getByLabel('A new section, with tracks')).toBeChecked();
+    await expect(dialog.locator('.import-midi-line')).toHaveCount(3);
+    await dialog.getByLabel('Name of Lead').fill('Flute');
+    await expect(dialog.locator('.import-into-go')).toHaveText('Import 3 tracks');
+    await dialog.locator('.import-into-go').click();
+
+    const got = () => page.evaluate(() => {
+        const p = window.__opProject.get(), s = window.__opProject.getSection();
+        const track = (id) => p.tracks.find((t) => t.id === id).name;
+        return {
+            tracks: p.tracks.map((t) => [t.slot, t.name, t.engine || 'dx7']), section: [s.name, s.bpm, p.sections.length], project: p.bpm,
+            clips: s.clips.map((c) => [track(c.trackId), p.patterns[c.patternId].name, p.patterns[c.patternId].measures, c.startCol, c.repeats]),
+        };
+    });
+    expect(await got()).toEqual({
+        tracks: [[0, 'Bass', 'dx7'], [1, 'Flute', 'dx7'], [2, 'Drums', 'percussion']], section: ['my song', 100, before + 1], project: 120,
+        clips: [['Bass', 'MYSONG1_1', 1, 0, 4], ['Flute', 'MYSONG2_1', 4, 0, 1], ['Drums', 'MYSONG3_1', 1, 0, 4]],
+    });
+    await expect(page.locator('.voicebank-name', { hasText: 'Flute' })).toHaveCount(1);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await got()).tracks).toEqual([]);
+    expect(await page.evaluate(() => [window.__opProject.get().sections.length, window.__opProject.listPatterns().length])).toEqual([before, 0]);
+});
+
+test('Import MIDI: leave out, merge, and what a track cannot take', async ({ page }) => {
+    await openApp(page);
+    await pick(page, 'song.mid', SONG);
+    const dialog = dialogOf(page);
+    const slot = (name) => dialog.getByLabel('Track for ' + name);
+    await slot('Lead').selectOption('0');               // beside the Bass
+    await expect(dialog.getByLabel('Name of Lead')).toBeDisabled();
+    await expect(slot('Drums').locator('option[value="0"]')).toBeDisabled();
+    await expect(slot('Drums').locator('option[value="1"]')).toBeEnabled();
+    await slot('Drums').selectOption('');
+    await dialog.locator('.import-into-go').click();
+    const notes = await page.evaluate(() => {
+        const p = window.__opProject.get();
+        return [p.tracks.map((t) => t.name), Object.values(p.patterns).map((x) => x.notes.map((n) => [n.midi, n.start]))];
+    });
+    expect(notes).toEqual([['Bass'], [[[40, 0], [60, 0], [40, 16], [62, 16], [40, 32], [64, 32], [40, 48], [65, 48]]]]);
+
+    // Again: the Bass has a patch, so the drums cannot go there.
+    await pick(page, 'song.mid', SONG);
+    await expect(slot('Bass').locator('option[value="0"]')).toHaveText('1 · Bass');
+    await expect(slot('Drums').locator('option[value="0"]')).toBeDisabled();
+    await expect(slot('Bass')).toHaveValue('1');
 });
 
 test('Import MIDI: a file that is none says so', async ({ page }) => {

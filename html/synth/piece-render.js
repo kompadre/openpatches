@@ -66,7 +66,10 @@ export function pieceNotes(project, { maxSeconds = MAX_SECONDS } = {}) {
         ms += row;
     }
 
-    due.sort((a, b) => a.ms - b.ms);        // stable: an off stays ahead of the on it makes room for
+    // Stable: an off stays ahead of the on it makes room for. To the millionth
+    // of a ms, as the same moment reckoned from two rows is not quite the same.
+    const moment = (e) => Math.round(e.ms * 1e6);
+    due.sort((a, b) => moment(a) - moment(b));
     const notes = [];
     const sounding = new Map();             // 'slot:midi' → its note
     const letGo = (key, at) => {

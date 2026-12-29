@@ -96,6 +96,17 @@ describe('the notes of a piece', () => {
         }
     });
 
+    test('a key struck again between the rows where it ended sounds, wherever that is', () => {
+        for (let start = 1; start < 63; start++) {
+            const session = makeProjectSession({ bpm: 120, tracks: [{ id: 't', slot: 0, name: 'A', voiceData: voice() }] });
+            const p = session.createPattern({ name: 'P', measures: 4, notes: [{ midi: 60, start: start - 1, dur: 2, cut: 2 }, { midi: 60, start, tick: 4, dur: 1 }] }, 'test');
+            session.update((proj, s) => { M.addClip(proj, s, { trackId: 't', patternId: p.id, startCol: 0 }); }, 'test');
+            const { notes } = R.pieceNotes(session.get());
+            assert.deepEqual(notes.map(n => n.type), ['on', 'off', 'on', 'off'], 'row ' + start);
+            assert.ok(notes[3].ms - notes[2].ms > 40, 'row ' + start);
+        }
+    });
+
     test('fall where the tempo puts them, ramps and repeats included', () => {
         const { notes, endMs, cut } = R.pieceNotes(build().get());
         assert.equal(cut, false);

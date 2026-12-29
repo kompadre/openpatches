@@ -13,7 +13,7 @@
 import {
     TICKS_PER_ROW, COLS_PER_BEAT, COLS_PER_MEASURE, MAX_HITS, DEFAULT_VELOCITY,
 } from './project-model.js';
-import { onTick, place, inTime, cellAt, nearestCell } from './beat-grid.js';
+import { TICK, onTick, place, inTime, cellAt, nearestCell } from './beat-grid.js';
 import { hitVelocity } from './note-timing.js';
 import { drumNote } from '../synth/perc-params.js';
 
@@ -85,16 +85,17 @@ function stepsFor(ticks, written) {
 }
 
 /**
+ * Notes on the grid, on the timeline they came on.
+ *
  * @param {Array<{midi: number, vel: number, from: number, to: number}>} notes  in rows
  * @param {object} [opts]
  * @param {boolean} [opts.drums]  the keys are General MIDI's drums
  * @param {number} [opts.step]    the finest step the source can write, in rows; 0 when it measured
- * @param {number} [opts.end]     where the part ends; counts when that is a bar line
- * @returns {{ pattern: {measures, notes, beats?}, unknown: number, late: number }}
- *   the pattern for createPattern, how many notes were drums we have nothing
- *   like, and how many came after the longest pattern's end
+ * @returns {{ list: Array<{midi, vel, from, to, hits?, velEnd?}>, beats: object, unknown: number }}
+ *   the notes in order, on whole ticks; the beats divided into triplets; and
+ *   how many notes were drums we have nothing like
  */
-export function notesToPattern(notes, { drums = false, step = 0, end = 0 } = {}) {
+export function onGrid(notes, { drums = false, step = 0 } = {}) {
     const slack = step / 2 + 1e-6;
     let list = notes.map(n => ({ midi: n.midi, vel: n.vel, from: n.from, to: n.to }));
     if (drums) {
@@ -102,8 +103,8 @@ export function notesToPattern(notes, { drums = false, step = 0, end = 0 } = {})
         list = list.filter(n => n.midi != null);
     }
     const unknown = notes.length - list.length;
-    list.sort((a, b) => a.from - b.from || a.midi - b.midi);
-    list = foldHits(list, slack).sort((a, b) => a.from - b.from || a.midi - b.midi);
+    list.sort(byTime);
+    list = foldHits(list, slack).sort(byTime);
 
     const onATick = (x) => Math.abs(x - onTick(x)) <= slack;
     const written = list.filter(n => onATick(n.from)).length >= list.length * 0.8;
@@ -124,57 +125,84 @@ export function notesToPattern(notes, { drums = false, step = 0, end = 0 } = {})
     }
     const grid = { beats };
 
-    const taken = new Map();        // key and place → the note there
-    const placed = [];
-    for (const n of list) {
-        const at = (x) => n.midi + '@' + x;
-        let from = written ? onTick(n.from) : nearestCell(grid, n.from);
-        // Two of one key cannot begin together: the later one keeps its own time, or joins the first.
-        let there = taken.get(at(from));
-        if (there && onTick(n.from) > onTick(there.was)) {
-            from = onTick(n.from);
-            there = taken.get(at(from));
-        }
+    const placed = list.map((n) => {
+        const from = written ? onTick(n.from) : nearestCell(grid, n.from);
         let to = written && onATick(n.to) ? onTick(n.to) : nearestCell(grid, n.to);
         if (to <= from) to = cellAt(grid, from).to;
+        return { ...n, from, to, own: onTick(n.from) };
+    });
+    return { list: settle(placed), beats, unknown };
+}
+
+const byTime = (a, b) => a.from - b.from || a.midi - b.midi;
+
+/**
+ * One key can only be struck once at a time. Of two that begin together the
+ * later one goes back to its `own` time, if it has one, or else they are one,
+ * the louder and longer; and a note ends where its key is struck again.
+ */
+export function settle(notes) {
+    const taken = new Map();        // key and place → the note there
+    const out = [];
+    for (const n of notes) {
+        const at = (x) => n.midi + '@' + x;
+        let { from } = n;
+        let there = taken.get(at(from));
+        if (there && n.own > there.own) {
+            from = n.own;
+            there = taken.get(at(from));
+        }
         if (there) {
             there.vel = Math.max(there.vel, n.vel);
-            there.to = Math.max(there.to, to);
+            there.to = Math.max(there.to, n.to);
             continue;
         }
-        const put = { ...n, from, to, was: n.from };
+        const put = { ...n, from, to: Math.max(n.to, onTick(from + TICK)) };
         taken.set(at(from), put);
-        placed.push(put);
+        out.push(put);
     }
-    placed.sort((a, b) => a.from - b.from);
-    const before = new Map();       // key → its note before this one, which ends here at the latest
-    for (const n of placed) {
+    out.sort(byTime);
+    const before = new Map();       // key → its note before this one
+    for (const n of out) {
         const prev = before.get(n.midi);
         if (prev && prev.to > n.from) prev.to = n.from;
         before.set(n.midi, n);
     }
+    return out;
+}
 
-    // The bars notes begin in; what only rings on into the next makes no bar of it.
-    const lastFrom = placed.reduce((a, n) => Math.max(a, n.from), 0);
-    const lastTo = placed.reduce((a, n) => Math.max(a, n.to), 0);
-    let measures = Math.floor(lastFrom / COLS_PER_MEASURE) + 1;
-    if (lastTo - measures * COLS_PER_MEASURE >= COLS_PER_BEAT) measures = Math.ceil(lastTo / COLS_PER_MEASURE);
-    if (isWhole(end, COLS_PER_MEASURE)) measures = Math.max(measures, Math.round(end / COLS_PER_MEASURE));
-    measures = Math.min(measures, MAX_MEASURES);
-
-    const cols = measures * COLS_PER_MEASURE;
-    const fit = placed.filter(n => n.from < cols);
-    const out = fit.map((n) => {
-        const note = place({ midi: n.midi }, n.from, Math.min(n.to, cols));
+/** `list` and `beats` of `onGrid`, from bar `bar` on for `measures` bars, as a pattern for createPattern. */
+export function patternOf(list, beats, bar, measures) {
+    const start = bar * COLS_PER_MEASURE;
+    const end = start + measures * COLS_PER_MEASURE;
+    const notes = list.filter(n => n.from >= start && n.from < end).map((n) => {
+        const note = place({ midi: n.midi }, n.from - start, Math.min(n.to, end) - start);
         if (n.vel !== DEFAULT_VELOCITY || n.velEnd != null) note.vel = n.vel;
         if (n.hits) note.hits = n.hits;
         if (n.velEnd != null) note.velEnd = n.velEnd;
         return note;
     }).sort(inTime);
-    const kept = Object.fromEntries(Object.entries(beats).filter(([b]) => Number(b) * COLS_PER_BEAT < cols));
-    return {
-        pattern: { measures, notes: out, ...(Object.keys(kept).length ? { beats: kept } : {}) },
-        unknown,
-        late: placed.length - fit.length,
-    };
+    const own = {};
+    for (let b = start / COLS_PER_BEAT; b < end / COLS_PER_BEAT; b++) if (beats[b]) own[b - start / COLS_PER_BEAT] = beats[b];
+    return { measures, notes, ...(Object.keys(own).length ? { beats: own } : {}) };
+}
+
+/**
+ * All of them as one pattern.
+ *
+ * @param {number} [opts.end]  where the part ends; counts when that is a bar line. The rest as for `onGrid`
+ * @returns {{ pattern: {measures, notes, beats?}, unknown: number, late: number }}
+ *   `late`: how many came after the longest pattern's end
+ */
+export function notesToPattern(notes, { end = 0, ...opts } = {}) {
+    const { list, beats, unknown } = onGrid(notes, opts);
+    // The bars notes begin in; what only rings on into the next makes no bar of it.
+    const lastFrom = list.reduce((a, n) => Math.max(a, n.from), 0);
+    const lastTo = list.reduce((a, n) => Math.max(a, n.to), 0);
+    let measures = Math.floor(lastFrom / COLS_PER_MEASURE) + 1;
+    if (lastTo - measures * COLS_PER_MEASURE >= COLS_PER_BEAT) measures = Math.ceil(lastTo / COLS_PER_MEASURE);
+    if (isWhole(end, COLS_PER_MEASURE)) measures = Math.max(measures, Math.round(end / COLS_PER_MEASURE));
+    measures = Math.min(measures, MAX_MEASURES);
+    const pattern = patternOf(list, beats, 0, measures);
+    return { pattern, unknown, late: list.length - pattern.notes.length };
 }
