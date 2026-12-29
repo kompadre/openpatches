@@ -215,7 +215,7 @@ body {
 }
 .menu-sub.open > .menu-sub-list { display: block; }
 /* The tour, while it shows that list, stands to the right of it. */
-#tutorial-modal.beside-menu .modal-dialog { margin: auto auto auto min(max(505px, calc(50% - 210px)), calc(100% - 420px)); }
+#tutorial-modal.beside-menu .modal-dialog { margin: auto auto auto min(max(var(--menu-right, 0px), calc(50% - 210px)), calc(100% - 420px)); }
 
 /* The open project's name. Also the button that renames it. */
 .menu-status {

@@ -1425,7 +1425,7 @@ document.getElementById('menu-export-midi').addEventListener('click', () => {
     }
 });
 
-// --- Import into This Project… : pick patches and patterns from a file ---
+// --- Import › Parts of Another Project… : pick patches and patterns from a file ---
 let importInto = false;     // the shared file input: is this pick an import-into?
 document.getElementById('menu-import-into').addEventListener('click', () => {
     importInto = true;

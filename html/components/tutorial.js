@@ -251,7 +251,11 @@ function showStep(index) {
             menuItem.classList.add('open');
             menuItem.dataset.tutorialOpen = '1';
             var sub = step.openSub && menuItem.querySelector('.menu-sub[data-sub="' + step.openSub + '"]');
-            if (sub) sub.classList.add('open');
+            if (sub) {
+                sub.classList.add('open');
+                var list = sub.querySelector('.menu-sub-list').getBoundingClientRect();
+                modal.style.setProperty('--menu-right', Math.ceil(list.right + 14) + 'px');
+            }
         }
     }
 

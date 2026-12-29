@@ -32,6 +32,7 @@ into the container DOWNLOADED, as from the Shared tab.
 `.menu-sub` in index.html; `openSubmenu` in app.js. A mouse opens one by pointing
 (150 ms, so that the way to its list may cross other entries), fingers and keys by
 the entry itself; on phones the list unfolds under it. The entries kept their ids.
+"Into This Project…" is "Parts of Another Project…" now (user: say what is imported).
 The tour opens it (`openSub`) and stands beside it. e2e: `fileSubmenu` in
 fixtures.js.
 
@@ -547,7 +548,7 @@ discover:
 - **Re-voicing a closed project is not destructive** — it changes the
   audition copy only; the stored project is never written from a card.
 - **A closed project starts playing at its first section.**
-- **Importing is the existing Import into This Project** (pick patches and
+- **Importing is the existing import of parts** (File › Import › Parts of Another Project…: pick patches and
   patterns) — "if it imported all it would be *open another project*". P4
   is that dialog fed from a card instead of a file.
 
@@ -637,7 +638,7 @@ discover:
   while auditioning. Proposed: it changes the **audition copy**, not the
   stored project — what is imported carries it.
 - **Import parts… on the cards** (user, 2026-12-28). **DONE 2026-12-29.** The
-  Import into This Project dialog (app.js `chooseParts`) fed from the card, as
+  parts dialog (app.js `chooseParts`) fed from the card, as
   the user answered above: patches and patterns, the stored body read at the
   press, never opened. The dialog lists patches by the name their user gave
   them, as the card does. Unit and e2e `project-shelf`.

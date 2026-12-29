@@ -1,5 +1,5 @@
-// Import from another project into the open one (File → Import → Into This
-// Project…, and Import parts… on a project's card). Unlike importing a project
+// Import from another project into the open one (File → Import → Parts of
+// Another Project…, and Import parts… on a project's card). Unlike importing a project
 // by itself, nothing new is created: the user picks which **patches** and
 // **patterns** of the file come in, and they join the open project. Pure — this plans; app.js applies through the stores.
 //

@@ -1,5 +1,5 @@
 // Phase 5 (revised): File → Storage… sweeps WAVs no project references;
-// File → Import → Into This Project… brings chosen patches and patterns in.
+// File → Import → Parts of Another Project… brings chosen patches and patterns in.
 import { test, expect, openApp, openSectionPane, fileSubmenu } from './fixtures.js';
 
 const openFileMenu = (page) => page.locator('.menu-item[data-menu="file"] .menu-label').click();
@@ -31,7 +31,7 @@ test('Storage: reports usage and deletes only unreferenced WAVs', async ({ page 
     expect(keys).toEqual(['job_kept']);
 });
 
-test('Import into This Project: pick patterns and patches from a file', async ({ page }) => {
+test('Import parts of another project: pick patterns and patches from a file', async ({ page }) => {
     await openApp(page);
     await openSectionPane(page);
     const file = {

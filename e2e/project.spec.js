@@ -112,7 +112,7 @@ test.describe('project management lives in the File menu', () => {
         await head('import').click();               // it is open already, and stays
         await expect(list('import')).toBeVisible();
         await expect(head('import')).toHaveAttribute('aria-expanded', 'true');
-        await expect(list('import').locator('button')).toHaveText(['Project…', 'Into This Project…', 'MIDI…', '.WAV…', '.SYX…', 'DEMO.SYX']);
+        await expect(list('import').locator('button')).toHaveText(['Project…', 'Parts of Another Project…', 'MIDI…', '.WAV…', '.SYX…', 'DEMO.SYX']);
         await head('export').hover();
         await expect(list('export')).toBeVisible();
         await expect(list('import')).toBeHidden();
