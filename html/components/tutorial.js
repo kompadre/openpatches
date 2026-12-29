@@ -22,6 +22,7 @@ const STEPS = [
         id: 'import-wav',
         title: 'Import a .WAV file',
         openMenu: 'file',
+        openSub: 'import',
         illustration: null,
         description:
             'Import any audio recording to find its closest DX7 match.<br><br>' +
@@ -33,7 +34,7 @@ const STEPS = [
             '5. Results appear as patches in a container on the canvas<br><br>' +
             'Each patch is a 128-byte DX7 voice that reproduces the original sound using FM synthesis.',
         phone:
-            'Import any audio recording to find its closest DX7 match: <strong>☰</strong> › <strong>File</strong>.<br><br>' +
+            'Import any audio recording to find its closest DX7 match: <strong>☰</strong> › <strong>File</strong> › <strong>Import</strong>.<br><br>' +
             '1. Select a <strong>.WAV</strong> file on your phone<br>' +
             '2. The server <em>probes</em> it — attack, decay, brightness, harmonicity<br>' +
             '3. You review and adjust what it found<br>' +
@@ -44,6 +45,7 @@ const STEPS = [
         id: 'load-syx',
         title: 'Load a .SYX bank',
         openMenu: 'file',
+        openSub: 'import',
         illustration: null,
         description:
             'Load a standard DX7 SysEx file (.SYX) containing up to <strong>32 voices</strong>.<br><br>' +
@@ -54,7 +56,7 @@ const STEPS = [
             '4. Use the <strong>♫</strong> button to assign patches to the voice bank for use in the piano roll<br><br>' +
             'Try loading the built-in <strong>DEMO.SYX</strong> if you haven\'t already!',
         phone:
-            'A DX7 SysEx file (.SYX) holds up to <strong>32 voices</strong>. Load one with <strong>☰</strong> › <strong>File</strong>.<br><br>' +
+            'A DX7 SysEx file (.SYX) holds up to <strong>32 voices</strong>. Load one with <strong>☰</strong> › <strong>File</strong> › <strong>Import</strong>.<br><br>' +
             '1. All its voices appear in a new <strong>container</strong> on the Patches view<br>' +
             '2. Tap <strong>▶</strong> on a patch to hear it<br>' +
             '3. <strong>♫</strong> gives the patch to a track<br><br>' +
@@ -239,12 +241,17 @@ function showStep(index) {
     var menuBar = document.querySelector('.menu-bar');
     if (menuBar) menuBar.classList.add('tutorial-highlight');
 
+    // Room for the list beside the menu
+    modal.classList.toggle('beside-menu', !!step.openSub && !isPhone());
+
     // Open menu if specified
     if (step.openMenu) {
         var menuItem = document.querySelector('.menu-item[data-menu="' + step.openMenu + '"]');
         if (menuItem) {
             menuItem.classList.add('open');
             menuItem.dataset.tutorialOpen = '1';
+            var sub = step.openSub && menuItem.querySelector('.menu-sub[data-sub="' + step.openSub + '"]');
+            if (sub) sub.classList.add('open');
         }
     }
 
@@ -359,6 +366,7 @@ function clearHighlights() {
         if (el.dataset.tutorialOpen) {
             el.classList.remove('open');
             delete el.dataset.tutorialOpen;
+            el.querySelectorAll('.menu-sub.open').forEach(function(s) { s.classList.remove('open'); });
         }
     });
 }

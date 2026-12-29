@@ -4,7 +4,7 @@
 // patch store → container on the canvas → export button → download event.
 
 import { readFileSync } from 'node:fs';
-import { test, expect, openApp, openPatchesTab } from './fixtures.js';
+import { test, expect, openApp, openPatchesTab, fileSubmenu } from './fixtures.js';
 
 const DEMO_SYX = 'html/DEMO.syx';          // the bank the app ships, 4104 bytes
 
@@ -23,7 +23,7 @@ function namedVoicesInBank(path) {
 const DEMO_VOICES = namedVoicesInBank(DEMO_SYX);
 
 async function importDemoBank(page) {
-    await page.locator('.menu-item[data-menu="file"] .menu-label').click();
+    await fileSubmenu(page, 'import');
     const picker = page.waitForEvent('filechooser');
     await page.locator('#menu-import-syx').click();
     await (await picker).setFiles(DEMO_SYX);

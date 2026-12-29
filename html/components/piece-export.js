@@ -1,4 +1,4 @@
-// File → Export Piece to .WAV: the dialog around the offline render.
+// File → Export → Piece to .WAV: the dialog around the offline render.
 //
 // Resolves to `{name, seconds, remarks}` once the file is handed to the
 // browser, or null when it was cancelled. The dialog closes by itself unless

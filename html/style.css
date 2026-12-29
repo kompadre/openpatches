@@ -196,6 +196,27 @@ body {
     margin: 0.2rem 0;
 }
 
+/* Import and Export: a list of their own beside the menu; on a phone, under it. */
+.menu-sub { position: relative; }
+.menu-sub-head::after { content: '▸'; float: right; margin-left: 1.5rem; color: #777; }
+.menu-sub.open > .menu-sub-head { background: #1a2744; color: #fff; }
+.menu-sub-list {
+    display: none;
+    position: absolute;
+    top: calc(-0.25rem - 1px);
+    left: 100%;
+    min-width: 150px;
+    white-space: nowrap;
+    background: #12121f;
+    border: 1px solid #333;
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    padding: 0.25rem 0;
+}
+.menu-sub.open > .menu-sub-list { display: block; }
+/* The tour, while it shows that list, stands to the right of it. */
+#tutorial-modal.beside-menu .modal-dialog { margin: auto auto auto min(max(505px, calc(50% - 210px)), calc(100% - 420px)); }
+
 /* The open project's name. Also the button that renames it. */
 .menu-status {
     margin-left: auto;
@@ -5813,6 +5834,19 @@ footer {
         font-size: 0.9rem;
         text-align: left;
     }
+    .menu-bar.menu-open .menu-sub-list {
+        position: static;
+        box-shadow: none;
+        border: none;
+        border-left: 1px solid #333;
+        border-radius: 0;
+        background: transparent;
+        margin-left: 0.75rem;
+        padding: 0;
+        white-space: normal;
+        min-width: 0;
+    }
+    .menu-sub.open > .menu-sub-head::after { content: '▾'; }
     
     /* Progress bar: fixed, visible at top */
     #progress-wrapper {

@@ -21,6 +21,19 @@ into the container DOWNLOADED, as from the Shared tab.
   instrument above it (merged). Patches inside shared containers are not found:
   the server searches a container's own name and tags only.
 - ▶ plays the middle note of the part, not C4.
+- **Names from General MIDI** (user, 2026-12-29): a part called nothing, or only
+  "Track 3", or by the song's name (one track with several channels in it) gets
+  its program's name (`gm-instruments.js`; the program its channel has at its
+  first note, set by any track). "Left hand" stays, and the program is what is
+  looked for. Without a program change in the file it is not guessed.
+
+### File menu: Import and Export are submenus — asked for 2026-12-29, **ready for review**
+
+`.menu-sub` in index.html; `openSubmenu` in app.js. A mouse opens one by pointing
+(150 ms, so that the way to its list may cross other entries), fingers and keys by
+the entry itself; on phones the list unfolds under it. The entries kept their ids.
+The tour opens it (`openSub`) and stands beside it. e2e: `fileSubmenu` in
+fixtures.js.
 
 ### Phones: landscape, every view its own full screen — DONE 2026-12-28
 

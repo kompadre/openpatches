@@ -1,5 +1,5 @@
 // The piece without the clock: which notes sound when, and the samples they
-// make. File → Export Piece to .WAV runs on this.
+// make. File → Export → Piece to .WAV runs on this.
 //
 // Two halves. `pieceJob()` walks the project with the same sequence, Player
 // and tempo the transport plays by, as fast as it can, and returns plain

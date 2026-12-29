@@ -1,6 +1,6 @@
 // Phase 5 (revised): File → Storage… sweeps WAVs no project references;
-// File → Import into This Project… brings chosen patches and patterns in.
-import { test, expect, openApp, openSectionPane } from './fixtures.js';
+// File → Import → Into This Project… brings chosen patches and patterns in.
+import { test, expect, openApp, openSectionPane, fileSubmenu } from './fixtures.js';
 
 const openFileMenu = (page) => page.locator('.menu-item[data-menu="file"] .menu-label').click();
 
@@ -45,7 +45,7 @@ test('Import into This Project: pick patterns and patches from a file', async ({
             },
         },
     };
-    await openFileMenu(page);
+    await fileSubmenu(page, 'import');
     const chooser = page.waitForEvent('filechooser');
     await page.locator('#menu-import-into').click();
     await (await chooser).setFiles({ name: 'other.opproj', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });

@@ -1,7 +1,7 @@
-// Import from another project into the open one (File → Import into This
-// Project…, and Import parts… on a project's card). Unlike Import Project, nothing new is created: the user picks
-// which **patches** and **patterns** of the file come in, and they join the
-// open project. Pure — this plans; app.js applies through the stores.
+// Import from another project into the open one (File → Import → Into This
+// Project…, and Import parts… on a project's card). Unlike importing a project
+// by itself, nothing new is created: the user picks which **patches** and
+// **patterns** of the file come in, and they join the open project. Pure — this plans; app.js applies through the stores.
 //
 // - A patch is identified by its id, which patch-model derives from its
 //   bytes (and name): one already here is skipped, not doubled.

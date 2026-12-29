@@ -138,4 +138,10 @@ export async function openSectionPane(page) {
     await expect(editor).toBeVisible();
 }
 
+/** Open File › Import (or Export), whose list then has the entry wanted. */
+export async function fileSubmenu(page, which) {
+    await page.locator('.menu-item[data-menu="file"] .menu-label').click();
+    await page.locator(`.menu-sub[data-sub="${which}"] .menu-sub-head`).click();
+}
+
 export { expect };

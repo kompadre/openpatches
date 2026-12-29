@@ -5,7 +5,7 @@
 // proves the parts a stub cannot: that a body actually lands in IndexedDB,
 // survives a reload, and that the indicator the user reads agrees with it.
 
-import { test, expect, openApp, openSectionPane } from './fixtures.js';
+import { test, expect, openApp, openSectionPane, fileSubmenu } from './fixtures.js';
 
 const PROFILE_KEY = 'openpatches_profile';
 
@@ -101,6 +101,54 @@ test.describe('project management lives in the File menu', () => {
         expect(await page.evaluate(() => window.__opProject.get().bpm)).toBe(120);
     });
 
+    test('Import and Export are lists of their own, by pointing or by clicking', async ({ page }) => {
+        await openApp(page);
+        const list = (which) => page.locator(`.menu-sub[data-sub="${which}"] .menu-sub-list`);
+        const head = (which) => page.locator(`.menu-sub[data-sub="${which}"] .menu-sub-head`);
+        await openFileMenu(page);
+        await expect(list('import')).toBeHidden();
+        await head('import').hover();
+        await expect(list('import')).toBeVisible();
+        await head('import').click();               // it is open already, and stays
+        await expect(list('import')).toBeVisible();
+        await expect(head('import')).toHaveAttribute('aria-expanded', 'true');
+        await expect(list('import').locator('button')).toHaveText(['Project…', 'Into This Project…', 'MIDI…', '.WAV…', '.SYX…', 'DEMO.SYX']);
+        await head('export').hover();
+        await expect(list('export')).toBeVisible();
+        await expect(list('import')).toBeHidden();
+        await page.locator('#menu-storage').hover();
+        await expect(list('export')).toBeHidden();
+        // By the keyboard, there and back.
+        await head('export').focus();
+        await page.keyboard.press('Enter');
+        await expect(list('export')).toBeVisible();
+        await page.keyboard.press('Enter');
+        await expect(list('export')).toBeHidden();
+        // Closed with the menu, it is not open the next time.
+        await head('import').click();
+        await openFileMenu(page);
+        await expect(list('import')).toBeHidden();
+        await openFileMenu(page);
+        await expect(page.locator('#menu-storage')).toBeVisible();
+        await expect(list('import')).toBeHidden();
+    });
+
+    test('the tour shows the Import list, and stands beside it', async ({ page }) => {
+        await openApp(page);
+        await page.evaluate(() => document.getElementById('menu-restart-tutorial').click());
+        const dialog = page.locator('#tutorial-modal .modal-dialog');
+        const next = page.locator('#tutorial-next');
+        const middle = await dialog.boundingBox().then((b) => b.y + b.height / 2);
+        await next.click();
+        const [d, list] = [await dialog.boundingBox(), await page.locator('.menu-sub[data-sub="import"] .menu-sub-list').boundingBox()];
+        expect(d.x).toBeGreaterThanOrEqual(list.x + list.width);
+        expect(Math.abs(d.y + d.height / 2 - middle)).toBeLessThan(2);
+        await next.click();
+        await expect(page.locator('#menu-import-syx')).toBeVisible();
+        await next.click();
+        await expect(page.locator('.menu-sub.open')).toHaveCount(0);
+    });
+
     test('the Projects dialog opens, duplicates and deletes', async ({ page }) => {
         await openApp(page);
         await openFileMenu(page);
@@ -141,7 +189,7 @@ test.describe('export and import', () => {
     /** Export the open project and read the file back as JSON. */
     async function exportAndRead(page) {
         const pending = page.waitForEvent('download');
-        await openFileMenu(page);
+        await fileSubmenu(page, 'export');
         await page.locator('#menu-export-project').click();
         const file = await pending;
         const stream = await file.createReadStream();

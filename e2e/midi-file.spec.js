@@ -2,7 +2,7 @@
 // Web MIDI tests (fake requestMIDIAccess, latency, banks) live in
 // midi.spec.js; this file is about bytes on disk.
 
-import { test, expect, openApp } from './fixtures.js';
+import { test, expect, openApp, fileSubmenu } from './fixtures.js';
 import { readFileSync } from 'node:fs';
 import { REAL, standIn, open } from './share-server.js';
 
@@ -36,7 +36,7 @@ test('File → Export MIDI downloads a type-0 SMF of the open pattern', async ({
     await page.locator('.dock-tab-pianoroll').click();
 
     const dl = page.waitForEvent('download');
-    await page.locator('.menu-item[data-menu="file"] .menu-label').click();
+    await fileSubmenu(page, 'export');
     await page.locator('#menu-export-midi').click();
     const download = await dl;
 
@@ -70,14 +70,14 @@ test('Export MIDI with no pattern open says so instead of downloading', async ({
     await openApp(page);
     // A fresh project has no clips, so the Pattern tab has nothing under
     // the cursor and getPattern() is null.
-    await page.locator('.menu-item[data-menu="file"] .menu-label').click();
+    await fileSubmenu(page, 'export');
     const dl = page.waitForEvent('download', { timeout: 3000 }).catch(() => null);
     await page.locator('#menu-export-midi').click();
     expect(await dl).toBe(null, 'no file leaves without a pattern');
 });
 
 const menu = async (page, item) => {
-    await page.locator('.menu-item[data-menu="file"] .menu-label').click();
+    await fileSubmenu(page, item.split('-')[1]);
     await page.locator(item).click();
 };
 const pick = async (page, name, buffer) => {
@@ -162,6 +162,17 @@ test('Import MIDI: the whole file as a section, and one Undo takes it back', asy
     await page.keyboard.press('Control+z');
     await expect.poll(async () => (await got()).tracks).toEqual([]);
     expect(await page.evaluate(() => [window.__opProject.get().sections.length, window.__opProject.listPatterns().length])).toEqual([before, 0]);
+});
+
+test('Import MIDI: parts without a name of their own get the standard one', async ({ page }) => {
+    await openApp(page);
+    // One track with everything in it, called after the song.
+    const buffer = Buffer.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0, 24,
+        ...chunk(...named('My Song'), 0, 0xc0, 9, 0, 0xc1, 33, 0, 0x90, 72, 90, 0, 0x91, 40, 90, 0, 0x99, 36, 90, 24, 0x80, 72, 0, 0, 0x81, 40, 0, 0, 0x89, 36, 0)]);
+    await pick(page, 'x.mid', buffer);
+    const values = (cls) => dialogOf(page).locator(cls).evaluateAll((els) => els.map((e) => e.value));
+    expect(await values('.import-midi-name')).toEqual(['Glockenspiel', 'Electric Bass (finger)', 'Drums']);
+    expect(await values('.import-midi-look:not([hidden]) .import-midi-term')).toEqual(['Glockenspiel', 'Electric Bass (finger)']);
 });
 
 test('Import MIDI: leave out, merge, and what a track cannot take', async ({ page }) => {

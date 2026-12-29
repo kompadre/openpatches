@@ -9,7 +9,7 @@
 // The port is tapped in an init script, before app.js builds anything, so
 // the messages are the real ones the real AudioWorkletNode received.
 
-import { test, expect, openApp, openMixerTab, openPatchesTab } from './fixtures.js';
+import { test, expect, openApp, openMixerTab, openPatchesTab, fileSubmenu } from './fixtures.js';
 
 /**
  * Start the audio engine. `sendFxSnapshot` is a no-op until the worklet is
@@ -260,7 +260,7 @@ test.describe('the Mixer’s effect controls', () => {
     /** Three demo patches on slots 1–3, Mixer open. */
     async function mixerWithVoices(page) {
         await openApp(page);
-        await page.locator('.menu-item[data-menu="file"] .menu-label').click();
+        await fileSubmenu(page, 'import');
         const picker = page.waitForEvent('filechooser');
         await page.locator('#menu-import-syx').click();
         await (await picker).setFiles('html/DEMO.syx');

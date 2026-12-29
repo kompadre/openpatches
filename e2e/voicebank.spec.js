@@ -6,12 +6,12 @@
 // rebuilds, and mute/solo reaching the engine across a reload.
 
 import { readFileSync } from 'node:fs';
-import { test, expect, openApp, openMixerTab, openPatchesTab } from './fixtures.js';
+import { test, expect, openApp, openMixerTab, openPatchesTab, fileSubmenu } from './fixtures.js';
 
 const DEMO_SYX = 'html/DEMO.syx';
 
 async function importDemoBank(page) {
-    await page.locator('.menu-item[data-menu="file"] .menu-label').click();
+    await fileSubmenu(page, 'import');
     const picker = page.waitForEvent('filechooser');
     await page.locator('#menu-import-syx').click();
     await (await picker).setFiles(DEMO_SYX);

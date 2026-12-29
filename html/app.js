@@ -1243,7 +1243,39 @@ const menuBar = document.getElementById('menu-bar');
 if (hamburger) {
     hamburger.addEventListener('click', (e) => {
         e.stopPropagation();
+        openSubmenu(null);
         menuBar.classList.toggle('menu-open');
+    });
+}
+
+/** Show the list behind Import or Export (`.menu-sub`), and no other. Null: none. */
+function openSubmenu(sub) {
+    for (const s of document.querySelectorAll('.menu-sub')) {
+        s.classList.toggle('open', s === sub);
+        s.querySelector('.menu-sub-head').setAttribute('aria-expanded', String(s === sub));
+    }
+}
+
+// A mouse opens it by pointing. On the way to its list it may cross other
+// entries, so these take over only if it stays.
+let submenuTimer = null;
+for (const entry of document.querySelectorAll('.menu-dropdown > *')) {
+    entry.addEventListener('pointerenter', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        clearTimeout(submenuTimer);
+        const sub = entry.classList.contains('menu-sub') ? entry : null;
+        submenuTimer = setTimeout(() => openSubmenu(sub), 150);
+    });
+}
+for (const head of document.querySelectorAll('.menu-sub-head')) {
+    const sub = head.parentElement;
+    let mouse = false;
+    head.addEventListener('pointerdown', (e) => { mouse = e.pointerType === 'mouse'; });
+    head.addEventListener('click', (e) => {
+        e.stopPropagation();        // the menu stays
+        clearTimeout(submenuTimer);
+        // Pointing may just have opened it: a mouse click does not close it again.
+        openSubmenu(sub.classList.contains('open') && !(mouse && e.detail) ? null : sub);
     });
 }
 
@@ -1251,6 +1283,8 @@ document.querySelectorAll('.menu-item').forEach(item => {
     item.querySelector('.menu-label').addEventListener('click', (e) => {
         e.stopPropagation();
         const wasOpen = item.classList.contains('open');
+        clearTimeout(submenuTimer);
+        openSubmenu(null);
         document.querySelectorAll('.menu-item.open').forEach(i => i.classList.remove('open'));
         if (!wasOpen) item.classList.add('open');
     });
@@ -1262,7 +1296,7 @@ document.addEventListener('click', () => {
     if (menuBar) menuBar.classList.remove('menu-open');
 });
 
-document.querySelectorAll('.menu-dropdown button').forEach(btn => {
+document.querySelectorAll('.menu-dropdown button:not(.menu-sub-head)').forEach(btn => {
     btn.addEventListener('click', () => {
         if (menuBar) menuBar.classList.remove('menu-open');
     });

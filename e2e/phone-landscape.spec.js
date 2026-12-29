@@ -219,6 +219,12 @@ test('with the browser’s bars on, the end of the menu can be scrolled to', asy
     await page.setViewportSize({ width: 740, height: 230 });
     await openPhone(page);
     await page.locator('#hamburger').tap();
+    const head = page.locator('.menu-sub[data-sub="import"] .menu-sub-head');
+    await head.tap();
+    await expect(page.locator('#menu-load-demo')).toBeVisible();
+    await head.tap();
+    await expect(page.locator('#menu-load-demo')).toBeHidden();
+    await head.tap();
     await page.locator('#menu-about').scrollIntoViewIfNeeded();
     for (const id of ['#menu-load-demo', '#menu-donate']) {
         await page.locator(id).scrollIntoViewIfNeeded();

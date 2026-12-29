@@ -1,7 +1,7 @@
-// File → Export Piece to .WAV: the worker, the dialog and the download. What
+// File → Export → Piece to .WAV: the worker, the dialog and the download. What
 // ends up in the file note by note is test/piece-render.test.js.
 
-import { test, expect, openApp } from './fixtures.js';
+import { test, expect, openApp, fileSubmenu } from './fixtures.js';
 import { readFileSync } from 'node:fs';
 
 /** One track, one bar with a note on beats 1 and 3, `repeats` times over. */
@@ -28,7 +28,7 @@ async function seed(page, { repeats = 1, notes = true, volume = 100 } = {}) {
 }
 
 async function start(page) {
-    await page.locator('.menu-item[data-menu="file"] .menu-label').click();
+    await fileSubmenu(page, 'export');
     await page.locator('#menu-export-wav').click();
 }
 
